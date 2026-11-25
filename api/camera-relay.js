@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { createClient } from 'redis';
 import { verifyWebToken, getWebSessionAuth, freshVenues, getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { muxUrl } from './_signing.js';
+import { djlinkOn, djStatusKey } from './_djlink.js';
 
 // The venue relay (relay/la-camera-relay.mjs on the venue's computer) picks up camera commands here.
 //   GET  ?wait=1   waits up to 20 s for commands, returns { commands: [{ ip, bytes, hold }] }
@@ -75,7 +76,13 @@ export default async function handler(req, res) {
       // Whether the account has network cameras to steer (OBSBOT with an address): a™ only waits for
       // camera commands then, so a Mac without them doesn't hold a connection open all day
       let cams = []; try { cams = JSON.parse(await redis.get(`cameras:${slug}`) || '[]'); } catch (_) {}
-      return res.status(200).json({ ok: true, remote: cams.some(c => c && c.kind === 'obsbot' && String(c.ip || '').trim()) });
+      // Pro DJ Link (api/_djlink.js): the relay listens to the CDJs only for the accounts that have it, and says what it sees
+      const djlink = djlinkOn(slug);
+      if (djlink && body.djlink && typeof body.djlink === 'object') {
+        const d = body.djlink, players = Array.isArray(d.players) ? d.players.slice(0, 16).map(p => ({ n: Number(p.n) || 0, name: String(p.name || '').slice(0, 24) })) : [];
+        await redis.set(djStatusKey(slug), JSON.stringify({ at: now, players, mixer: !!d.mixer, number: Number(d.number) || 0, error: String(d.error || '').slice(0, 200), lastPlay: Number(d.lastPlay) || 0 }), { EX: 3600 });
+      }
+      return res.status(200).json({ ok: true, remote: cams.some(c => c && c.kind === 'obsbot' && String(c.ip || '').trim()), djlink });
     }
     if (req.method !== 'GET') return res.status(405).end();
 

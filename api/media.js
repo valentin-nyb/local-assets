@@ -1,8 +1,10 @@
 import './_report.js';   // errors go to Rollbar
 import crypto from 'crypto';
 import { createClient } from 'redis';
-import { getWebSessionAuth, findVenueByEmail, findVenuesByEmail, freshVenues, getVenuesConfig, getMuxAuthForVenue, platformAdmins, isAdminVenue, artistOf, sameArtist, appSecret } from './_venues.js';
+import { getWebSessionAuth, findVenueByEmail, findVenuesByEmail, freshVenues, getVenuesConfig, getMuxAuthForVenue, platformAdmins, isAdminVenue, artistOf, sameArtist, memberSees, appSecret } from './_venues.js';
 import { signingFor, signUrl, playerTickets } from './_signing.js';
+import sharp from 'sharp';
+import { kitSharedInto, worksWith } from './_kits.js';
 import { pathOf, readUrl, copyToPrivate, privateBrand, brandBytes } from './_brandstore.js';
 
 // Every video, thumbnail and download goes through here once videos are signed (Mux signed playback):
@@ -59,16 +61,26 @@ async function ownerOf(redis, pid, slugs) {
 
 // The accounts a person may open: their own, or every account for local / assets
 const reachOf = venue => venue && isAdminVenue(venue) ? Object.keys(getVenuesConfig()) : venue ? [venue.slug] : [];
-const allowed = (o, member) => o && (!member || !o.artist || sameArtist(o.artist, member.name));
+const allowed = (o, member) => o && (!member || !o.artist || memberSees(member, o.artist));
 const authOf = slug => { const cfg = getVenuesConfig()[slug]; return cfg ? getMuxAuthForVenue({ slug, ...cfg }) : null; };
 
-async function signAddress(redis, url, slugs, member, ttl, extra = {}) {
+async function signAddress(redis, url, slugs, member, ttl, extra = {}, email = '') {
   const u = new URL(url);
   // A Brand Kit file (brand/<account>/…): the account's own; a signed link of a few minutes in the private store
   const bp = pathOf(url);
   if (bp && bp.startsWith('brand/')) {
     const folder = bp.split('/')[1] || '';
-    const slug = slugs.find(s => s.toLowerCase() === folder.toLowerCase());
+    let slug = slugs.find(s => s.toLowerCase() === folder.toLowerCase());
+    // An artist's own kit, linked into one of these accounts (api/_kits.js): theirs to open too
+    if (!slug && await kitSharedInto(redis, folder, bp.split('/')[2] || '', slugs).catch(() => false)) slug = slugs[0];
+    // The own Brand Kit of a venue or record label one of these accounts works with (an artist's account shows it)
+    // ...and what it added for this artist in their folder there (linked to this account, or to this login)
+    if (!slug && email) for (const s of slugs) {
+      if (!(await worksWith(redis, s, email).catch(() => [])).includes(folder)) continue;
+      const owner = bp.split('/')[2] || '', to = owner === 'venue' ? s : await redis.hGet('la_linked', folder + '|' + owner).catch(() => null);
+      let acc = []; if (owner !== 'venue' && !to) { try { acc = JSON.parse(await redis.hGet(`artist_access:${folder}`, owner) || '[]').map(e => String(e).toLowerCase()); } catch {} }
+      if (owner === 'venue' || to === s || to === 'person:' + String(email).toLowerCase() || acc.includes(String(email).toLowerCase())) { slug = s; break; }
+    }
     if (!slug) {
       console.warn('[media] refused brand', bp.split('/').slice(1, 4).join('/'), 'reach', slugs.join(','));
       // Still in the public store (before Copy Brand Kit files + LA_PRIVATE_BRAND=1): open to anyone anyway, shown as before
@@ -89,24 +101,28 @@ async function signAddress(redis, url, slugs, member, ttl, extra = {}) {
     // A video still public on Mux (its account not switched to signed yet) is open to anyone anyway: shown as before
     const pub = await fetch(`https://image.mux.com/${pid}/thumbnail.jpg?width=8`, { signal: AbortSignal.timeout(5000) }).then(r => { r.body?.cancel?.().catch?.(() => {}); return r.ok; }).catch(() => false);
     console.warn('[media] refused', pid.slice(0, 6) + '…', pub ? 'public on Mux: shown' : 'not public on Mux: refused');
-    return pub ? { url, o: c || { slug: '' } } : null;
+    if (pub) for (const [k, v] of Object.entries(extra)) u.searchParams.set(k, v);
+    return pub ? { url: u.href, o: c || { slug: '' } } : null;
   }
-  if (o.policy !== 'signed') return { url, o };   // still public: as it is
+  // A download (Mux's ?download=<name>): saved to the device under that name, not opened to play, signed or not
   for (const [k, v] of Object.entries(extra)) u.searchParams.set(k, v);
+  if (o.policy !== 'signed') return { url: u.href, o };   // still public: as it is
   const s = await signingFor(redis, authOf(o.slug));
   return { url: signUrl(s, u.href, ttl), o };
 }
 
 export default async function handler(req, res) {
+  // HEAD (the page checking a file is ready before downloading it) is answered as GET
+  const method = req.method === 'HEAD' ? 'GET' : req.method;
   res.setHeader('Cache-Control', 'no-store');
   // Who's asking, before anything else: a media key in the address (GET), or the sign-in (POST)
-  const shareId = String((req.method === 'GET' ? req.query?.s : (typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body).share; } catch { return ''; } })() : req.body?.share)) || '');
+  const shareId = String((method === 'GET' ? req.query?.s : (typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body).share; } catch { return ''; } })() : req.body?.share)) || '');
   const shareMode = /^[A-Za-z0-9_-]{16,32}$/.test(shareId);
-  const k = req.method === 'GET' && !shareMode ? readKey(req.query?.k) : null;
-  if (req.method === 'GET' && !k && !shareMode) return res.status(401).send('Sign in again to see this.');
-  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).end();
-  const session = req.method === 'POST' ? getWebSessionAuth(req) : null;
-  if (req.method === 'POST' && !session?.email && !shareMode) return res.status(401).json({ error: 'Not signed in' });
+  const k = method === 'GET' && !shareMode ? readKey(req.query?.k) : null;
+  if (method === 'GET' && !k && !shareMode) return res.status(401).send('Sign in again to see this.');
+  if (method !== 'GET' && method !== 'POST') return res.status(405).end();
+  const session = method === 'POST' ? getWebSessionAuth(req) : null;
+  if (method === 'POST' && !session?.email && !shareMode) return res.status(401).json({ error: 'Not signed in' });
   await freshVenues();
   const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
   await redis.connect();
@@ -114,13 +130,13 @@ export default async function handler(req, res) {
     // <img>, video and download addresses: the media key in the address
     // A shared link: its one video, until the link ends
     const share = shareMode ? JSON.parse(await redis.get(`share:${shareId}`).catch(() => null) || 'null') : null;
-    if (shareMode && (!share || (share.exp && share.exp < Date.now()))) return req.method === 'GET' ? res.status(410).send('This link has ended. Ask for a new one.') : res.status(410).json({ error: 'This link has ended. Ask for a new one.' });
+    if (shareMode && (!share || (share.exp && share.exp < Date.now()))) return method === 'GET' ? res.status(410).send('This link has ended. Ask for a new one.') : res.status(410).json({ error: 'This link has ended. Ask for a new one.' });
     if (share) {
       const pidOf = u => { try { return (/^\/([A-Za-z0-9]+)/.exec(new URL(u).pathname) || [])[1]; } catch { return null; } };
       const auth = authOf(share.slug);
       // The video's policy now (it may have been switched to signed since the link was made)
       const pol = (await ownerOf(redis, share.pid, [share.slug]).catch(() => null))?.policy || share.policy;
-      if (req.method === 'GET') {
+      if (method === 'GET') {
         const u = String(req.query.u || '');
         if (pidOf(u) !== share.pid || !/^https:\/\/(stream|image)\.mux\.com\//.test(u)) return res.status(403).send('This link opens one video only.');
         const dl = req.query.dl ? String(req.query.dl).replace(/[^\w.\- ]/g, '').slice(0, 120) : '';
@@ -135,14 +151,14 @@ export default async function handler(req, res) {
       return res.status(403).json({ error: 'This link opens one video only.' });
     }
 
-    if (req.method === 'GET') {
+    if (method === 'GET') {
       // Every account this login can open (switching account keeps the same key): full access, or as an artist
       const vs = findVenuesByEmail(k.e);
       const full = new Set(vs.filter(v => !v.member).map(v => v.slug)), asArtist = {};
       for (const v of vs) if (v.member && !full.has(v.slug) && !asArtist[v.slug]) asArtist[v.slug] = v.member;
       const dl = req.query.dl ? String(req.query.dl).replace(/[^\w.\- ]/g, '').slice(0, 120) : '';
       let out;
-      try { out = await signAddress(redis, String(req.query.u || ''), [...new Set(vs.map(v => v.slug))], slug => asArtist[slug] || null, dl ? DL_TTL : TTL, dl ? { download: dl } : {}); }
+      try { out = await signAddress(redis, String(req.query.u || ''), [...new Set(vs.map(v => v.slug))], slug => asArtist[slug] || null, dl ? DL_TTL : TTL, dl ? { download: dl } : {}, k.e); }
       catch (e) { console.error('[media]', e.message); return res.status(502).send('Could not open this right now.'); }
       if (!out) return res.status(403).send('This isn\'t yours to open.');
       if (dl) {
@@ -154,8 +170,21 @@ export default async function handler(req, res) {
       // A download: saved under its name (Content-Disposition), never opened in the page's place
       const bp = pathOf(String(req.query.u || ''));
       if (bp && bp.startsWith('brand/')) {
-        const b = await brandBytes(String(req.query.u));
-        if (b?.buf) {
+        let b = await brandBytes(String(req.query.u));
+        // A picture too big to send as it is, or one browsers can't draw (an iPhone's HEIC, often named .jpeg):
+        // shown as a copy at most 2400 px wide made here, so it never depends on a link that can expire.
+        // Downloads stay the original file.
+        if (!dl && /\.(jpe?g|png|webp|heic|heif|tiff?|avif)$/i.test(bp) && (b?.big || (b?.buf && !/^image\/(jpeg|png|webp|gif|avif|svg)/.test(b.type || '') ))) {
+          const full = b?.big ? await brandBytes(String(req.query.u), 60e6) : b;
+          if (full?.buf) {
+            try {
+              const img = sharp(full.buf, { failOn: 'none' }).rotate().resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true });
+              const alpha = (await sharp(full.buf).metadata()).hasAlpha;
+              b = { buf: alpha ? await img.webp({ quality: 86 }).toBuffer() : await img.jpeg({ quality: 86, mozjpeg: true }).toBuffer(), type: alpha ? 'image/webp' : 'image/jpeg' };
+            } catch (e) { console.warn('[media] could not make a copy of', bp.split('/').slice(0, 2).join('/') + '/…', full.type, full.buf.subarray(4, 12).toString('latin1').replace(/[^\x20-\x7e]/g, '.'), e.message); }
+          }
+        }
+        if (b?.buf && b.buf.length <= 4.4e6) {
           res.setHeader('Content-Type', b.type);
           res.setHeader('Cache-Control', dl ? 'no-store' : 'private, max-age=3000');
           if (dl) res.setHeader('Content-Disposition', `attachment; filename="${dl.replace(/"/g, '')}"`);
@@ -164,13 +193,17 @@ export default async function handler(req, res) {
         // Bigger than a reply can carry: the file's own address, as a download where the store allows it
         if (dl && /\.public\.blob\.vercel-storage\.com\//.test(out.url)) out.url += (out.url.includes('?') ? '&' : '?') + 'download=1';
       }
-      res.setHeader('Cache-Control', dl ? 'no-store' : 'private, max-age=3000');
+      // The browser keeps this redirect less long than the link it points to lasts (a Brand Kit file's: 15 minutes),
+      // so a picture drawn again later never follows an expired link
+      res.setHeader('Cache-Control', dl ? 'no-store' : bp && bp.startsWith('brand/') ? 'private, max-age=600' : 'private, max-age=3000');
       res.setHeader('Referrer-Policy', 'origin');
       return res.redirect(302, out.url);
     }
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const slugs = reachOf(session.venue), member = session.member;
 
+    // A Viewer seat opens and plays files; it doesn't make links for anyone else
+    if (session.viewer && !['key', 'tickets', 'sign'].includes(body.action)) return res.status(403).json({ error: 'Viewers can open and download files, not share them. Ask an admin of the account.' });
     if (body.action === 'key') return res.status(200).json({ key: makeKey(session), exp: Date.now() + 12 * 3600e3 });
 
     if (body.action === 'tickets') {
@@ -187,7 +220,7 @@ export default async function handler(req, res) {
     if (body.action === 'sign') {
       const out = [];
       for (const url of (body.urls || []).slice(0, 60)) {
-        try { const r = await signAddress(redis, String(url), slugs, member, TTL); out.push(r ? r.url : null); } catch { out.push(null); }
+        try { const r = await signAddress(redis, String(url), slugs, member, TTL, {}, session.email); out.push(r ? r.url : null); } catch { out.push(null); }
       }
       return res.status(200).json({ urls: out });
     }
@@ -209,7 +242,7 @@ export default async function handler(req, res) {
       // A Brand Kit file, for anyone with the link until it ends: local-assets.com/asset/…?s=…
       const path = pathOf(String(body.url || ''));
       const slug = path && path.startsWith('brand/') ? path.split('/')[1] : '';
-      if (!slug || !slugs.includes(slug)) return res.status(403).json({ error: 'This isn\'t yours to share.' });
+      if (!slug || !(slugs.includes(slug) || await kitSharedInto(redis, slug, path.split('/')[2] || '', slugs).catch(() => false))) return res.status(403).json({ error: 'This isn\'t yours to share.' });
       const days = Number(body.days) > 0 ? Math.min(365, Math.round(Number(body.days))) : 0;   // for good unless given
       const id = crypto.randomBytes(15).toString('base64url'), exp = days ? Date.now() + days * 86400e3 : 0;
       await redis.set(`share:${id}`, JSON.stringify({ kind: 'file', slug, path, by: session.email, exp }), days ? { EX: days * 86400 } : {});
@@ -302,6 +335,6 @@ export default async function handler(req, res) {
   } catch (e) {
     // An answer the page can read (not Vercel's error page), and the error still reaches Rollbar
     console.error('[media]', req.method, e);
-    if (!res.headersSent) return req.method === 'GET' ? res.status(500).send('Something went wrong. Try again.') : res.status(500).json({ error: e.message || 'Something went wrong' });
+    if (!res.headersSent) return method === 'GET' ? res.status(500).send('Something went wrong. Try again.') : res.status(500).json({ error: e.message || 'Something went wrong' });
   } finally { await redis.quit().catch(() => {}); }
 }

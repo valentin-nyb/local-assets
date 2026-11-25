@@ -392,8 +392,11 @@ async function begin(id) {
     if (!run.picked && /Supported modes|not supported by the device/i.test(errText)) {
       const modes = [...errText.matchAll(/(\d{3,4})x(\d{3,4})@\[(\d+(?:\.\d+)?)/g)].map(m => ({ w: +m[1], h: +m[2], fps: +m[3] }))
         .filter(m => m.fps >= 10 && m.fps <= 31)
-      const fits = modes.filter(m => m.w * m.h <= HD).sort((a, b) => b.w * b.h - a.w * a.h || b.fps - a.fps)
-      const best = fits[0] || modes.sort((a, b) => a.w * a.h - b.w * b.h || b.fps - a.fps)[0]
+      // Landscape first: a portrait mode of the same size (the Pocket's 1080x1920) sends the picture inside black
+      // bars, and the set, its thumbnails and its vertical clips all came out letterboxed
+      const wide = (a, b) => (b.w >= b.h) - (a.w >= a.h)
+      const fits = modes.filter(m => m.w * m.h <= HD).sort((a, b) => wide(a, b) || b.w * b.h - a.w * a.h || b.fps - a.fps)
+      const best = fits[0] || modes.sort((a, b) => wide(a, b) || a.w * a.h - b.w * b.h || b.fps - a.fps)[0]
       if (best) { run.picked = [best.w + 'x' + best.h, String(best.fps)]; log(link.slotName + ' using ' + run.picked.join(' @ ')); return later(id, 500) }
     }
     // It connected and dropped within a minute: every short connection leaves a broken recording in Cloud

@@ -3,7 +3,8 @@ import { createClient } from 'redis';
 import { getWebSessionAuth } from './_venues.js';
 
 // Contacts the account's artists can call or email (venue manager, sound engineer, bookings…).
-// Stored per account in Redis as contacts:<venueSlug>, a JSON list of up to 4.
+// Stored per account in Redis as contacts:<venueSlug>, a JSON list of up to 20. One can be featured: the contact
+// shown on an invited artist's overview (the first, when none is).
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
 
 async function withRedis(fn) {
@@ -31,12 +32,15 @@ export default async function handler(req, res) {
     if (session.member) return res.status(403).json({ error: 'Only the account can do this' });
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-    const contacts = (Array.isArray(body.contacts) ? body.contacts : []).slice(0, 4).map(c => ({
+    const contacts = (Array.isArray(body.contacts) ? body.contacts : []).slice(0, 20).map(c => ({
       role: clean(c?.role, 40),
       name: clean(c?.name, 60),
       phone: clean(c?.phone, 30).replace(/[^\d+()\-\s]/g, ''),
       email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(c?.email, 120)) ? clean(c.email, 120) : '',
+      ...(c?.featured === true ? { featured: true } : {}),
     })).filter(c => c.phone || c.email);
+    // One featured contact at most: the one an artist's overview shows (the first marked)
+    contacts.forEach((c, i) => { if (c.featured && contacts.findIndex(x => x.featured) !== i) delete c.featured; });
     await withRedis(r => contacts.length ? r.set(key, JSON.stringify(contacts)) : r.del(key));
     return res.status(200).json({ contacts });
   } catch (e) {

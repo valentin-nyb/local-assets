@@ -1,5 +1,6 @@
 (function () {
-  const VERSION = 'V1.0.1';
+  // The last version seen (kept by version() below), so the footer never shows a made-up number first
+  let VERSION = ''; try { VERSION = localStorage.getItem('la_version') || ''; } catch (_) {}
   const YEAR = new Date().getFullYear();
 
   // Same look as the app: Helvetica Neue text, JetBrains Mono labels, pill buttons, the logo with the
@@ -13,7 +14,7 @@
     #la-footer .lf-logo span { display:block; width:100%; height:100%;
       -webkit-mask:url(/logos/White@2x.png) left center / contain no-repeat; mask:url(/logos/White@2x.png) left center / contain no-repeat;
       background:linear-gradient(90deg, #39FF14 0 50%, #fafafa 50% 100%); background-size:200% 100%; background-position:100% 0;
-      transition:background-position .45s cubic-bezier(.65,0,.35,1); }
+      transition:background-position .16s cubic-bezier(.2, 0, 0, 1); }
     #la-footer .lf-logo:hover span, #la-footer .lf-logo:focus-visible span { background-position:0 0; }
     #la-footer .lf-tag { margin:16px 0 0; max-width:300px; font-size:14px; line-height:1.55; color:#a1a1aa; }
     #la-footer .lf-btn { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 18px; margin-top:22px;
@@ -85,11 +86,22 @@
     }
   }
 
-  // The version follows the newest a™ release (apps/mac-latest.json), so it never goes stale
+  // The version follows the newest a™ release (apps/mac-latest.json), so it never goes stale. Inside a™ it's the
+  // version installed on this Mac (as in About a™), with a link to the newer one when there is one
   function version() {
+    var mine = (/\)\s\S+\/(\d+(?:\.\d+)+)\sChrome\/.*Electron\//.exec(navigator.userAgent) || [])[1] || '';
+    var newer = function(a, b) { a = a.split('.').map(Number); b = b.split('.').map(Number); for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return false; };
     fetch('/apps/mac-latest.json', { cache: 'no-cache' }).then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
-      if (!d || !/^\d+(\.\d+)*$/.test(String(d.version || ''))) return;
-      document.querySelectorAll('[data-la-version]').forEach(function(el) { el.textContent = 'V' + d.version; });
+      var latest = d && /^\d+(\.\d+)*$/.test(String(d.version || '')) ? String(d.version) : '';
+      if (!latest && !mine) return;
+      try { localStorage.setItem('la_version', 'V' + (mine || latest)); } catch (_) {}
+      document.querySelectorAll('[data-la-version]').forEach(function(el) {
+        el.textContent = 'V' + (mine || latest);
+        if (mine && latest && newer(latest, mine)) {
+          var a = document.createElement('a'); a.href = '/download'; a.textContent = ' · Update to ' + latest; a.style.color = 'var(--la-accent)';
+          el.appendChild(a);
+        }
+      });
     }).catch(function() {});
   }
 

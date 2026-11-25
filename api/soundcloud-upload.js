@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { pausedBy, sendPaused } from './_suspend.js';
 import { createClient } from 'redis';
-import { getWebSessionAuth, getVenuesConfig } from './_venues.js';
+import { platformSlug, memberOwnsPlayback, getWebSessionAuth, getVenuesConfig } from './_venues.js';
 import { refreshScToken } from './_soundcloud.js';
 import { muxUrlAuto } from './_signing.js';
 
@@ -65,22 +65,22 @@ export default async function handler(req, res) {
 
   const session = getWebSessionAuth(req);
   if (!session?.email) return res.status(401).json({ error: 'Not authenticated' });
-  if (session.member) return res.status(403).json({ error: 'Only the account can do this' });
   if (req.method !== 'GET' && session?.venueSlug) { const _p = await pausedBy(session.venueSlug); if (_p) return sendPaused(res, _p); }
 
-  const venueSlug = session.venueSlug;
+  const venueSlug = platformSlug(session);   // whose SoundCloud: an invited artist's own
   if (!venueSlug) return res.status(403).json({ error: 'No venue associated with this account' });
 
   // Get venue name for filename
   const venues = getVenuesConfig();
-  const venueConfig = venues[venueSlug] || {};
-  const venueName = venueConfig.name || venueSlug;
+  const venueConfig = venues[session.venueSlug] || {};
+  const venueName = venueConfig.name || session.venueSlug;
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch(e) {} }
   const { playbackId, dlFile, title, meta } = body || {};
   const details = soundcloudDetails(meta, title);
   if (!playbackId) return res.status(400).json({ error: 'playbackId required' });
+  if (!(await memberOwnsPlayback(session, playbackId).catch(() => false))) return res.status(403).json({ error: 'Only your own sets' });
 
   const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
   let accessToken, refreshToken;

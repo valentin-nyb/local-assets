@@ -1,3 +1,4 @@
+import { personSlug } from './_kits.js';
 import crypto from 'crypto';
 import JSON5 from 'json5';
 import { createClient } from 'redis';
@@ -7,7 +8,7 @@ import { createClient } from 'redis';
 //   muxWebhook: <encrypted signing secret of the environment's webhook> }.
 // Read into a cache when a function starts and refreshed in the background, so lookups stay synchronous.
 const REGISTRY_KEY = 'la_venues';
-let _registry = {}, _registryAt = 0, _registryLoading = null, _deleted = new Set(), _members = {}, _artistsOf = {}, _logins = {}, _edits = {};
+let _registry = {}, _registryAt = 0, _registryLoading = null, _deleted = new Set(), _members = {}, _artistsOf = {}, _labelArtists = {}, _logins = {}, _roles = {}, _edits = {};
 // Sign-ins ended with Log out (session id → when), so their tokens stop working before they expire
 export const SIGNED_OUT_KEY = 'la_signed_out';
 let _signedOut = new Set();
@@ -17,6 +18,10 @@ export const MEMBERS_KEY = 'la_artist_members';
 // People added to a whole account by local / assets (Accounts → Logins), beside the emails it was set up with:
 // slug → JSON [emails]. They sign in like the account's own emails.
 export const LOGINS_KEY = 'la_logins';
+// What each of those people can do (Team → Team members): slug → JSON { email: 'viewer' | 'owner' }. A Viewer only
+// opens and downloads (see viewerAllowed), an Owner runs everything as the account's own emails do; anyone not
+// listed is an Admin (everything but Billing)
+export const ROLES_KEY = 'la_login_roles';
 // Changes made in Accounts (slug → JSON { name, removed: [setup emails taken off in Logins] }), laid over
 // the account's setup, VENUES_CONFIG included
 export const EDITS_KEY = 'la_account_edits';
@@ -56,6 +61,7 @@ export async function refreshRegistry(redis = null) {
     }
     _deleted = new Set(await redis.sMembers('la_deleted').catch(() => []));   // accounts deleted by the admin
     _logins = Object.fromEntries(Object.entries(await redis.hGetAll(LOGINS_KEY).catch(() => ({})) || {}).map(([k, v]) => { try { return [k, JSON.parse(v).map(e => String(e).toLowerCase().trim())]; } catch { return [k, []]; } }));
+    _roles = Object.fromEntries(Object.entries(await redis.hGetAll(ROLES_KEY).catch(() => ({})) || {}).map(([k, v]) => { try { return [k, JSON.parse(v) || {}]; } catch { return [k, {}]; } }));
     _edits = Object.fromEntries(Object.entries(await redis.hGetAll(EDITS_KEY).catch(() => ({})) || {}).map(([k, v]) => { try { const o = JSON.parse(v); return [k, { ...(o.name ? { name: String(o.name) } : {}), ...(Array.isArray(o.removed) && o.removed.length ? { removed: o.removed.map(e => String(e).toLowerCase().trim()) } : {}) }]; } catch { return [k, {}]; } }));
     // Ended sign-ins, kept until their last token has expired (tokens last an hour)
     const out2 = await redis.hGetAll(SIGNED_OUT_KEY).catch(() => ({})) || {};
@@ -67,10 +73,25 @@ export async function refreshRegistry(redis = null) {
     // Each account's artists (its artist logins and Brand Kit artist folders), for the admin's account menu
     const artists = {};
     const add = (slug, owner, name) => { if (!owner || !name) return; const l = artists[slug] || (artists[slug] = []); if (!l.some(a => a.owner === owner)) l.push({ owner, name: String(name).toUpperCase() }); };
-    for (const list of Object.values(_members)) for (const m of list || []) add(m.slug, m.owner, m.name);
+    for (const list of Object.values(_members)) for (const m of list || []) if (!String(m.owner || '').startsWith('label-')) add(m.slug, m.owner, m.name);
     const slugs = Object.keys(getVenuesConfig());
     const names = await Promise.all(slugs.map(s => redis.hGetAll(`brand_owner_names:${s}`).catch(() => ({}))));
-    slugs.forEach((s, i) => { for (const [k, v] of Object.entries(names[i] || {})) if (k.startsWith('artist-')) add(s, k, v); });
+    // …and its record labels (Brand Kit label folders): opened as the label, it shows that label's artists' sets
+    slugs.forEach((s, i) => { for (const [k, v] of Object.entries(names[i] || {})) if (/^(artist|label)-/.test(k)) add(s, k, v); });
+    // Each record label's artists (Brand Kit: an artist added to the label, or the artist a label was filed under),
+    // for someone with the label's access: they see those artists' sets
+    const [toLabel, underArtist] = await Promise.all([
+      Promise.all(slugs.map(s => redis.hGetAll(`brand_artist_label:${s}`).catch(() => ({})))),
+      Promise.all(slugs.map(s => redis.hGetAll(`brand_label_artist:${s}`).catch(() => ({})))),
+    ]);
+    const labelArtists = {};
+    slugs.forEach((s, i) => {
+      const nameOf = o => (names[i] || {})[o] || o.replace(/^artist-/, '').replace(/-/g, ' ').toUpperCase();
+      const put = (label, artist) => { const m = labelArtists[s] || (labelArtists[s] = {}); const l = m[label] || (m[label] = []); const n = nameOf(artist); if (!l.includes(n)) l.push(n); };
+      for (const [artist, label] of Object.entries(toLabel[i] || {})) if (/^label-/.test(label)) put(label, artist);
+      for (const [label, artist] of Object.entries(underArtist[i] || {})) if (/^label-/.test(label) && /^artist-/.test(artist)) put(label, artist);
+    });
+    _labelArtists = labelArtists;
     for (const l of Object.values(artists)) l.sort((a, b) => a.name.localeCompare(b.name));
     _artistsOf = artists;
   } catch (e) { console.error('[_venues] registry:', e.message); }
@@ -181,6 +202,18 @@ export function accountLogins(slug, cfg) {
   const own = venueEmails(cfg || {});
   return own.map(email => ({ email, added: false })).concat((_logins[slug] || []).filter(e => !own.includes(e)).map(email => ({ email, added: true })));
 }
+// A login's role on an account (Team), the one place it's decided: every page, the Team list and every request
+// go by this. 'owner': the account's own emails (always, whatever role was once kept for them), a local / assets
+// admin, or a login made Owner; 'viewer': a login added as a Viewer; 'admin': any other added login. '' when the
+// email can't sign in to the whole account. venue: { slug, ...cfg }
+export function loginRole(venue, email) {
+  const e = String(email || '').toLowerCase().trim();
+  if (!venue || !e) return '';
+  if (platformAdmins().includes(e) || venueEmails(venue).includes(e)) return 'owner';
+  if (!(_logins[venue.slug] || []).includes(e)) return '';
+  const kept = (_roles[venue.slug] || {})[e];
+  return kept === 'viewer' || kept === 'owner' ? kept : 'admin';
+}
 function venueEmails(cfg) {
   const list = Array.isArray(cfg.emails) ? cfg.emails : typeof cfg.emails === 'string' ? [cfg.emails] : [];
   return list.flatMap(e => String(e).split(/[\s,;]+/))
@@ -202,9 +235,11 @@ export function findVenuesByEmail(email) {
     .map(([slug, cfg]) => ({ slug, ...cfg }));
   // Accounts this email can open as one of their artists (full access to the same account wins)
   const asArtist = (_members[lower] || []).filter(m => cfgs[m.slug] && !full.some(v => v.slug === m.slug))
-    .map(m => ({ slug: m.slug, ...cfgs[m.slug], member: { owner: m.owner, name: m.name } }));
-  // local / assets admins can also open any client account as one of its artists (to see what they see)
-  const adminAs = admin ? full.filter(v => !isAdminVenue(v)).flatMap(v => (_artistsOf[v.slug] || []).map(a => ({ ...v, member: { owner: a.owner, name: a.name } }))) : [];
+    .map(m => ({ slug: m.slug, ...cfgs[m.slug], member: memberOf(m.slug, m.owner, m.name) }));
+  // An account's owners and admins can open it as one of its artists (to see what they see, and add for them), and
+  // local / assets admins any client account: viewAs, so nothing personal (their @username) is changed there
+  const adminAs = full.filter(v => !isAdminVenue(v) && v.type !== 'artist' && loginRole(v, lower) !== 'viewer')
+    .flatMap(v => (_artistsOf[v.slug] || []).map(a => ({ ...v, member: { ...memberOf(v.slug, a.owner, a.name), viewAs: true } })));
   return full.concat(asArtist, adminAs);
 }
 
@@ -233,16 +268,23 @@ export async function venueChoicesTyped(email) {
     await redis.connect();
     const brand = await redis.mGet(list.map(v => `brand_org_type:${v.slug}`));
     const acct = await redis.mGet(list.map(v => `account_type:${v.slug}`));
+    const names = await redis.mGet(list.map(v => `brand_org_name:${v.slug}`));
     const cfg = getVenuesConfig();
-    return list.map((v, i) => ({ ...v, type: isAdmin(v) ? 'admin' : v.member ? 'artist' : (brand[i] || acct[i] || cfg[v.slug]?.type || 'venue') }));
+    // A venue or label that invited them: its own name and icon (a venue, a record label)
+    // Each account by the name it gave itself (Profile, Brand Kit); a venue or label that invited them, likewise.
+    // Not the local / assets admin account: it keeps its own name (its Brand Kit name is only for its watermark tests)
+    return list.map((v, i) => ({ ...v, ...((v.invited || !v.member) && !isAdmin(v) && names[i] ? { name: names[i] } : {}), type: isAdmin(v) ? 'admin' : v.member && !v.invited ? (/^label-/.test(v.as || '') ? 'label' : 'artist') : (brand[i] || acct[i] || cfg[v.slug]?.type || 'venue') }));
   } catch { return list; }
   finally { await redis.quit().catch(() => {}); }
 }
 export function venueChoices(email) {
   // The local / assets admin account first, then the clients A–Z
   const isAdmin = v => v.slug === (process.env.BILLING_ADMIN_VENUE || 'local-assets-admin') || /^local\s*[\/-]?\s*assets\b/i.test(String(v.name || '').trim());
-  // An artist with access: one choice per artist (the same account can appear once for each)
-  return findVenuesByEmail(email).map(v => ({ slug: v.slug, name: v.member ? v.member.name : (v.name || v.slug), ...(v.member ? { member: v.member.name, as: v.member.owner } : {}) }))
+  // An artist with access: one choice per venue or label that invited them, named as that account (the same account
+  // can appear once for each of their artists). A local / assets admin's "view as" choices keep the artist's name,
+  // as they sit under the account itself.
+  const all = findVenuesByEmail(email), own = new Set(all.filter(v => !v.member).map(v => v.slug));
+  return all.map(v => ({ slug: v.slug, name: v.member && own.has(v.slug) ? v.member.name : (v.name || v.slug), ...(v.member ? { member: v.member.name, as: v.member.owner, ...(own.has(v.slug) ? {} : { invited: true }) } : {}) }))
     .sort((a, b) => (isAdmin(b) - isAdmin(a)) || a.name.localeCompare(b.name));
 }
 
@@ -334,6 +376,12 @@ export function getWebSessionAuth(req) {
     const cfg = getVenuesConfig()[asVenue];
     if (cfg) venue = { slug: asVenue, ...cfg, actingAdmin: true };
   }
+  // An artist's (or label's) own account acting in a venue or label that invited them, for this request: a set of
+  // theirs shown in their own Distribution History (api/list-assets.js). As that artist there, with their access only.
+  else if (asVenue && venue && !venue.member && asVenue !== venue.slug) {
+    const there = findVenuesByEmail(email).find(v => v.slug === asVenue && v.member);
+    if (there) venue = there;
+  }
   const muxAuth = getMuxAuthForVenue(venue); // null if no venue-specific creds
   // An artist with access to a venue's or label's account reaches only what memberAllowed lets through
   const member = venue?.member || null;
@@ -342,7 +390,18 @@ export function getWebSessionAuth(req) {
     return null;
   }
 
-  return { email, venueSlug: venue?.slug || '', venue, muxAuth, member, sid: payload.sid || '' };
+  // A team member with a Viewer seat opens and downloads, and changes nothing
+  const seat = member ? '' : venue?.actingAdmin ? 'owner' : loginRole(venue, email) || 'owner';
+  const viewer = seat === 'viewer';
+  if (viewer && !viewerAllowed(req)) {
+    console.log('[_venues] Viewer seat: not allowed', email, req.method, String(req.url || '').split('?')[0]);
+    return null;
+  }
+
+  // Their role on the account (Team): an owner (its own emails, a login made Owner, a local / assets admin) runs
+  // everything, Billing included; an admin everything but Billing; a viewer opens and downloads
+  const role = seat;
+  return { email, venueSlug: venue?.slug || '', venue, muxAuth, member, viewer, role, sid: payload.sid || '' };
 }
 
 // Log out: this sign-in's tokens are refused from now on (here at once, elsewhere within a minute)
@@ -358,18 +417,57 @@ export async function signInEnded(redis, sid) {
 // What an artist with access can reach: their sets, clips and downloads (Overview), the calendar, and Brand Kit
 // (their own folder; api/brand.js checks the rest). Everything else (cameras, uploads, billing) is refused.
 const MEMBER_GET = ['list-assets', 'asset', 'download', 'session-meta', 'next-event', 'cameras', 'brand',
-  'peak-moment', 'vertical-clips', 'camera-frame', 'system-health', 'client-profile', 'venue-contacts'];
-const MEMBER_POST = ['brand', 'media', 'switch-venue', 'peak-moment', 'push-token'];
+  'peak-moment', 'vertical-clips', 'camera-frame', 'system-health', 'client-profile', 'venue-contacts',
+  'youtube-auth', 'soundcloud-auth', 'youtube-revenue', 'soundcloud-revenue', 'prefs'];   // their own channels (platformSlug); prefs: their own accent colour
+const MEMBER_POST = ['brand', 'media', 'switch-venue', 'peak-moment', 'push-token', 'upload-thumbnail', 'watermark-clips',
+  'youtube-upload', 'soundcloud-upload', 'disconnect', 'create-checkout', 'session-meta', 'prefs',
+  'get-upload-url', 'pipeline-trigger'];   // a record label: its artists' sets only (labelUploads)   // prefs: their own accent colour (kept with their login, ui_prefs:<email>)
+    // session-meta: it refuses artists (only an admin viewing as one moves the banner)   // create-checkout: a plan of their own (Billing)   // their own sets (memberOwnsPlayback), to their own channels   // thumbnails: their own sets only; watermark-clips: Export GIF and their own animations (it checks)
 export function memberAllowed(req) {
   const u = new URL(String(req.url || '/'), 'https://x');
   const name = u.pathname.replace(/^\/api\//, '').replace(/\/$/, '');
   if (req.method === 'GET' || req.method === 'HEAD') return MEMBER_GET.includes(name) || (name === 'billing' && u.searchParams.has('status'));
   return MEMBER_POST.includes(name);
 }
+// What a Viewer seat can reach: everything to look at and download, but not billing; and to send, only
+// its own sign-in, links to open or download files (media) and, in Brand Kit, its own @username (api/brand.js)
+export function viewerAllowed(req) {
+  const u = new URL(String(req.url || '/'), 'https://x');
+  const name = u.pathname.replace(/^\/api\//, '').replace(/\/$/, '');
+  if (req.method === 'GET' || req.method === 'HEAD') return !['billing', 'admin-accounts', 'mux-accounts'].includes(name) || (name === 'billing' && u.searchParams.has('status'));
+  return ['brand', 'media', 'switch-venue', 'push-token', 'prefs'].includes(name);   // prefs: their own accent colour
+}
 // The artist of a recording, clip or thumbnail, from its label (passthrough): JSON { artist } or "ARTIST // …"
+// Whose YouTube and SoundCloud a sign-in uses: the account's, or an invited artist's (or label's) own, the same in
+// every venue and label that invited them (p-… from their email, as their own Brand Kit; api/_kits.js)
+export const platformSlug = session => session?.member ? personSlug(session.email) : (session?.venueSlug || '');
+// Whether an invited artist's set: the asset behind a playback ID, theirs (a record label: one of its artists')
+export async function memberOwnsPlayback(session, playbackId) {
+  if (!session?.member) return true;
+  const r = await fetch('https://api.mux.com/video/v1/playback-ids/' + encodeURIComponent(playbackId), { headers: { Authorization: session.muxAuth }, signal: AbortSignal.timeout(10000) });
+  const id = r.ok ? (await r.json()).data?.object?.id : null;
+  if (!id) return false;
+  const a = await fetch('https://api.mux.com/video/v1/assets/' + id, { headers: { Authorization: session.muxAuth }, signal: AbortSignal.timeout(10000) });
+  return a.ok ? memberSees(session.member, artistOf((await a.json()).data)) : false;
+}
 export function artistOf(a) {
   const pt = String(a?.passthrough || '').trim();
   try { const o = JSON.parse(pt); if (o && o.artist) return String(o.artist).toUpperCase().trim(); } catch {}
   return pt.split(' // ')[0].toUpperCase().trim();
+}
+// Someone with access: an artist (owner artist-…) sees their own sets; a record label (owner label-…) sees the sets
+// of every artist in it (artists: their names)
+function memberOf(slug, owner, name) {
+  return String(owner || '').startsWith('label-') ? { owner, name, artists: (_labelArtists[slug] || {})[owner] || [] } : { owner, name };
+}
+// A record label with access (or the account opened as one of its labels) uploads its artists' sets, and names
+// them (Upload Asset): only artists in that label. Anyone else with access doesn't upload.
+export function labelUploads(member, artist) {
+  return !!member && Array.isArray(member.artists) && !!artist && memberSees(member, artist);
+}
+// Whether someone with access sees this artist's sets
+export function memberSees(member, artist) {
+  if (!member) return true;
+  return Array.isArray(member.artists) ? member.artists.some(a => sameArtist(artist, a)) : sameArtist(artist, member.name);
 }
 export const sameArtist = (a, b) => String(a || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');

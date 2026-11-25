@@ -2,6 +2,9 @@
 // Stripe shows it only once a terms link is saved in the Stripe dashboard (Settings → Public details);
 // until then the tick-box is refused, so the checkout opens without it rather than failing.
 export async function createCheckout(stripe, params) {
+  // Prices are in pounds only: no "pay in your own currency" switch (Stripe's Adaptive Pricing, which offered RON
+  // with a conversion fee to a buyer in Romania)
+  if (params.mode !== 'setup') params = { ...params, adaptive_pricing: { enabled: false } };
   try {
     return await stripe.checkout.sessions.create({ ...params, consent_collection: { ...(params.consent_collection || {}), terms_of_service: 'required' } });
   } catch (e) {

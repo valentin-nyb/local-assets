@@ -24,7 +24,16 @@
 
   if (P.App) P.App.addListener('appUrlOpen', async function (e) {
     var u; try { u = new URL(e.url); } catch (_) { return; }
-    if (u.protocol !== 'localassets:' || u.hostname !== 'signed-in') return;
+    if (u.protocol !== 'localassets:') return;
+    // Connected YouTube or SoundCloud (api/youtube-callback.js): the browser sheet closes and the Overview shows it
+    if (u.hostname === 'connected') {
+      if (P.Browser) P.Browser.close().catch(function () {});
+      var p = u.searchParams.get('p') === 'soundcloud' ? 'soundcloud' : 'youtube', r = (u.searchParams.get('r') || 'connected').replace(/[^a-z]/g, '');
+      try { localStorage.setItem('la_oauth_out', String(Date.now())); } catch (_) {}
+      location.replace('/dashboard?' + p + '=' + r);
+      return;
+    }
+    if (u.hostname !== 'signed-in') return;
     if (P.Browser) P.Browser.close().catch(function () {});
     var verifier = localStorage.getItem('la_app_verifier');
     localStorage.removeItem('la_app_verifier');
@@ -37,7 +46,7 @@
       var s = d.session;
       localStorage.setItem('la_admin', JSON.stringify(s));
       if (s.venue && s.venue !== 'Admin') localStorage.setItem('la_venue_name', String(s.venue).toUpperCase()); else localStorage.removeItem('la_venue_name');
-      localStorage.removeItem('la_revenue_cache_v2');
+      Object.keys(localStorage).forEach(function(k) { if (k.indexOf('la_revenue_cache_v2') === 0) localStorage.removeItem(k); });
       location.replace('/dashboard');
     } catch (_) { fail('Could not reach local / assets™. Check your connection and try again.'); }
   });

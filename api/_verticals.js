@@ -341,6 +341,25 @@ export function run(args) {
   });
 }
 
+// The picture inside black bars, as a crop filter, for a portrait frame holding a landscape picture only
+// (a dark club scene in an ordinary landscape recording is never cropped); null otherwise or if unreadable
+export function barsCrop(url) {
+  return new Promise(resolve => {
+    const ff = spawn(ffmpegPath, ['-hide_banner', '-t', '4', '-i', url, '-map', '0:v:0', '-vf', 'cropdetect=limit=24:round=2:reset=0', '-f', 'null', '-'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    const stop = setTimeout(() => ff.kill('SIGKILL'), 30e3);
+    ff.stderr.on('data', d => { err = (err + d).slice(-20000); });
+    ff.on('error', () => { clearTimeout(stop); resolve(null); });
+    ff.on('close', () => {
+      clearTimeout(stop);
+      const size = /Video: .*?, (\d{2,5})x(\d{2,5})/.exec(err), crops = [...err.matchAll(/crop=(\d+):(\d+):(\d+):(\d+)/g)];
+      if (!size || !crops.length) return resolve(null);
+      const [w, h] = [+size[1], +size[2]], c = crops[crops.length - 1].slice(1).map(Number);
+      resolve(h > w && c[0] >= c[1] && c[1] < h * 0.85 ? `crop=${c[0]}:${c[1]}:${c[2]}:${c[3]}` : null);
+    });
+  });
+}
+
 // The account's colour look (Brand Kit → Colour looks, chosen with Use as LUT) is applied to every vertical clip,
 // so all clips have the same grade. Downloaded for the cut; none chosen → the clip keeps its own colours.
 async function colourLook(redis, slug) {
@@ -382,6 +401,10 @@ export async function cutVertical(redis, auth, job) {
     const { video, audio } = await streamParts(clipUrl).catch(e => { console.error('[verticals] playlist', e.message); return {}; });
     // Picture and sound are read side by side over the network: deep queues so neither waits on the other
     const q = ['-thread_queue_size', '4096'];
+    // A landscape picture sent inside a tall frame (a camera in a portrait mode: black bars above and below)
+    // loses its bars first, or the 9:16 crop kept them and the clip came out as a letterboxed strip
+    const bars = await barsCrop(video || clipUrl);
+    if (bars) { tail[1] = bars + ',' + tail[1]; console.log('[verticals] black bars cropped', job.n, bars); }
     const inputs = video && audio ? [...q, '-i', video, ...q, '-i', audio] : [...q, '-i', clipUrl];
     const maps = video && audio ? ['-map', '0:v:0', '-map', '1:a:0'] : ['-map', '0:v:0', '-map', '0:a:0?'];
     await run(['-hide_banner', '-loglevel', 'warning', '-y', ...inputs, '-t', String(len), ...maps, ...tail])

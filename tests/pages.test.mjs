@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const pages = fs.readdirSync('.').filter(f => f.endsWith('.html'));
-const shared = ['nav-component.js', 'la-dialogs.js', 'la-select.js', 'footer-component.js', 'la-djframe.js', 'la-native.js']
+const shared = ['nav-component.js', 'la-dialogs.js', 'la-select.js', 'la-datepick.js', 'footer-component.js', 'la-djframe.js', 'la-native.js']
   .filter(f => fs.existsSync(f)).map(f => fs.readFileSync(f, 'utf8')).join('\n');
 const inlineScripts = s => [...s.matchAll(/<script(?![^>]*src)([^>]*)>([\s\S]*?)<\/script>/g)].filter(x => !/module|json|speculation/.test(x[1])).map(x => x[2]);
 const BUILTIN = new Set(['if', 'window', 'document', 'this', 'event', 'alert', 'confirm', 'setTimeout', 'location', 'history', 'navigator', 'fetch', 'var', 'return', 'encodeURIComponent', 'URL']);

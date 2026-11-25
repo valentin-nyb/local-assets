@@ -28,7 +28,9 @@ export async function bput(pathname, body, opts = {}) {
 export async function bcopy(fromUrl, toPathname, opts = {}) {
   const from = pathOf(fromUrl);
   if (!privateBrand() || !isBrand(from)) return blob.copy(fromUrl, toPathname, opts);
-  return asCanon(await blob.copy(from, toPathname, priv(opts)));
+  // The copy is asked by the file's own (private) address: the path alone isn't found
+  const src = await blob.head(from, { token: PRIVATE_TOKEN() });
+  return asCanon(await blob.copy(src.url, toPathname, priv(opts)));
 }
 export async function bdel(urls) {
   const list = [].concat(urls);
@@ -109,11 +111,11 @@ export async function copyToPrivate(prefix = 'brand/', cursor) {
 
 // A Brand Kit file's bytes, read by the server with the store's own key (no signed link for the browser to
 // fail on): the private store first, the public copy if the private one can't give it. Files up to 4 MB
-// (a function's reply is limited to 4.5 MB); null for bigger ones or when neither store has it.
-export async function brandBytes(url) {
+// (a function's reply is limited to 4.5 MB; pass a bigger max to read it for a smaller copy); { big } for
+// bigger ones, null when neither store has it.
+export async function brandBytes(url, MAX = 4e6) {
   const p = pathOf(url);
   if (!isBrand(p)) return null;
-  const MAX = 4e6;
   const read = async (fn) => {
     try {
       const r = await fn();

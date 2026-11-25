@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
 import crypto from 'crypto';
-import { getWebSessionAuth } from './_venues.js';
+import { getWebSessionAuth, platformSlug } from './_venues.js';
 
 const REDIRECT_URI = 'https://local-assets.com/api/youtube-callback';
 
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   console.log('[youtube-auth] email:', session.email, 'venue:', venue?.name);
   if (!venue) return res.status(403).json({ error: 'No venue found for this email' });
 
-  const venueSlug = venue.slug;
+  const venueSlug = platformSlug(session);   // an invited artist: their own channel
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   if (!clientId) {
@@ -31,6 +31,8 @@ export default async function handler(req, res) {
   try {
     const state = crypto.randomBytes(16).toString('hex');
     await redis.set(`yt_oauth_state:${state}`, venueSlug, { EX: 600 });
+    // Pressed in the a™ app (Mac, iPhone, iPad): Google opens outside it, so the way back goes to the app
+    if (/^(mac|ios)$/.test(String(req.query.app || ''))) await redis.set(`yt_oauth_app:${state}`, String(req.query.app), { EX: 600 });
 
     const params = new URLSearchParams({
       client_id:     clientId,

@@ -2,12 +2,15 @@ import './_report.js';   // errors go to Rollbar
 import { VIDEO_QUALITY_KEY, VIDEO_4K_KEY } from './_video-quality.js';
 import { blist as list, bdel as del } from './_brandstore.js';
 import { createClient } from 'redis';
+import { propagateRename } from './_names.js';
 import { getWebSessionAuth, getVenuesConfig, isAdminVenue, refreshRegistry, getMuxAuthForVenue, MEMBERS_KEY, freshVenues, LOGINS_KEY, EDITS_KEY, accountLogins } from './_venues.js';
-import { readAssignments, readPlans, stripeClient, accountTypeOf, DISCOUNTS_KEY, assignKey, MULTICAM_SWITCH_KEY, multicamByPlan } from './_billing.js';
+import { readAssignments, readPlans, stripeClient, accountTypeOf, DISCOUNTS_KEY, assignKey, MULTICAM_SWITCH_KEY, multicamByPlan, TRIAL_REQUESTS_KEY, TRIAL_INVITES_KEY } from './_billing.js';
+import { randomBytes } from 'node:crypto';
 import { unpaidKey, readUnpaid } from './_suspend.js';
 import { thumbnailPrefix } from './_thumbnails.js';
+import { forgetAccountLinks } from './_links.js';
 import { Resend } from 'resend';
-import { accessInviteEmail, mailFrom, mailError, sendFromInbox } from './_emails.js';
+import { accessInviteEmail, trialInviteEmail, mailFrom, mailError, sendFromInbox } from './_emails.js';
 
 // Resend's latest event for one email: sent, delivered, delivery_delayed, bounced, complained…
 // waited for up to ms while it is still only "sent" or "queued"
@@ -35,6 +38,9 @@ async function deliveryOf(resend, id, ms) {
 //   POST { action: 'emailExample', to, kind?, slug? }   the access email (artist, or kind 'team'), as an example
 //   POST { action: 'addLogin', slug, email }      a person signs in to the whole account; they get the access email
 //   POST { action: 'removeLogin', slug, email }   an added login stops working (the account's own emails stay)
+//   POST { action: 'trialRequests' }       the "Get invited" requests from the home page, newest first
+//   POST { action: 'trialAccept', id }     accepted: they're emailed their own link to sign up for the trial
+//   POST { action: 'trialDecline', id }    declined: nothing is sent
 //   POST { action: 'delete', slug, confirm: slug }   deleted everywhere: plan cancelled now, every video and
 //        camera in its video storage, its files, records and artist access. Run again if it says more is left.
 
@@ -43,7 +49,7 @@ export const config = { maxDuration: 300 };
 const ADMIN_PAUSE = 'admin_pause';   // the pause entry, beside unpaid invoices (api/_suspend.js)
 const KEYS = [
   'account_type', 'billing_assign', 'billing_customer', 'billing_status', 'billing_unpaid',
-  'brand_file_label', 'brand_hidden_owners', 'brand_label_artist', 'brand_org_name', 'brand_org_type',
+  'brand_added_at', 'brand_cancelled', 'brand_file_label', 'brand_hidden_owners', 'brand_invited_at', 'brand_invite_resent', 'brand_label_artist', 'brand_org_name', 'brand_org_type',
   'brand_owner_names', 'brand_owner_photo', 'brand_watermark', 'brand_video_wm', 'calendar_url',
   'cam_cmds', 'cam_relay_key', 'cam_relay_seen', 'cameras', 'contacts', 'sc_tokens', 'session_meta',
   'v_failed', 'v_intake', 'v_jobs', 'v_orig', 'v_ready', 'wm_marked', 'wm_raw', 'wm_swaps', 'youtube_token',
@@ -122,8 +128,9 @@ export default async function handler(req, res) {
           const card = cust && !cust.deleted ? !!cust.invoice_settings?.default_payment_method : null;
           const ends = sub && (sub.cancel_at || (sub.cancel_at_period_end ? (sub.current_period_end || sub.items?.data?.[0]?.current_period_end) : 0));
           const artists = Object.values(members || {}).reduce((n, raw) => { try { return n + JSON.parse(raw).filter(m => m.slug === slug).length; } catch { return n; } }, 0);
+          const type = await accountTypeOf(redis, slug).catch(() => v.type || 'venue');
           return {
-            slug, name: v.name || slug, logins: accountLogins(slug, v), type: await accountTypeOf(redis, slug).catch(() => v.type || 'venue'),
+            slug, name: v.name || slug, logins: accountLogins(slug, v), type,
             email: asg.email || v.email || '', plan: (plans.find(p => p.id === asg.plan) || {}).name || asg.plan || '', planId: asg.plan || '',
             paused: unpaid.some(i => i.id === ADMIN_PAUSE), unpaid: unpaid.filter(i => i.id !== ADMIN_PAUSE && i.target === 'venue').map(i => i.number || i.id),
             subscription: sub ? sub.status : subId ? 'unknown' : 'none', card, endsAt: ends ? ends * 1000 : null,
@@ -142,6 +149,33 @@ export default async function handler(req, res) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     // An example of the email an artist gets when given access (Brand Kit → Give access), sent to an address
     // typed by local / assets: for one client account (or the first), with one of its artists
+    if (body.action === 'trialRequests' || body.action === 'trialAccept' || body.action === 'trialDecline') {
+      const id = String(body.id || '');
+      const out = await withRedis(async r => {
+        if (body.action !== 'trialRequests') {
+          let q = null; try { q = JSON.parse(await r.hGet(TRIAL_REQUESTS_KEY, id) || 'null'); } catch {}
+          if (!q) return { status: 404, error: 'That request is gone. Reload the page.' };
+          if (body.action === 'trialDecline') {
+            if (q.code) await r.hDel(TRIAL_INVITES_KEY, q.code);
+            await r.hSet(TRIAL_REQUESTS_KEY, id, JSON.stringify({ ...q, status: 'declined', code: undefined, decidedAt: Date.now() }));
+          } else {
+            const key = (process.env.LA_RESEND_API_KEY || process.env.RESEND_API_KEY || '').trim();
+            if (!key) return { status: 503, error: 'Email is not set up (no Resend key)' };
+            const code = q.code || randomBytes(9).toString('base64url');
+            await r.hSet(TRIAL_INVITES_KEY, code, JSON.stringify({ id, email: q.email, name: q.first + ' ' + q.last, type: q.type }));
+            const m = trialInviteEmail({ first: q.first, type: q.type, url: 'https://local-assets.com/?trial=' + encodeURIComponent(code) });
+            const sent = await sendFromInbox(new Resend(key), { to: q.email, subject: m.subject, html: m.html, text: m.text });
+            if (sent?.error) { if (!q.code) await r.hDel(TRIAL_INVITES_KEY, code); return { status: 502, error: 'Could not email the invite: ' + mailError(sent.error) }; }
+            await r.hSet(TRIAL_REQUESTS_KEY, id, JSON.stringify({ ...q, status: 'accepted', code, decidedAt: Date.now() }));
+            console.log('[admin] trial invite accepted by', session.email);
+          }
+        }
+        const rows = Object.values(await r.hGetAll(TRIAL_REQUESTS_KEY) || {}).map(v => { try { const x = JSON.parse(v); delete x.code; return x; } catch { return null; } }).filter(Boolean);
+        return { requests: rows.sort((a, b) => b.at - a.at) };
+      });
+      if (out.error) return res.status(out.status).json({ error: out.error });
+      return res.status(200).json(out);
+    }
     if (body.action === 'emailExample') {
       const to = String(body.to || '').trim().toLowerCase();
       if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) return res.status(400).json({ error: 'Enter the email to send the example to' });
@@ -179,6 +213,10 @@ export default async function handler(req, res) {
         cur = cur.filter(e => e !== email);
         if (body.action === 'addLogin' && !own.includes(email)) cur.push(email);
         cur.length ? await r.hSet(LOGINS_KEY, slug, JSON.stringify(cur)) : await r.hDel(LOGINS_KEY, slug);
+        // A role kept for them (Team) goes with it: taken off, or added again here, they start as an Admin (or,
+        // for the account's own email, its owner), never as whatever they were before
+        let roles = {}; try { roles = JSON.parse(await r.hGet('la_login_roles', slug) || '{}') || {}; } catch {}
+        if (email in roles) { delete roles[email]; Object.keys(roles).length ? await r.hSet('la_login_roles', slug, JSON.stringify(roles)) : await r.hDel('la_login_roles', slug); }
         // One of the account's own setup emails: taken off (kept as an edit, as VENUES_CONFIG can't be changed
         // from here); added again later, it comes back
         let ed = {}; try { ed = JSON.parse(await r.hGet(EDITS_KEY, slug) || '{}'); } catch {}
@@ -221,8 +259,10 @@ export default async function handler(req, res) {
         if (billed && planId !== (asg?.plan || '')) return { error: `${name}'s plan is billed through Stripe: change it there, or cancel it first.` };
         if (planId && !billed && !(await readPlans(r)).some(p => p.id === planId)) return { error: 'Unknown plan' };
         let ed = {}; try { ed = JSON.parse(await r.hGet(EDITS_KEY, slug) || '{}'); } catch {}
+        const oldName = (await r.get(`brand_org_name:${slug}`)) || venue?.name || '';
         await r.hSet(EDITS_KEY, slug, JSON.stringify({ ...ed, name: newName.toUpperCase() }));
         await r.set(`brand_org_name:${slug}`, newName);
+        await propagateRename(r, slug, oldName, newName).catch(e => console.error('[admin-accounts] rename', e.message));
         if (type) await r.set(`brand_org_type:${slug}`, type);
         if (planId !== null && !billed) {
           // No plan: the billing details are kept for later
@@ -372,7 +412,9 @@ export default async function handler(req, res) {
         await redis.hDel(DISCOUNTS_KEY, slug);
         await redis.hDel(MULTICAM_SWITCH_KEY, slug);
         await redis.hDel(LOGINS_KEY, slug);
+        await redis.hDel('la_login_roles', slug); await redis.hDel('la_team_seats', slug); await redis.hDel('la_profile', slug);
         await redis.hDel(EDITS_KEY, slug);
+        await forgetAccountLinks(redis, slug);   // its @username, link requests and links
         await redis.sAdd('la_deleted', slug);
         await refreshRegistry(redis);
       });

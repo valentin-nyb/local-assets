@@ -1,25 +1,38 @@
 import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
+import { appHandoffPage } from './google-callback.js';
 
 const REDIRECT_URI = 'https://local-assets.com/api/youtube-callback';
+
+// Back to where Connect was pressed: the a™ app (Google opened outside it: a page that opens the app, which
+// shows it connected), or the Overview in this browser
+export function backFrom(res, platform, result, app) {
+  if (app) {
+    const name = platform === 'youtube' ? 'YouTube' : 'SoundCloud';
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.status(200).send(appHandoffPage(`localassets://connected?p=${platform}&r=${result}`, {
+      title: result === 'connected' ? name + ' connected' : name,
+      eyebrow: result === 'connected' ? name + ' connected' : name + ' not connected',
+      lead: result === 'connected' ? 'a™ is opening, with ' + name + ' connected. You can close this tab.' : 'a™ is opening. Press Connect on ' + name + ' there to try again.',
+    }));
+  }
+  res.writeHead(302, { Location: `/dashboard?${platform}=${result}` });
+  return res.end();
+}
 
 export default async function handler(req, res) {
   const { code, state, error } = req.query;
 
-  if (error) {
-    res.writeHead(302, { Location: '/dashboard?youtube=denied' });
-    return res.end();
-  }
-  if (!code || !state) return res.status(400).send('Missing parameters');
-
   const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
   await redis.connect();
   try {
+    const app = state ? await redis.get(`yt_oauth_app:${state}`).catch(() => null) : null;
+    if (state) await redis.del(`yt_oauth_app:${state}`).catch(() => {});
+    if (error) return backFrom(res, 'youtube', 'denied', app);
+    if (!code || !state) return res.status(400).send('Missing parameters');
+
     const venueSlug = await redis.get(`yt_oauth_state:${state}`);
-    if (!venueSlug) {
-      res.writeHead(302, { Location: '/dashboard?youtube=expired' });
-      return res.end();
-    }
+    if (!venueSlug) return backFrom(res, 'youtube', 'expired', app);
     await redis.del(`yt_oauth_state:${state}`);
 
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
@@ -37,8 +50,7 @@ export default async function handler(req, res) {
     const tokens = await tokenRes.json();
     if (!tokenRes.ok || !tokens.access_token) {
       console.error('[youtube-callback] Token exchange failed:', tokens);
-      res.writeHead(302, { Location: '/dashboard?youtube=error' });
-      return res.end();
+      return backFrom(res, 'youtube', 'error', app);
     }
 
     await redis.set(`youtube_token:${venueSlug}`, JSON.stringify({
@@ -48,8 +60,7 @@ export default async function handler(req, res) {
     }), { EX: 60 * 60 * 24 * 365 });
 
     console.log(`[youtube-callback] Connected YouTube for venue: ${venueSlug}`);
-    res.writeHead(302, { Location: '/dashboard?youtube=connected' });
-    res.end();
+    return backFrom(res, 'youtube', 'connected', app);
   } finally {
     await redis.quit();
   }

@@ -1,13 +1,14 @@
 import './_report.js';   // errors go to Rollbar
 import { pausedBy, sendPaused } from './_suspend.js';
 import { createClient } from 'redis';
-import { getWebSessionAuth, getVenuesConfig, getMuxAuthForVenue, platformAdmins, isAdminVenue, framePass, sameArtist } from './_venues.js';
+import { getWebSessionAuth, getVenuesConfig, getMuxAuthForVenue, platformAdmins, isAdminVenue, framePass, sameArtist, memberSees } from './_venues.js';
 import { calendarKey, cleanCalendarUrl, fetchEvents } from './_calendar.js';
 import { listLiveStreams } from './_live.js';
 import crypto from 'crypto';
 import dns from 'dns';
 import { viscaFor, isContinuous, privateHost } from './_visca.js';
 import { relayKeyHash, cmdsKey, seenKey, tokenKey } from './camera-relay.js';
+import { djlinkOn, djStatusKey, playsKey } from './_djlink.js';
 import { scheduleWindow } from './camera-schedule.js';
 import { inSession, openSession, closeSession, managedKey } from './_cam-sessions.js';
 import { readArt, eventKey, readLinks } from './next-event.js';
@@ -17,7 +18,16 @@ import { playbackPolicy, muxUrlAuto } from './_signing.js';
 async function relayStatus(redis, slug) {
   const seen = JSON.parse(await redis.get(seenKey(slug)) || 'null');
   const hasKey = !!(await redis.get(tokenKey(slug)));
-  return { set: hasKey || !!seen?.app, online: !!(seen && Date.now() - seen.at < 45000), lastSeen: seen?.at || null, version: seen?.version || '', app: !!seen?.app };
+  const out = { set: hasKey || !!seen?.app, online: !!(seen && Date.now() - seen.at < 45000), lastSeen: seen?.at || null, version: seen?.version || '', app: !!seen?.app };
+  // Pro DJ Link: the CDJs the relay sees on the venue network (heartbeat every 30 s)
+  if (djlinkOn(slug)) {
+    const dj = JSON.parse(await redis.get(djStatusKey(slug)) || 'null');
+    // The last tracks heard (the last 12 hours), so the venue sees it working without opening a recording
+    const rows = await redis.zRange(playsKey(slug), '+inf', Date.now() - 12 * 3600e3, { BY: 'SCORE', REV: true, LIMIT: { offset: 0, count: 5 } }).catch(() => []);
+    const recent = rows.map(x => { try { const p = JSON.parse(x); return { at: p.at, deck: p.deck, title: p.title, artist: p.artist }; } catch { return null; } }).filter(Boolean);
+    out.djlink = { on: true, live: !!(dj && Date.now() - dj.at < 90000), players: dj?.players || [], mixer: !!dj?.mixer, error: dj?.error || '', lastPlay: dj?.lastPlay || 0, recent };
+  }
+  return out;
 }
 
 // Venue cameras (OBSBOT Tail 2 with NDI HX3).
@@ -184,7 +194,7 @@ export default async function handler(req, res) {
       // An artist with access: no cameras; the venue's calendar as it is, their own sets marked
       if (session.member) {
         // Theirs: named like them in the calendar, or linked to their Brand Kit folder in the event's details
-        const mine = e => e && (sameArtist(e.artist, session.member.name) || e.artistOwner === session.member.owner);
+        const mine = e => e && (memberSees(session.member, e.artist) || e.artistOwner === session.member.owner);
         if (calendar.current) calendar.current.mine = mine(calendar.current);
         if (calendar.upcoming) calendar.upcoming.forEach(e => { e.mine = mine(e); });
         delete calendar.schedule;

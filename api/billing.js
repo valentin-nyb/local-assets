@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { listPool, addToPool, removeFromPool, activateFromPool, poolSize } from './_mux-pool.js';
+import { listPool, addToPool, removeFromPool, activateFromPool, poolSize, fillWaiting } from './_mux-pool.js';
 import { mailFrom, mailError } from './_emails.js';
 import { weeklyMetrics, metricsEmail, METRICS_KEY } from './_metrics.js';
 import { unpaidKey, readUnpaid } from './_suspend.js';
@@ -9,7 +9,7 @@ import { venueAuth } from './_verticals.js';
 import { createCheckout } from './_checkout.js';
 import {
   readRates, readPlans, cleanPlans, readAssignments, assignKey, venueUsage, venueArtists, priceUsage,
-  monthRange, stripeClient, invoiceVenue, venueEntries, DEFAULT_RATES, applyDetails, usageByDay, planForType, priceForType, commitEndFor, OFFERED, readKit, cleanKit, KIT_PLANS, accountTypeOf, sendInvoiceEmail, billingEmailFor, readDiscount, muxCost, MUX_PRICES, parseMuxReport, accountRatesKey, readRunning, cleanRunning, stripeFeesThisMonth, venueCustomer, stripeLive, readTestAccounts, TEST_ACCOUNTS_KEY } from './_billing.js';
+  monthRange, stripeClient, invoiceVenue, venueEntries, DEFAULT_RATES, applyDetails, usageByDay, planForType, commitEndFor, OFFERED, readKit, cleanKit, accountTypeOf, sendInvoiceEmail, billingEmailFor, readDiscount, muxCost, MUX_PRICES, parseMuxReport, accountRatesKey, readRunning, cleanRunning, stripeFeesThisMonth, venueCustomer, stripeLive, readTestAccounts, TEST_ACCOUNTS_KEY, TRIAL_FEES, SITE_PLANS, readPlansRaw } from './_billing.js';
 
 // Minutes Mux had encoded by kind, read off Mux's bill (Billing → Summary) before the webhook noted every video;
 // a month's encoding never counts as less than this
@@ -196,6 +196,8 @@ export default async function handler(req, res) {
   if (!session?.email) return res.status(401).json({ error: 'Not authenticated' });
   if (!session.venueSlug) return res.status(403).json({ error: 'No venue for this account' });
 
+  // Billing is the owners' (Team): an Admin or a Viewer gets the banner line only
+  if (!(req.method === 'GET' && req.query.status) && session.role && session.role !== 'owner') return res.status(403).json({ error: 'Only an owner of the account can open Billing' });
   // Lightweight check for the banner on every page (the signed-in venue)
   if (req.method === 'GET' && req.query.status) {
     try {
@@ -492,12 +494,17 @@ export default async function handler(req, res) {
         // Plans a client can move to (name, price, what's included)
         // (pay-as-you-go plans are chosen at sign-up only; an account can move up to a monthly plan from them)
         // Only the plan offered to this kind of account (OFFERED), and the one it's on; the rest are on request
-        plansOffered: data.plans.filter(p => p.id === ((data.assignments.venue || {}).plan || '') || (p.price > 0 && (OFFERED[data.accountType] || OFFERED.venue).includes(p.id))).map(p => planForType(p, data.accountType)).map(p => ({ signupFee: p.signupFee || 0, id: p.id, name: p.name, price: p.price, maxClips: p.maxClips, cameras: p.cameras || 0, features: p.features || [], included: p.included })),
+        plansOffered: data.plans.filter(p => p.id === ((data.assignments.venue || {}).plan || '') || (p.price > 0 && (OFFERED[data.accountType] || OFFERED.venue).includes(p.id))).map(p => planForType(p, data.accountType)).map(p => ({ signupFee: p.signupFee || 0, id: p.id, name: p.name, price: p.price, maxClips: p.maxClips, cameras: p.cameras || 0, features: p.features || [], included: p.included, pro4k: !!p.pro4k })),
         currentPlan: (data.assignments.venue || {}).plan || '',
-        ...(isAdmin ? { kit: await withRedis(readKit), kitPlans: KIT_PLANS, running: await withRedis(readRunning),
-          // Each kit plan's monthly price for a venue, a record label and an artist (for the kit's share of the first month)
-          kitPrices: Object.fromEntries(KIT_PLANS.map(id => { const p = data.plans.find(x => x.id === id); return [id, p ? { venue: priceForType(p.price, 'venue', id), label: priceForType(p.price, 'label', id), artist: priceForType(p.price, 'artist', id) } : {}]; })),
-          stripeAccount, venueSlug: slug, venues: billable.map(k => ({ slug: k, name: cfg[k]?.name || k })), rates: data.rates, plans: data.plans, assignments: data.assignments, artists: data.artists, labels: data.labels, bkVenues: data.bkVenues, assignment: a } : {}),
+        ...(isAdmin ? { kit: await withRedis(readKit), running: await withRedis(readRunning),
+          stripeAccount, venueSlug: slug, venues: billable.map(k => ({ slug: k, name: cfg[k]?.name || k })), rates: data.rates, plans: data.plans,
+          // The plans to bill this account (or artist, label) on, by the name and price it has on the site; the rest are on request
+          plansTyped: data.plans.map(p => { const t = planForType(p, billedType); return { id: p.id, name: t.name, price: t.price, signupFee: t.signupFee || 0, offered: p.id === 'dj-trial' || (OFFERED[billedType] || OFFERED.venue).includes(p.id) }; }),
+          // The plans as the site sells them (Free, Artist, Label Trial Month, Label, Venue Trial Month, Venue), for the Plans editor;
+          // the other plans are on request
+          sitePlans: SITE_PLANS.map(([id, type]) => { const p = data.plans.find(x => x.id === id); if (!p) return null; const t = planForType(p, type);
+            return { id, type, name: t.name, price: t.price, signupFee: t.signupFee || 0, maxClips: t.maxClips, included: t.included }; }).filter(Boolean),
+          assignments: data.assignments, artists: data.artists, labels: data.labels, bkVenues: data.bkVenues, assignment: a } : {}),
       });
     }
 
@@ -603,11 +610,11 @@ export default async function handler(req, res) {
         const price = { currency: 'gbp', unit_amount: Math.round(plan.price * 100), recurring: { interval: 'month' } };
         if (subId) {
           const sub = await stripe.subscriptions.retrieve(subId).catch(() => null);
-          if (sub && sub.status !== 'canceled' && sub.items.data[0]) {
+          if (sub && sub.status !== 'canceled' && planItemOf(sub)) {
             const p = await stripe.prices.create({ ...price, product_data: { name: `local / assets™ · ${plan.name}` } });
             // Paid before it's switched: the difference for the rest of this month is invoiced and charged now
             // (pending_if_incomplete): if the card is declined or needs confirming, the plan stays as it was until paid
-            const updated = await stripe.subscriptions.update(subId, { items: [{ id: sub.items.data[0].id, price: p.id }], proration_behavior: 'always_invoice', payment_behavior: 'pending_if_incomplete', expand: ['latest_invoice'] });
+            const updated = await stripe.subscriptions.update(subId, { items: [{ id: planItemOf(sub).id, price: p.id }], proration_behavior: 'always_invoice', payment_behavior: 'pending_if_incomplete', expand: ['latest_invoice'] });
             const metadata = { ...sub.metadata, tier: plan.id, ...(commitEndFor(plan.id, acctType) && !(sub.metadata.commitEnd > new Date().toISOString().slice(0, 10)) ? { commitEnd: commitEndFor(plan.id, acctType), minimumMonths: '12' } : {}) };
             if (updated.pending_update) {
               // Applied by api/stripe-webhook.js when that invoice is paid (Stripe drops the change after 23 hours)
@@ -709,10 +716,13 @@ export default async function handler(req, res) {
       const out = await withRedis(r => addToPool(r, { label: body.label, tokenId: body.tokenId, tokenSecret: body.tokenSecret, webhookSecret: body.webhookSecret }));
       if (out.error) return res.status(400).json({ error: out.error });
       console.log('[billing] ready storage added', out.key);
-      return res.status(200).json({ ok: true, pool: await withRedis(r => listPool(r)) });
+      // An account waiting for storage (opened before any was ready) takes it straight away, the oldest first
+      const given = (await withRedis(fillWaiting).catch(e => { console.error('[billing] ready storage for a waiting account', e.message); return []; }))[0] || null;
+      return res.status(200).json({ ok: true, given, pool: await withRedis(r => listPool(r)) });
     }
     if (body.action === 'muxPoolRemove') {
       await withRedis(r => removeFromPool(r, String(body.key || '')));
+      console.log('[billing] ready storage removed', String(body.key || ''), 'by', session.email);
       return res.status(200).json({ ok: true, pool: await withRedis(r => listPool(r)) });
     }
     // Open an account by hand on one ready environment: no sign-up and no payment. It is billed only
@@ -820,7 +830,7 @@ export default async function handler(req, res) {
           const plan = planForType(plans.find(p => p.id === a.plan) || null, type);
           if (!plan || !(plan.price > 0)) continue;
           const sub = await stripe.subscriptions.retrieve(subId).catch(() => null);
-          const item = sub && !['canceled', 'incomplete_expired'].includes(sub.status) ? sub.items.data[0] : null;
+          const item = sub && !['canceled', 'incomplete_expired'].includes(sub.status) ? planItemOf(sub) : null;
           if (!item) continue;
           const from = (item.price?.unit_amount || 0) / 100, to = Math.round(plan.price * 100) / 100;
           if (Math.abs(from - to) < 0.01) continue;
@@ -886,7 +896,21 @@ export default async function handler(req, res) {
 
     if (body.action === 'setPlans') {
       await withRedis(clearOverview).catch(() => {});   // every account's figures are worked out again
-      const plans = cleanPlans(body.plans);
+      // The site's plans (sitePlans: one plan for one kind of account) are kept as that plan's types[type];
+      // the plans on request (plans) at their own price. A plan the site sells is never removed here.
+      let plans = cleanPlans(body.plans);
+      if (Array.isArray(body.sitePlans)) {
+        const saved = await withRedis(readPlansRaw);
+        const keep = new Set(SITE_PLANS.map(([id]) => id));
+        const site = saved.filter(p => keep.has(p.id)).map(p => {
+          const types = { ...(p.types || {}) };
+          for (const r of body.sitePlans) if (r?.id === p.id && SITE_PLANS.some(([id, ty]) => id === r.id && ty === r.type)) {
+            types[r.type] = { name: r.name, price: r.price, signupFee: r.signupFee, maxClips: r.maxClips, ...(r.included || {}) };
+          }
+          return { ...p, types };
+        });
+        plans = cleanPlans([...site, ...plans.filter(p => !keep.has(p.id))]);
+      }
       if (!plans.length) return res.status(400).json({ error: 'Add at least one plan' });
       await withRedis(redis => redis.set('billing_plans', JSON.stringify(plans)));
       return res.status(200).json({ plans });

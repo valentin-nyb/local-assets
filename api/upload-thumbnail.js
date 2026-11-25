@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { pausedBy, sendPaused } from './_suspend.js';
 import { bput as put } from './_brandstore.js';
-import { getWebSessionAuth } from './_venues.js';
+import { getWebSessionAuth, memberSees } from './_venues.js';
 import { thumbnailPrefix, encodeThumbPassthrough } from './_thumbnails.js';
 
 export const config = { api: { bodyParser: false } };
@@ -29,10 +29,14 @@ export default async function handler(req, res) {
   if (!session?.muxAuth || !session.venueSlug) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
-  if (session.member) return res.status(403).json({ error: 'Only the account can do this' });
   if (req.method !== 'GET' && session?.venueSlug) { const _p = await pausedBy(session.venueSlug); if (_p) return sendPaused(res, _p); }
 
   const passthrough = (req.headers['x-passthrough'] || req.query.passthrough || 'THUMB').toUpperCase();
+  // An artist with access: thumbnails (their photo with their watermark) for their own sessions only
+  if (session.member) {
+    const [artist, kind] = passthrough.split(' // ');
+    if (kind !== 'THUMB' || !memberSees(session.member, artist)) return res.status(403).json({ error: 'You can add thumbnails only to your own sets' });
+  }
 
   try {
     // Read raw body

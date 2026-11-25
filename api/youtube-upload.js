@@ -2,7 +2,7 @@ import './_report.js';   // errors go to Rollbar
 import { pausedBy, sendPaused } from './_suspend.js';
 import crypto from 'crypto';
 import { createClient } from 'redis';
-import { getWebSessionAuth } from './_venues.js';
+import { platformSlug, memberOwnsPlayback, getWebSessionAuth } from './_venues.js';
 import { muxUrlAuto } from './_signing.js';
 
 // Each call uploads as many chunks as fit in ~240s; long files continue over several calls
@@ -174,13 +174,14 @@ export default async function handler(req, res) {
   if (uploadId) {
     upload = await withRedis(r => r.get(`yt_upload:${uploadId}`)).then(v => v && JSON.parse(v)).catch(() => null);
     if (!upload) return res.status(404).json({ error: 'Upload session expired — click YouTube again to restart' });
-    if (session?.venueSlug && session.venueSlug !== upload.venueSlug) return res.status(403).json({ error: 'Forbidden' });
+    if (session?.venueSlug && platformSlug(session) !== upload.venueSlug) return res.status(403).json({ error: 'Forbidden' });
   } else if (!session?.email) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
-  if (session?.member) return res.status(403).json({ error: 'Only the account can do this' });
+  // An invited artist sends only their own sets, to their own channel
+  if (session?.member && !upload && !(await memberOwnsPlayback(session, playbackId).catch(() => false))) return res.status(403).json({ error: 'Only your own sets' });
   if (req.method !== 'GET' && session?.venueSlug) { const _p = await pausedBy(session.venueSlug); if (_p) return sendPaused(res, _p); }
-  const venueSlug = upload ? upload.venueSlug : session.venueSlug;
+  const venueSlug = upload ? upload.venueSlug : platformSlug(session);   // whose channel: an invited artist's own
   if (!venueSlug) return res.status(403).json({ error: 'No venue associated with this account' });
   if (isThumbnail && (!upload || upload.videoId !== videoId)) return res.status(403).json({ error: 'Cover can only be set right after uploading' });
 

@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { videoQuality, maxResolution } from './_video-quality.js';
 import { pausedBy, sendPaused } from './_suspend.js';
-import { getWebSessionAuth } from './_venues.js';
+import { getWebSessionAuth, labelUploads } from './_venues.js';
 import { createClient } from 'redis';
 import { listAllAssets, sessionClips, socialInfo, tagFor, UPLOAD_CLIPS } from './_verticals.js';
 import { playbackPolicy } from './_signing.js';
@@ -24,7 +24,8 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Not authenticated — no Cloud Storage access for this account' });
   }
   // An artist with access doesn't upload recordings or thumbnails (the account does)
-  if (session.member) return res.status(403).json({ error: 'Only the account can do this' });
+  // …except a record label, for its own artists' sets (checked below, once the artist is known)
+  if (session.member && !Array.isArray(session.member.artists)) return res.status(403).json({ error: 'Only the account can do this' });
   if (req.method !== 'GET' && session?.venueSlug) { const _p = await pausedBy(session.venueSlug); if (_p) return sendPaused(res, _p); }
 
   let body = req.body;
@@ -37,6 +38,7 @@ export default async function handler(req, res) {
   const camera     = (body?.camera || 'MASTER').toString().trim().toUpperCase();
   const legacyName = (req.query.artistName || body?.artistName || body?.passthrough || '').toString().trim().toUpperCase();
 
+  if (session.member && !labelUploads(session.member, artist)) return res.status(403).json({ error: 'Upload sets of ' + session.member.name + '\'s own artists only' });
   let passthrough;
   if (artist) {
     // at: when the recording's first second was recorded (decks recorded on a device), to line it up with the cameras

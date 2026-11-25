@@ -11,6 +11,13 @@
         if (!s) { window.location.replace('/login.html'); return; }
         try {
           var d = JSON.parse(s);
+          // Back from connecting YouTube or SoundCloud: the time spent on their sign-in pages isn't time away, so the
+          // sign-in carries on from here (the server still checks its token)
+          var _q = new URLSearchParams(location.search), _out = Number(localStorage.getItem('la_oauth_out')) || 0;
+          if ((_q.get('youtube') || _q.get('soundcloud')) && _out && Date.now() - _out < 30 * 60 * 1000) {
+            d.ts = Date.now(); localStorage.setItem('la_admin', JSON.stringify(d)); localStorage.setItem('la_active', String(Date.now()));
+          }
+          localStorage.removeItem('la_oauth_out');
           if (!d.ts || Date.now() - d.ts > 10 * 60 * 1000) {
             localStorage.removeItem('la_admin');
             window.location.replace('/login.html');
@@ -36,18 +43,18 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
     
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=51">
+    <link rel="stylesheet" href="styles/theme.css?v=54">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=8"></script>
-    <script src="/la-media.js?v=4"></script>
+    <script src="/la-media.js?v=5"></script>
     <script src="/la-djframe.js?v=4"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the latest session's banner, a muted looping video with no controls (its hls.js element:
          Video.js's own background engine can't play Mux's MPEG-TS segments yet) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/hlsjs-video/+esm"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="nav-component.js?v=68"></script>
+    <script src="nav-component.js?v=103"></script>
     <style>
         /* Standardized sidebar styles used by the JS component */
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -94,6 +101,19 @@
         div.w-8.h-8:empty, div.w-10.h-10:empty, div.w-12.h-12:empty { display:none; }
         .sess-venue { color:var(--la-accent); }
         .sess-label { color:#F97316; }
+        .djl { padding:14px 16px 16px 40px; border-top:1px solid var(--la-line, rgba(255,255,255,.06)); }
+        .djl:empty { display:none; }
+        .djl-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+        .djl-head { font:700 9px/1 'JetBrains Mono', monospace; letter-spacing:.14em; text-transform:uppercase; color:#71717a; margin:0; }
+        .djl-none { font-size:11px; color:#71717a; margin:6px 0 0; }
+        .djl-copy { height:22px; padding:0 10px; border:1px solid var(--la-line, rgba(255,255,255,.12)); border-radius:999px; font:700 9px/1 'JetBrains Mono', monospace; letter-spacing:.12em; text-transform:uppercase; color:inherit; background:transparent; cursor:pointer; }
+        .djl-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+        .djl-list li { display:grid; grid-template-columns:52px 1fr auto; gap:10px; align-items:baseline; font-size:12px; }
+        .djl-t { font-family:'JetBrains Mono', monospace; font-size:10px; color:#71717a; }
+        .djl-n { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .djl-l { color:#71717a; }
+        .djl-i { font-family:'JetBrains Mono', monospace; font-size:9px; color:#71717a; white-space:nowrap; }
+        @media (max-width: 640px) { .djl { padding-left:16px; } .djl-list li { grid-template-columns:44px 1fr; } .djl-i { display:none; } }
         html:not(.dark) .sess-label { color:#ea580c; }
         #yt-revenue-label { color:#FF0000 !important; }
         #sc-revenue-label { color:#FF5500 !important; }
@@ -157,6 +177,14 @@
             #recent-sets-list .sess-text p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
             #recent-sets-list .sess-acts { flex-shrink:0; flex-wrap:nowrap !important; gap:4px; margin-left:0 !important; }
             #recent-sets-list .sess-acts .se-edit { width:32px; height:32px; }
+            /* Phones only download and play: watermarking, posting, cutting, uploading, editing and deleting are on
+               the website, the Mac app and iPad. Each row is then its name on the left, download and play on the right */
+            #recent-sets-list :is(.wm-master, .wm-apply, .wm-restore, .wm-up, .yt-dist-btn, .sc-dist-btn, a[id^="yt-dist-"], a[id^="sc-dist-"], .aud-del, .se-edit, .tile-x, .clip-share, [data-la-upload]) { display:none !important; }
+            #recent-sets-list .justify-between:not(.sess-row) { flex-wrap:nowrap; gap:12px; align-items:center; }
+            #recent-sets-list .justify-between:not(.sess-row) > :first-child { flex:1 1 0 !important; min-width:0; }
+            #recent-sets-list .justify-between:not(.sess-row) > :first-child > div:last-child { min-width:0; overflow:hidden; }
+            #recent-sets-list .justify-between:not(.sess-row) > :first-child p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+            #recent-sets-list .justify-between:not(.sess-row) > div:last-child:not(:first-child) { flex:0 0 auto; flex-wrap:nowrap !important; margin-left:0 !important; }
         }
         .wm-apply, .wm-up { height:28px; padding:0 12px; border-radius:999px; border:1px solid var(--la-line); background:transparent; color:var(--la-text); font:500 11px Inter,ui-sans-serif,system-ui,sans-serif; cursor:pointer; white-space:nowrap; }
         .wm-apply:disabled, .wm-up:disabled { opacity:.6; cursor:default; }
@@ -164,7 +192,7 @@
         .wm-restore:disabled { opacity:.6; cursor:default; }
         .wm-restore.hidden, .wm-apply.hidden, #recent-sets-list .wm-restore.hidden, #recent-sets-list .wm-apply.hidden { display:none !important; }
         /* An artist with access only watches and downloads: cutting, watermarking, posting, editing and uploading are the account's */
-        html.la-member .wm-restore, html.la-member .wm-apply, html.la-member .wm-master, html.la-member .yt-dist-btn, html.la-member .sc-dist-btn, html.la-member .se-edit, html.la-member .aud-del, html.la-member .tile-x, html.la-member [data-la-upload] { display:none !important; }
+        html.la-member .wm-restore, html.la-member .wm-apply, html.la-member .wm-master, html.la-member .se-edit, html.la-member .aud-del, html.la-member .tile-x, html.la-member [data-la-upload] { display:none !important; }
         @media (hover:hover) { .wm-restore:not(:disabled):hover { color:var(--la-text); border-color:var(--la-text); } }
         .wm-apply.is-remove { color:var(--la-bad, #ef4444); border-color:color-mix(in srgb, var(--la-bad, #ef4444) 45%, transparent); }
         @media (hover:hover) { .wm-up:not(:disabled):hover, .wm-apply:not(:disabled):not(.is-remove):hover { border-color:var(--la-accent); color:var(--la-accent); } .wm-apply.is-remove:hover { background:color-mix(in srgb, var(--la-bad, #ef4444) 12%, transparent); } }
@@ -203,7 +231,7 @@
                     <h2 id="venue-tier" class="dash-h">ADMIN</h2>
                     <button type="button" id="logo-edit" class="logo-edit" aria-label="Take the logo off" title="Take the logo off" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
                 </div>
-                <script>(function(){ try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); if ((a.venueSlug === 'local-assets-admin' || (function(c){ return /^local\s*[\/-]?\s*assets\b/i.test(String(c ? c.name : (a.venue || '')).trim()); })((a.venues || []).filter(function(v){ return v && v.slug === a.venueSlug; })[0]))) { document.getElementById('venue-tier').classList.add('is-la'); return; } var k = 'la_venue_logo6:' + (a.venueSlug || ''), v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && (v.mask || v.img)) { var h = document.getElementById('venue-tier'); h.classList.add('has-logo', 'logo-early'); if (v.img) h.classList.add('logo-img'); h.style.setProperty('--logo', 'url("' + (v.img ? v.url : v.mask) + '")'); h.style.setProperty('--logo-w', Math.round(Math.min(200, Math.max(28, 28 * v.ar))) + 'px'); } } catch (_) {} })();</script>
+                <script>(function(){ try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); if ((a.venueSlug === 'local-assets-admin' || (function(c){ return /^local\s*[\/-]?\s*assets\b/i.test(String(c ? c.name : (a.venue || '')).trim()); })((a.venues || []).filter(function(v){ return v && v.slug === a.venueSlug; })[0]))) { document.getElementById('venue-tier').classList.add('is-la'); return; } var k = 'la_venue_logo6:' + (a.venueSlug || '') + (a.member && a.member.owner ? '|' + a.member.owner : ''), v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && (v.mask || v.img)) { var h = document.getElementById('venue-tier'); h.classList.add('has-logo', 'logo-early'); if (v.img) h.classList.add('logo-img'); h.style.setProperty('--logo', 'url("' + (v.img ? v.url : v.mask) + '")'); var lh = Math.round(Math.max(28, Math.min(64, 64 / Math.sqrt(Math.max(1, v.ar || 1))))); h.style.setProperty('--logo-h', lh + 'px'); h.style.setProperty('--logo-w', Math.round(Math.min(220, Math.max(lh, lh * v.ar))) + 'px'); } } catch (_) {} })();</script>
                 <button type="button" id="logo-slot" class="logo-slot" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span><b>Add your logo</b><small>PNG, SVG or WebP</small></span></button>
                 <input type="file" id="logo-slot-file" accept="image/png,image/svg+xml,image/webp" hidden>
                 <p class="dash-sub" id="venue-tier-sub">Your sessions, files and channels.</p>
@@ -215,6 +243,7 @@
                 <div class="absolute inset-0 bg-scanlines opacity-10 pointer-events-none"></div>
 
                 <button type="button" id="hero-pick" class="hero-pick hidden">Choose banner moment</button>
+                <button type="button" id="hero-move" class="hero-pick hero-move hidden">Move banner</button>
                 <div id="hero-text" class="relative z-10 min-w-0">
                     <div class="flex items-center gap-3 mb-3">
                         <span id="hero-badge" class="hidden inline-flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest"></span>
@@ -233,8 +262,23 @@
                         <span class="block text-[9px] uppercase mb-1 text-[#39FF14] dark:text-[#F97316]">Cameras</span>
                         <span id="hero-cameras" class="text-lg font-medium text-[#39FF14] dark:text-[#F97316]">—</span>
                     </div>
+                    <div class="text-left">
+                        <span class="block text-[9px] uppercase mb-1 text-[#39FF14] dark:text-[#F97316]">Decks</span>
+                        <span id="hero-decks" class="text-lg font-medium text-[#39FF14] dark:text-[#F97316]">—</span>
+                    </div>
                 </div>
             </a>
+            <script>
+                // No Camera Control for invited artists and Viewers: the banner isn't a link for them
+                // (opening it only bounced back here, so the page seemed to reload); its buttons still work
+                (function() {
+                    var hero = document.getElementById('live-feed-hero');
+                    function noCamera() { var c = document.documentElement.classList; return c.contains('la-member') || c.contains('la-viewer'); }
+                    hero.addEventListener('click', function(ev) { if (noCamera() && !ev.target.closest('button')) ev.preventDefault(); });
+                    function mark() { if (noCamera()) { hero.removeAttribute('href'); hero.classList.add('hero-static'); } }
+                    mark(); document.addEventListener('DOMContentLoaded', mark);
+                })();
+            </script>
 
             <div class="kpi-grid">
                 <div class="kpi kpi-account">
@@ -247,7 +291,7 @@
                     <div id="live-storage-usage" class="kpi-value">—</div>
                     <div class="kpi-sub"><span id="storage-files"></span></div>
                 </div>
-                <div class="kpi kpi-account">
+                <div class="kpi kpi-account" id="kpi-revenue">
                     <div class="kpi-head">
                         <span class="kpi-label">Revenue</span>
                         <button id="revenue-indicators" type="button" onclick="openRevenueSettings()" class="kpi-action hidden">Manage</button>
@@ -283,7 +327,7 @@
                     <div id="dist-footer" class="hidden border-t border-border font-mono uppercase" style="color:var(--la-text);margin-top:auto;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:9px;letter-spacing:.2em;"></div>
                 </div>
 
-                <div class="space-y-6">
+                <div class="space-y-6 sh-col">
                     <div class="bg-card border border-border rounded-2xl overflow-hidden sh-card">
                         <div class="p-5 border-b border-border flex justify-between items-center">
                             <h3 class="text-[10px] font-mono font-bold uppercase tracking-[0.3em] text-zinc-500">System Status</h3>
@@ -302,7 +346,7 @@
 
         <div class="la-statusbar w-full bg-black border-t border-[#27272a] flex items-center justify-between px-4 md:px-6 shrink-0 py-5" style="padding-bottom: calc(env(safe-area-inset-bottom) + 1.25rem);">
             <div class="flex items-center gap-2 md:gap-4 text-[7px] md:text-[9px] font-mono text-zinc-600 uppercase tracking-widest">
-                <span>LOCAL / ASSETS™ <span data-la-version>V1.0.1</span></span>
+                <span>LOCAL / ASSETS™ <span data-la-version></span></span>
             </div>
         </div>
     </main>
@@ -314,10 +358,14 @@
         // so actions on it are done in that client's own account (X-LA-Venue).
         var _adminView = (function() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); return (a.venueSlug === 'local-assets-admin' || (function(c){ return /^local\s*[\/-]?\s*assets\b/i.test(String(c ? c.name : (a.venue || '')).trim()); })((a.venues || []).filter(function(v){ return v && v.slug === a.venueSlug; })[0])); } catch (_) { return false; } })();
         var _venueOfAsset = {}, _venueOfArtist = {}, _adminVenues = {};
+        // An artist's or label's own account: its sets from the venues and labels that invited it are listed too,
+        // and anything done to one of those is done in that account, as that artist (by the asset only)
+        var _sharedVenues = {}, _sharedAt = {};   // artist|date → the venue or label a shared session was at
         function venueForRequest(url, opts) {
-            if (!_adminView) return '';
+            if (!_adminView && !Object.keys(_sharedVenues).length) return '';
             var b = {}; try { b = typeof opts.body === 'string' ? JSON.parse(opts.body) : {}; } catch (_) {}
             var q = {}; try { new URL(url, location.origin).searchParams.forEach(function(v, k) { q[k] = v; }); } catch (_) {}
+            if (!_adminView) { var sid = b.id || b.assetId || (b.clipIds && b.clipIds[0]) || q.id || q.assetId; return sid && _venueOfAsset[sid] || ''; }
             if (b.venue && _adminVenues[b.venue]) return b.venue;
             var id = b.id || b.assetId || (b.clipIds && b.clipIds[0]) || q.id || q.assetId;
             if (id && _venueOfAsset[id]) return _venueOfAsset[id];
@@ -457,9 +505,14 @@
                 // Sized by its width so the box always keeps the clip's 9:16 shape (a height with max-width made it taller
                 // than the clip on iPad, so the player showed black bars above and below); the clip fills it
                 stage.style.cssText = 'width:min(calc(78vh * 9 / 16), calc(100vw - var(--mm-side)));aspect-ratio:9/16;max-width:100%;';
-                // The poster is the clip's first frame (Mux would show a frame from the middle, then jump to the start when it plays)
-                stage.innerHTML = '<mux-player stream-type="on-demand" accent-color="' + laAccentHex() + '" autoplay preload="auto" thumbnail-time="0" style="width:100%;height:100%;--media-object-fit:contain;"></mux-player>';
-                laMux.player(stage.firstChild, item.pid);
+                // No poster: a still picture first and then the video was a visible jump. The player stays hidden (the box
+                // black) until the clip's first frame is decoded, then shows: the video, straight away
+                stage.innerHTML = '<mux-player stream-type="on-demand" accent-color="' + laAccentHex() + '" autoplay preload="auto" poster="" placeholder="" style="width:100%;height:100%;--media-object-fit:contain;opacity:0;"></mux-player>';
+                var mp = stage.firstChild, shown = false;
+                var reveal = function() { if (shown || mp !== stage.firstChild) return; shown = true; mp.style.opacity = '1'; };
+                ['loadeddata', 'playing', 'canplay'].forEach(function(ev) { mp.addEventListener(ev, reveal); });
+                setTimeout(reveal, 4000);   // whatever happens, the player (and its controls) show in the end
+                laMux.player(mp, item.pid);
                 // Once the clip is known, the box takes its exact shape: the whole clip shows, with no black edges
                 stage.firstChild.addEventListener('loadedmetadata', function() {
                     var w = this.videoWidth || (this.media && this.media.videoWidth), h = this.videoHeight || (this.media && this.media.videoHeight);
@@ -687,14 +740,15 @@
                     // A logo chosen as the artist's picture (a GIF plays) shows whole, the one chosen, a one-colour
                     // logo flipped for the theme; cropped to fill the tile it was cut off. A photo still fills the tile.
                     var logos = _artistLogos[box.dataset.artistPhoto] || (_venueLogos['venue-' + box.dataset.artistPhoto.slice(7)] || []).filter(function(x) { return x.logo; });
-                    var isLogo = logos.some(function(x) { return x.url === url; }) || /\.gif(\?|$)/i.test(url);
+                    // (a JPG can't be see-through: whatever folder it's in, it fills the tile like a photo)
+                    var isLogo = !/\.jpe?g(\?|$)/i.test(url) && (logos.some(function(x) { return x.url === url; }) || (/\.gif(\?|$)/i.test(url) && !/image\.mux\.com/.test(url)));
                     var key = url + (isLogo ? (darkNow ? '#d' : '#l') : '');
                     if (box.dataset.painted === key) return;
                     box.dataset.painted = key;
                     if (isLogo) box.style.setProperty('background', darkNow ? '#141416' : '#f4f4f5', 'important');
                     else box.style.removeProperty('background');
                     if (box._orig == null) box._orig = box.innerHTML;
-                    box.innerHTML = '<img src="' + laMux(url).replace(/"/g, '&quot;') + '" alt="" ' + (isLogo ? 'crossorigin="anonymous" onload="fitLogoBg(this)" onerror="if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}else laPicFailed(this)" style="width:100%;height:100%;object-fit:contain;padding:5px"' : 'crossorigin="anonymous" onload="fitArtistPic(this)" onerror="if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}else laPicFailed(this)" style="width:100%;height:100%;object-fit:cover"') + '>';
+                    box.innerHTML = '<img src="' + laMux(url).replace(/"/g, '&quot;') + '" alt="" ' + (isLogo ? 'crossorigin="anonymous" onload="fitLogoPic(this)" onerror="if(/&k=$/.test(this.getAttribute(\'src\')||\'\'))return;if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}else laPicFailed(this)" style="width:100%;height:100%;object-fit:contain;padding:3px"' : 'crossorigin="anonymous" onload="fitArtistPic(this)" onerror="if(/&k=$/.test(this.getAttribute(\'src\')||\'\'))return;if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}else laPicFailed(this)" style="width:100%;height:100%;object-fit:cover"') + '>';
                 });
                 // Session rows: the venue's logo from the Brand Kit replaces the calendar icon.
                 // Dark theme shows a white logo on a dark tile, light theme a black logo on a light tile.
@@ -716,7 +770,7 @@
                         box.style.setProperty('background', dark ? '#141416' : '#f4f4f5', 'important');
                         // A logo shows whole (contained, with a little room); a photo fills the tile
                         if (box._orig == null) box._orig = box.innerHTML;
-                        box.innerHTML = '<img src="' + prof.replace(/"/g, '&quot;') + '" alt="" crossorigin="anonymous" style="width:100%;height:100%;' + (profLogo ? 'object-fit:contain;padding:4px' : 'object-fit:cover') + '" onload="fitLogoBg(this)" onerror="if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}else laPicFailed(this)">';
+                        box.innerHTML = '<img src="' + prof.replace(/"/g, '&quot;') + '" alt="" crossorigin="anonymous" style="width:100%;height:100%;' + (profLogo ? 'object-fit:contain;padding:4px' : 'object-fit:cover') + '" onload="fitLogoBg(this)" onerror="if(/&k=$/.test(this.getAttribute(\'src\')||\'\'))return;if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}else laPicFailed(this)">';
                         return;
                     }
                     if (!list || !list.length) { missing = true; [box.dataset.venueName, box.dataset.labelName].forEach(function(n) { if (n && !(nameKey(n) in _linkedAsked)) _linkedWant[nameKey(n)] = n; }); box.title = 'No Brand Kit logo found for venue "' + (box.dataset.venueName || '') + '"'; return; }
@@ -726,7 +780,7 @@
                     box.title = 'Venue logo from Brand Kit';
                     box.style.setProperty('background', dark ? '#141416' : '#f4f4f5', 'important');
                     if (box._orig == null) box._orig = box.innerHTML;
-                    box.innerHTML = '<img src="' + laMux(url).replace(/"/g, '&quot;') + '" alt="" crossorigin="anonymous" style="width:100%;height:100%;object-fit:contain;padding:4px" onload="fitLogoBg(this)" onerror="if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}else laPicFailed(this)">';
+                    box.innerHTML = '<img src="' + laMux(url).replace(/"/g, '&quot;') + '" alt="" crossorigin="anonymous" style="width:100%;height:100%;object-fit:contain;padding:4px" onload="fitLogoBg(this)" onerror="if(/&k=$/.test(this.getAttribute(\'src\')||\'\'))return;if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}else laPicFailed(this)">';
                 });
                 // Venues and labels with an account of their own on the platform: their own Brand Kit logos
                 var want = Object.keys(_linkedWant);
@@ -752,12 +806,19 @@
                 if (d && !_adminView) {
                     // Only a file in the account's own Logos: the profile picture chosen, when it's one of them, else the first
                     // (a profile picture is often a photo, which can't stand in for the name)
-                    var lgs = (d.files || []).filter(function(f) { return f.owner === 'venue' && f.category === 'logos' && /\.(png|svg|webp)(\?|$)/i.test(f.name || f.url || ''); });
-                    var prof = d.ownerPhotos && d.ownerPhotos.venue, chosen = lgs.filter(function(f) { return f.url === prof; })[0];
+                    // Opened as one of its labels or artists (the account menu), or a label with access: that folder's logo, not
+                    // the account's (an invited artist keeps the venue's or label's logo, as before)
+                    var lgOwner = d.member && (d.member.viewing || /^label-/.test(d.member.owner || '')) ? d.member.owner : 'venue';
+                    var lgs = (d.files || []).filter(function(f) { return f.owner === lgOwner && f.category === 'logos' && /\.(png|svg|webp)(\?|$)/i.test(f.name || f.url || ''); });
+                    var prof = d.ownerPhotos && d.ownerPhotos[lgOwner], chosen = lgs.filter(function(f) { return f.url === prof; })[0];
+                    // …or its picture, when that's a logo (a linked label's own logo)
+                    if (!lgs.length && prof && /\/logos\//.test(decodeURIComponent(prof)) && /\.(png|svg|webp)(\?|$)/i.test(prof)) lgs = [chosen = { url: prof }];
                     // A PNG first: phones (Safari) can't always read an SVG logo's pixels
                     var lg = chosen || lgs.filter(function(f) { return !/\.svg(\?|$)/i.test(f.name || f.url || ''); })[0] || lgs[0];
                     var off = ''; try { off = localStorage.getItem(logoOffKey()) || ''; } catch (_) {}
-                    if (lg && lg.url !== off) { showVenueLogo(lg.url); logoEdit(d, lg.url); } else logoSlot(d);
+                    if (lg && lg.url !== off) { showVenueLogo(lg.url); logoEdit(d, lg.url); }
+                    else if (lgOwner !== 'venue') clearVenueLogo();   // no logo of their own: their name, never the account's logo
+                    else logoSlot(d);
                 }
                 if (d && d.orgType === 'artist' && _brandPhotos.venue) {
                     var own = 'artist-' + brandSlug(d.orgName || getVenueName());
@@ -827,7 +888,20 @@
             } catch (_) { return; }
             var dark = document.documentElement.classList.contains('dark');
             img.parentNode.style.setProperty('background', dark ? '#141416' : '#f4f4f5', 'important');
-            img.style.objectFit = 'contain'; img.style.padding = '5px';
+            img.style.objectFit = 'contain'; img.style.padding = '3px';
+            fitLogoBg(img);
+        }
+        // A logo or GIF chosen as the picture: one with a see-through background shows whole; a solid one (a photo,
+        // a thumbnail, a logo on its own square) fills the tile like a photo, instead of a small box inside it
+        function picFill(img) { img.style.objectFit = 'cover'; img.style.padding = '0'; img.parentNode.style.removeProperty('background'); }
+        function fitLogoPic(img) {
+            try {
+                var c = document.createElement('canvas'), n = 24; c.width = n; c.height = n;
+                var ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0, n, n);
+                var d = ctx.getImageData(0, 0, n, n).data, clear = 0;
+                for (var i = 3; i < d.length; i += 4) if (d[i] < 40) clear++;
+                if (clear / (n * n) < 0.05) return picFill(img);
+            } catch (_) { if (/image\.mux\.com|%2F%2Fimage\.mux\.com/i.test(img.currentSrc || img.src)) return picFill(img); }
             fitLogoBg(img);
         }
         var _gifStats = {};
@@ -911,8 +985,17 @@
         // ── Session names and venues (editable from Distribution History) ──
         var _sessionMeta = {};
         function loadSessionMeta() {
-            if (!_adminView) return laFetch('/api/session-meta').then(function(r) { return r.ok ? r.json() : { sessions: {} }; })
-                .then(function(d) { _sessionMeta = d.sessions || {}; }).catch(function() {});
+            if (!_adminView) {
+                // An artist's or label's own account: the session names from the venues and labels that invited it
+                // too (a session there without a venue was at that account); its own names win
+                var shared = (function() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'), vs = a.venues || [], me = vs.filter(function(v) { return v && v.slug === a.venueSlug && !v.member; })[0];
+                    return me && (me.type === 'artist' || me.type === 'label') ? vs.filter(function(v) { return v && v.invited && v.slug !== a.venueSlug; }) : []; } catch (_) { return []; } })();
+                var got = {};
+                return Promise.all([laFetch('/api/session-meta').then(function(r) { return r.ok ? r.json() : { sessions: {} }; }).catch(function() { return { sessions: {} }; })].concat(shared.map(function(v) {
+                    return laFetch('/api/session-meta', { headers: { 'X-LA-Venue': v.slug } }).then(function(r) { return r.ok ? r.json() : { sessions: {} }; })
+                        .then(function(d) { Object.keys(d.sessions || {}).forEach(function(k) { got[k] = Object.assign({ venue: String(v.name || '').toUpperCase() }, d.sessions[k]); }); }).catch(function() {});
+                }))).then(function(list) { _sessionMeta = Object.assign(got, list[0].sessions || {}); });
+            }
             // Admin: every client's session names and venues
             var venues = (function() { try { return (JSON.parse(localStorage.getItem('la_admin') || '{}').venues || []).map(function(v) { return v.slug; }); } catch (_) { return []; } })();
             venues.forEach(function(v) { _adminVenues[v] = true; });
@@ -923,6 +1006,8 @@
             }));
         }
         var _sessionMetaReady = loadSessionMeta();
+        // A banner moved by hand: applied once the session details are in (they can come after the banner)
+        _sessionMetaReady.then(function() { if (_heroAsset && heroBannerY(_heroAsset) != null) focusHeroImage(_heroAsset); });
         // The venue a session without one of its own was at: the account it belongs to. In the admin view
         // that's the client's account (from the artist), not the admin's own saved name
         function accountVenueName(artistName) {
@@ -931,10 +1016,17 @@
                 var acct = slug && (function() { try { return (JSON.parse(localStorage.getItem('la_admin') || '{}').venues || []).filter(function(v) { return v && v.slug === slug; })[0]; } catch (_) { return null; } })();
                 return acct ? String(acct.name || acct.slug).toUpperCase() : '';
             }
+            // An artist's own account isn't a venue: a set there without one shows no venue, not the account's name
+            if (_ownAccountType() === 'artist') return '';
             return getVenueName();
+        }
+        function _ownAccountType() {
+            try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); if (a.member) return '';
+                var me = (a.venues || []).filter(function(v) { return v && v.slug === a.venueSlug && !v.member; })[0]; return me && me.type || ''; } catch (_) { return ''; }
         }
         function sessionMeta(artistName, date) {
             var m = Object.assign({}, _sessionMeta[String(artistName).toUpperCase().trim() + '|' + date] || {});
+            if (!m.venue && _sharedAt[String(artistName).toUpperCase().trim() + '|' + date]) m.venue = _sharedAt[String(artistName).toUpperCase().trim() + '|' + date];
             if (/^\d{4}-\d{2}-\d{2}$/.test(m.title || '')) { m.date = m.date || m.title; m.title = ''; }
             m.shownDate = m.date || date;   // the one date to show for this session
             return m;
@@ -950,6 +1042,15 @@
         function markDeleted(id) {
             _justDeleted[id] = Date.now();
             setTimeout(function() { delete _justDeleted[id]; }, 120000);
+        }
+        // Edit session: a menu of the account's Brand Kit names (as on the upload page), with "+ New …" to type one
+        function sePick(name, label, none, add, list, cur, ph) {
+            cur = cur || '';
+            var known = !cur || list.indexOf(cur) >= 0;
+            return '<label>' + label + '<select name="' + name + 'Pick"><option value="">' + none + '</option>' +
+                list.map(function(v) { return '<option' + (v === cur ? ' selected' : '') + '>' + escHtml(v) + '</option>'; }).join('') +
+                '<option value="__new"' + (known ? '' : ' selected') + '>+ ' + add + '…</option></select>' +
+                '<input name="' + name + '" maxlength="60" placeholder="' + escHtml(ph || '') + '" value="' + escHtml(cur) + '" hidden></label>';
         }
         function deleteAsset(btn) {
             var label = btn.dataset.delLabel || 'this file';
@@ -1075,6 +1176,9 @@
                 (b.files || []).forEach(function(f) { if (f.owner.indexOf('venue-') === 0 && !names[f.owner]) names[f.owner] = f.owner.slice(6).replace(/-/g, ' ').toUpperCase(); });
                 venues = Object.keys(names).filter(function(k) { return k.indexOf('venue-') === 0; }).map(function(k) { return names[k]; }).sort();
                 labels = Object.keys(names).filter(function(k) { return k.indexOf('label-') === 0; }).map(function(k) { return names[k]; }).sort();
+                // An artist's account: also the venues and record labels it works with
+                var more = function(list, add) { return list.concat((add || []).filter(function(n) { return list.indexOf(n) < 0; })).sort(); };
+                if (b.connected) { venues = more(venues, b.connected.venues); labels = more(labels, b.connected.labels); }
             } catch (_) {}
             var m = document.getElementById('session-edit');
             if (!m) {
@@ -1089,15 +1193,19 @@
                 '<p class="se-sub">' + escHtml(artist) + '</p>' +
                 '<label>Session name<input name="sname" maxlength="80" placeholder="e.g. Friday Night Session" value="' + escHtml(meta.title || '') + '"><small>Optional. Leave empty to show the date.</small></label>' +
                 '<label>Date<input name="sdate" type="date" value="' + escHtml(meta.shownDate) + '"><small>When the set happened.</small></label>' +
-                '<label>Venue<input name="svenue" maxlength="60" list="se-venues" placeholder="' + escHtml(accountVenueName(artist)) + '" value="' + escHtml(meta.venue || '') + '">' +
-                '<datalist id="se-venues">' + venues.map(function(v) { return '<option value="' + escHtml(v) + '">'; }).join('') + '</datalist>' +
-                '<small>' + (venues.length ? 'Pick one of your Brand Kit venues or type a new one.' : 'Type the venue name. Venues added in Brand Kit appear here.') + '</small></label>' +
-                '<label>Record label<input name="slabel" maxlength="60" list="se-labels" placeholder="Optional" value="' + escHtml(meta.label || '') + '">' +
-                '<datalist id="se-labels">' + labels.map(function(v) { return '<option value="' + escHtml(v) + '">'; }).join('') + '</datalist></label>' +
+                sePick('svenue', 'Venue', 'No venue', 'New venue', venues, meta.venue, accountVenueName(artist)) +
+                sePick('slabel', 'Record label', 'No record label', 'New record label', labels, meta.label, 'Record label name') +
                 '<p class="se-error"></p>' +
                 '<div class="se-actions"><button type="button" class="se-del" data-delete><iconify-icon icon="solar:trash-bin-trash-linear"></iconify-icon>Delete session</button><button type="button" class="se-btn ghost" data-cancel>Cancel</button><button type="submit" class="se-btn primary">Save</button></div>' +
                 '</form>';
             var form = m.querySelector('form');
+            // A Brand Kit name from the menu, or "+ New …" to type one
+            ['svenue', 'slabel'].forEach(function(n) {
+                var sel = form[n + 'Pick'], inp = form[n];
+                var sync = function() { var isNew = sel.value === '__new'; inp.hidden = !isNew; if (!isNew) inp.value = sel.value; };
+                sel.addEventListener('change', function() { if (sel.value === '__new') inp.value = ''; sync(); if (sel.value === '__new') inp.focus(); });
+                sync();
+            });
             m.querySelector('.se-x').onclick = m.querySelector('[data-cancel]').onclick = function() { m.remove(); };
             m.querySelector('[data-delete]').onclick = function() { m.remove(); deleteSession(artist, date, meta.title || meta.shownDate); };
             form.sname.focus();
@@ -1393,6 +1501,14 @@
                     // Admin view: remember each asset's and artist's client account
                     muxAssets.forEach(function(a) {
                         if (!a._venue) return;
+                        if (a._shared) {
+                            _sharedVenues[a._venue] = a._venueName || a._venue; _venueOfAsset[a.id] = a._venue;
+                            var sm = parsePassthrough(a.passthrough, a.name, a.id);
+                            // Keyed by the same date the session is listed under (a set without one: the day it was made)
+                            var smTs = Number(a.created_at) * 1000, smDate = sm && (sm.date || (isNaN(smTs) ? '' : new Date(smTs).toISOString().slice(0, 10)));
+                            if (sm && sm.artist && smDate && a._venueName) _sharedAt[String(sm.artist).toUpperCase().trim() + '|' + smDate] = String(a._venueName).toUpperCase();
+                            return;
+                        }
                         _adminVenues[a._venue] = true;
                         _venueOfAsset[a.id] = a._venue;
                         var meta = parsePassthrough(a.passthrough, a.name, a.id);
@@ -1418,10 +1534,25 @@
             const counted = muxAssets.filter(a => !a.is_live && a.status !== 'preparing' && a.status !== 'errored' && kindOf(a) !== 'raw');
             const kindsEl = document.getElementById('asset-kinds');
             if (kindsEl) {
-                const n = {}; counted.forEach(a => { const k = kindOf(a); n[k] = (n[k] || 0) + 1; });
+                // One long form and one HQ audio per session, as Distribution History shows them: a second camera, a
+                // watermarked copy, a camera's uncut recording or a Brand Kit video isn't another long form
+                const n = {}, seen = {};
+                counted.forEach(a => {
+                    const k = kindOf(a);
+                    if (k === 'long' || k === 'audio') {
+                        if (/^BRANDKIT\b/i.test(String(a.passthrough || ''))) return;
+                        const m = parsePassthrough(a.passthrough, a.name, a.id) || {};
+                        const artist = String(m.artist || '').toUpperCase().trim();
+                        if (!artist || artist === 'UNTITLED' || /\sFULL RECORDING$/.test(artist)) return;
+                        const date = m.date || new Date(Number(a.created_at) * 1000).toISOString().slice(0, 10), key = k + '|' + artist + '|' + date;
+                        if (seen[key]) return; seen[key] = true;
+                    }
+                    n[k] = (n[k] || 0) + 1;
+                });
+                const total = Object.keys(n).reduce((t, k) => t + n[k], 0);
                 const part = (k, one, many) => n[k] ? n[k] + ' ' + (n[k] === 1 ? one : many) : '';
                 const parts = [part('long', 'long form', 'long forms'), part('audio', 'HQ audio', 'HQ audios'), part('clip', 'vertical clip', 'vertical clips'), part('thumb', 'thumbnail', 'thumbnails')].filter(Boolean);
-                kindsEl.textContent = counted.length ? counted.length + ' file' + (counted.length !== 1 ? 's' : '') + ': ' + parts.join(' · ') : '';
+                kindsEl.textContent = total ? total + ' file' + (total !== 1 ? 's' : '') + ': ' + parts.join(' · ') : '';
             }
 
             // Calculate real cloud storage from static rendition file sizes
@@ -1846,7 +1977,7 @@
                     var pid = clip.status === 'ready' && clip.playback_ids && clip.playback_ids[0] ? clip.playback_ids[0].id : null;
                     var num = String(i + 1).padStart(2, '0');
                     var staticSrc = pid ? laMux('https://image.mux.com/' + pid + '/thumbnail.png?width=180&height=320&fit_mode=smartcrop&time=5') : '';
-                    var animSrc   = pid ? laMux('https://image.mux.com/' + pid + '/animated.webp?width=180&height=320&fit_mode=smartcrop&fps=24&start=5&end=8') : '';
+                    var animSrc   = pid ? laMux('https://image.mux.com/' + pid + '/animated.webp?width=180&height=320&fit_mode=smartcrop&fps=30&start=5&end=8') : '';
                     var readyIdx = pid ? allPids.indexOf(pid) : -1;
                     var imgId = 'sclip-' + pid;
                     var clipDel = '<button type="button" class="tile-x" title="Delete clip" data-del-id="' + escHtml(clip.id) + '" data-del-label="' + escHtml(name + ' vertical clip ' + num) + '" onclick="event.stopPropagation(); deleteAsset(this)">&times;</button>';
@@ -2045,8 +2176,12 @@
                     html += '<div class="sess-text">';
                     var sMeta = sessionMeta(artist.name, dateStr);
                     html += '<p class="text-xs font-bold text-zinc-300 uppercase tracking-tight">' + escHtml(sMeta.title || sMeta.shownDate) + '</p>';
-                    html += '<p class="text-[8px] font-mono text-zinc-600 uppercase tracking-widest"><span class="sess-venue"' + (sMeta.venue || _adminView ? '' : ' data-venue-label') + '>' +
-                        escHtml(sMeta.venue || accountVenueName(artist.name)) + '</span>' + (sMeta.label ? ' · <span class="sess-label">' + escHtml(sMeta.label) + '</span>' : '') + (sMeta.title ? ' · ' + sMeta.shownDate : '') + '</p>';
+                    var sVenueShown = sMeta.venue || accountVenueName(artist.name);
+                    var sSub = [];
+                    if (sVenueShown) sSub.push('<span class="sess-venue"' + (sMeta.venue || _adminView ? '' : ' data-venue-label') + '>' + escHtml(sVenueShown) + '</span>');
+                    if (sMeta.label) sSub.push('<span class="sess-label">' + escHtml(sMeta.label) + '</span>');
+                    if (sMeta.title) sSub.push(escHtml(sMeta.shownDate));
+                    html += '<p class="text-[8px] font-mono text-zinc-600 uppercase tracking-widest">' + sSub.join(' · ') + '</p>';
                     html += '</div>';
                     html += '</div>';
                     html += '<div class="sess-acts flex items-center gap-2">';
@@ -2116,6 +2251,10 @@
                             html += buildAssetRow(asset, uid, artist.name, dateStr);
                         }
                     }
+                    // Live Tracklist: the tracks played during the recording (loaded when the session opens)
+                    if (_djlinkOn && masterAsset && Number(masterAsset.duration) > 60 && Number(masterAsset.created_at) > 0) {
+                        html += '<div class="djl" data-djl-from="' + Math.round(Number(masterAsset.created_at) * 1000) + '" data-djl-dur="' + Math.round(Number(masterAsset.duration)) + '"></div>';
+                    }
                     html += '</div>';
                     html += '</div>';
                 }
@@ -2142,6 +2281,7 @@
                 var arrow = document.getElementById('arrow-' + id);
                 if (el) { el.classList.remove('hidden'); if (arrow) arrow.style.transform = 'rotate(180deg)'; }
             });
+            loadOpenTracklists(container);
 
             // Re-check while Mux is still processing an asset or generating its MP4
             clearTimeout(window._pendingAssetTimer);
@@ -2178,12 +2318,56 @@
             if (arrow) arrow.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
         }
 
+        // ── Live Tracklist (accounts that have it: api/djlink.js) ──
+        var _djlinkOn = false;
+        try { laFetch('/api/djlink?on=1').then(function(r) { return r.ok ? r.json() : {}; }).then(function(d) {
+            _djlinkOn = !!(d && d.on);
+            // Sessions already drawn before this answer: drawn again with their tracklists
+            if (_djlinkOn && document.querySelector('.sess-row') && !document.querySelector('.djl')) fetchRecentUploads();
+        }).catch(function() {}); } catch (e) {}
+        function djlTime(s) {
+            s = Math.max(0, Math.round(s));
+            var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
+            return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0');
+        }
+        function loadTracklist(box) {
+            if (!box || box.dataset.djlState) return;
+            box.dataset.djlState = 'loading';
+            var start = Number(box.dataset.djlFrom), dur = Number(box.dataset.djlDur);
+            // A track that went on air just before the recording started still belongs to the set
+            laFetch('/api/djlink?from=' + (start - 120000) + '&to=' + (start + dur * 1000)).then(function(r) { return r.json(); }).then(function(d) {
+                var plays = (d && d.plays) || [];
+                box.dataset.djlState = 'done';
+                if (!plays.length) { box.innerHTML = '<p class="djl-head">Tracklist</p><p class="djl-none">No tracks picked up from the decks for this recording</p>'; return; }
+                var rows = plays.map(function(p, i) {
+                    var name = (p.artist ? p.artist + ' – ' : '') + (p.title || 'Unknown track');
+                    var info = [p.bpm ? Math.round(p.bpm) + ' BPM' : '', p.key || '', p.deck ? 'Deck ' + p.deck : ''].filter(Boolean).join(' · ');
+                    return '<li><span class="djl-t">' + djlTime((p.at - start) / 1000) + '</span><span class="djl-n">' + escHtml(name) + (p.label ? ' <span class="djl-l">[' + escHtml(p.label) + ']</span>' : '') + '</span><span class="djl-i">' + escHtml(info) + '</span></li>';
+                }).join('');
+                box.innerHTML = '<div class="djl-top"><p class="djl-head">Tracklist · ' + plays.length + ' track' + (plays.length === 1 ? '' : 's') + '</p><button type="button" class="djl-copy">Copy</button></div><ol class="djl-list">' + rows + '</ol>';
+                box.querySelector('.djl-copy').onclick = function(e) {
+                    e.stopPropagation();
+                    var text = plays.map(function(p) { return djlTime((p.at - start) / 1000) + ' ' + (p.artist ? p.artist + ' - ' : '') + (p.title || 'Unknown track') + (p.label ? ' [' + p.label + ']' : ''); }).join('\n');
+                    var btn = this;
+                    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function() { btn.textContent = 'Copied'; setTimeout(function() { btn.textContent = 'Copy'; }, 1500); }).catch(function() {});
+                };
+            }).catch(function() { box.dataset.djlState = ''; });
+        }
+        function loadOpenTracklists(root) {
+            if (!_djlinkOn) return;
+            Array.prototype.forEach.call((root || document).querySelectorAll('.djl'), function(b) {
+                var sec = b.parentElement;
+                if (sec && !sec.classList.contains('hidden')) loadTracklist(b);
+            });
+        }
+
         function toggleDateSection(id) {
             var preview = document.getElementById('preview-' + id);
             var arrow = document.getElementById('arrow-' + id);
             if (!preview) return;
             var isHidden = preview.classList.contains('hidden');
             preview.classList.toggle('hidden', !isHidden);
+            if (isHidden) loadOpenTracklists(preview);
             if (arrow) arrow.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
         }
 
@@ -2560,7 +2744,13 @@
         // text colour, so it suits light and dark; any other logo (colours, a background, a badge) is shown as it is,
         // never cut out by guesswork. The result is kept for this venue so the next page shows it straight away.
         // logo6: logos worked out by earlier versions (backgrounds and badges cut away, sometimes wrongly) again
-        function venueLogoKey() { try { return 'la_venue_logo6:' + (JSON.parse(localStorage.getItem('la_admin') || '{}').venueSlug || ''); } catch (_) { return 'la_venue_logo6:'; } }
+        // (per account, and per label or artist it's opened as: each has its own logo)
+        function venueLogoKey() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); return 'la_venue_logo6:' + (a.venueSlug || '') + (a.member && a.member.owner ? '|' + a.member.owner : ''); } catch (_) { return 'la_venue_logo6:'; } }
+        function clearVenueLogo() {
+            var tier = document.getElementById('venue-tier'); if (!tier) return;
+            tier.classList.remove('has-logo', 'logo-early', 'logo-img'); tier.style.removeProperty('--logo'); tier.style.removeProperty('--logo-w'); tier.style.removeProperty('--logo-h');
+            try { localStorage.removeItem(venueLogoKey()); } catch (_) {}
+        }
         // Only a client account shows its venue's logo (the admin account keeps its name)
         function isClientAcct() { return !_adminView; }
         function applyVenueLogo(v) {
@@ -2568,7 +2758,7 @@
             if (!h || !v || !(v.mask || v.img) || !isClientAcct() || /^admin$/i.test(h.textContent.trim())) return;
             h.classList.add('has-logo'); h.classList.toggle('logo-img', !!v.img);
             h.style.setProperty('--logo', 'url("' + (v.img ? laMux(v.url) : v.mask).replace(/"/g, '%22') + '")');
-            h.style.setProperty('--logo-w', Math.round(Math.min(200, Math.max(28, 28 * v.ar))) + 'px');
+            var lh = Math.round(Math.max(28, Math.min(64, 64 / Math.sqrt(Math.max(1, v.ar || 1))))); h.style.setProperty('--logo-h', lh + 'px'); h.style.setProperty('--logo-w', Math.round(Math.min(220, Math.max(lh, lh * v.ar))) + 'px');
         }
         function venueLogoMask(url) {
             return new Promise(function(res) {
@@ -2614,7 +2804,7 @@
             var tier = document.getElementById('venue-tier'), edit = document.getElementById('logo-edit');
             if (!btn || !inp || !tier || _isMemberAcct()) return;
             // A logo kept from an earlier visit (painted before the Brand Kit answered) that's no longer there
-            tier.classList.remove('has-logo', 'logo-early', 'logo-img'); tier.style.removeProperty('--logo'); tier.style.removeProperty('--logo-w');
+            tier.classList.remove('has-logo', 'logo-early', 'logo-img'); tier.style.removeProperty('--logo'); tier.style.removeProperty('--logo-w'); tier.style.removeProperty('--logo-h');
             try { localStorage.removeItem(venueLogoKey()); } catch (_) {}
             btn.hidden = false; tier.hidden = true; if (edit) edit.hidden = true;   // in the logo's place; the name stays in the breadcrumb
             btn.onclick = function() { pickLogo(d, btn, btn.querySelector('b')); };
@@ -2674,12 +2864,23 @@
             if (!badge || !title) return;
             clearInterval(_heroTimer);
 
-            var streams = _health.cameras || [];
+            // The decks (an audio stream, from OBS or the a™ app) aren't a camera: counted apart, never the picture
+            var all = _health.cameras || [];
+            var streams = all.filter(function(s) { return s.kind !== 'audio'; });
+            var decksLive = all.some(function(s) { return s.kind === 'audio' && s.status === 'active'; });
             var live = streams.filter(function(s) { return s.status === 'active'; });
+            if (!live.length && decksLive) live = all.filter(function(s) { return s.kind === 'audio' && s.status === 'active'; });
             if (camEl) {
                 camEl.textContent = _health.cameras == null ? '—' : streams.length ? live.length + '/' + streams.length + ' LIVE' : 'NONE';
                 // In colour only while a camera is live; white like the other figure otherwise
-                camEl.style.color = live.length ? '' : '#ffffff';
+                camEl.style.color = live.some(function(s) { return s.kind !== 'audio'; }) ? '' : '#ffffff';
+            }
+            // Decks connected: their sound is streaming, or the relay sees CDJs on the DJ network (Pro DJ Link)
+            var deckEl = document.getElementById('hero-decks');
+            if (deckEl) {
+                var nCdj = _health.djPlayers || 0;
+                deckEl.textContent = _health.cameras == null ? '\u2014' : decksLive ? 'LIVE' : nCdj ? nCdj + (nCdj === 1 ? ' CDJ' : ' CDJS') : 'NONE';
+                deckEl.style.color = decksLive || nCdj ? '' : '#ffffff';
             }
 
             function setImg(src) {
@@ -2693,14 +2894,17 @@
                 badge.style.background = '';
                 badge.className = 'inline-flex items-center gap-2 px-3 py-1 bg-red-500 text-white rounded-full text-[10px] font-bold uppercase tracking-widest animate-pulse';
                 badge.innerHTML = ' LIVE';
-                sub.textContent = live.length > 1 ? live.length + ' cameras streaming' : '';
+                var nCam = live.filter(function(x) { return x.kind !== 'audio'; }).length;
+                sub.textContent = nCam > 1 || (nCam && decksLive)
+                    ? (nCam > 1 ? nCam + ' cameras' : '1 camera') + (decksLive ? ' + decks' : '') + ' streaming'
+                    : !nCam && decksLive ? 'Decks streaming' : '';
                 title.textContent = s.name || getVenueName();
                 l1.textContent = 'Live for';
                 var since = s.liveSince ? s.liveSince * 1000 : null;
                 var tick = function() { v1.textContent = since ? fmtDuration((Date.now() - since) / 1000) : '—'; };
                 tick(); _heroTimer = setInterval(tick, 1000);
                 setImg(s.playbackId ? laMux('https://image.mux.com/' + s.playbackId + '/thumbnail.jpg?width=1600&height=280&fit_mode=smartcrop') + '&_=' + Math.floor(Date.now() / 30000) : '');
-                stopHeroLoop();
+                if (s.playbackId) playHeroLive(s.playbackId); else stopHeroLoop();
                 return;
             }
 
@@ -2727,6 +2931,10 @@
                 focusHeroImage(a);
                 playHeroLoop(a);
                 _heroAsset = a; var hp = document.getElementById('hero-pick'); if (hp) hp.classList.remove('hidden');
+                // Owners and admins; viewing as an artist, only a local / assets admin (who can open the admin account)
+                // (the account's owner or admin opening it as one of its artists: viewAs)
+                var adminLogin = (function() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); return !!(a.member && a.member.viewAs) || (a.venues || []).some(function(v) { return v && (v.slug === 'local-assets-admin' || v.type === 'admin'); }); } catch (_) { return false; } })();
+                var hmv = document.getElementById('hero-move'); if (hmv) hmv.classList.toggle('hidden', (document.documentElement.classList.contains('la-member') && !adminLogin) || document.documentElement.classList.contains('la-viewer'));
             } else if (_health.loaded) {
                 badge.className = 'hidden';
                 sub.textContent = '';
@@ -2864,7 +3072,7 @@
             }
             wrap.style.opacity = '0';
             wrap.innerHTML = '';
-            var mp, fill = 'display:block;width:100%;height:100%;object-fit:cover;object-position:var(--media-object-position, 50% 50%);';
+            var mp, fill = 'display:block;width:100%;height:100%;object-fit:cover;object-position:var(--media-object-position, 50% 45%);';
             if (ios) {
                 mp = document.createElement('video');
                 mp.muted = true; mp.defaultMuted = true; mp.playsInline = true; mp.autoplay = true; mp.loop = true;
@@ -2926,6 +3134,44 @@
             if (wrap) { wrap.style.opacity = '0'; wrap.innerHTML = ''; }
             _heroLoop = null; _heroAlways = false;
         }
+        // While a camera is live the banner plays what it's recording, muted (the still stays under it until the
+        // first frame, and if the stream can't play). Paused out of sight like the loop: live minutes are paid for too.
+        function playHeroLive(pid) {
+            var wrap = document.getElementById('live-feed-player-wrap');
+            if (!wrap || (_heroLoop && _heroLoop.key === 'live|' + pid && _heroLoop.el.isConnected)) return;
+            stopHeroLoop();
+            var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            var src = laMux('https://stream.mux.com/' + pid + '.m3u8'), mp;
+            if (ios) {
+                mp = document.createElement('video');
+                mp.muted = true; mp.defaultMuted = true; mp.playsInline = true; mp.autoplay = true;
+                ['muted', 'playsinline', 'webkit-playsinline', 'autoplay'].forEach(function(n) { mp.setAttribute(n, ''); });
+                mp.style.cssText = 'display:block;width:100%;height:100%;object-fit:cover;background:transparent;';
+                mp.src = src;
+            } else {
+                mp = document.createElement('hlsjs-video');
+                ['muted', 'autoplay', 'playsinline', 'crossorigin', 'disablepictureinpicture', 'disableremoteplayback'].forEach(function(n) { mp.setAttribute(n, ''); });
+                mp.style.cssText = 'display:block;width:100%;height:100%;--media-object-fit:cover;';
+                mp.setAttribute('src', src);
+            }
+            mp.setAttribute('aria-hidden', 'true');
+            var vid = function() { return ios ? mp : mp.target; };
+            var tryPlay = function() { var v = vid(); if (!v || !heroCanPlay()) { if (v && !v.paused) v.pause(); return; } v.muted = true; var p = v.play && v.play(); if (p && p.catch) p.catch(function() {}); };
+            (function watch() {
+                var v = vid(); if (!v) { setTimeout(watch, 200); return; }
+                v.addEventListener('loadedmetadata', tryPlay);
+                v.addEventListener('playing', function() { wrap.style.opacity = '1'; });
+                v.addEventListener('error', function() { wrap.style.opacity = '0'; }, { once: true });   // the still stays
+            })();
+            wrap.appendChild(mp);
+            _heroLoop = { key: 'live|' + pid, el: mp, pid: pid, play: tryPlay, vid: vid };
+            if (!_heroIO && 'IntersectionObserver' in window) _heroIO = new IntersectionObserver(function(es) {
+                es.forEach(function(e) { if (e.target === document.getElementById('live-feed-player-wrap')) _heroInView = e.isIntersecting; });
+                heroSight();
+            });
+            if (_heroIO) _heroIO.observe(wrap);
+            mp.addEventListener('play', function() { if (!heroCanPlay()) heroSight(); }, true);
+        }
 
         // Keep the artist centred in the moving banner. Mux's smart crop finds the subject on a
         // still frame; we find where that crop sits inside the full frame and point the moving
@@ -2968,6 +3214,35 @@
             pos = wide ? { x: 50, y: pct } : { x: pct, y: 50 };
             return (_focusCache[key] = pos);
         }
+        function heroKey(a) { var m = parsePassthrough(a.passthrough, a.name, a.id); return m && m.artist && m.date ? String(m.artist).toUpperCase().trim() + '|' + m.date : ''; }
+        function heroBannerY(a) { var k = heroKey(a), m = k && _sessionMeta[k]; return m && m.bannerY != null ? Number(m.bannerY) : null; }
+        // Move banner: drag the banner up or down to show the DJ, then Done saves it with the session (for everyone)
+        document.addEventListener('click', function(e) {
+            var b = e.target.closest('#hero-move'); if (!b) return;
+            e.preventDefault(); e.stopPropagation();
+            var hero = document.getElementById('live-feed-hero'), wrap = document.getElementById('live-feed-player-wrap'), a = _heroAsset;
+            if (!hero || !wrap || !a) return;
+            if (hero.classList.contains('hero-moving')) {
+                hero.classList.remove('hero-moving'); b.textContent = 'Move banner';
+                var y = Math.round(parseFloat(String(wrap.dataset.pos || '50% 45%').split(' ')[1]) || 45), k = heroKey(a), parts = k.split('|');
+                if (!k) return;
+                _sessionMeta[k] = Object.assign({}, _sessionMeta[k] || {}, { bannerY: y });
+                laFetch('/api/session-meta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'banner', artist: parts[0], date: parts[1], bannerY: y }) })
+                    .then(function(r) { if (!r.ok) throw new Error(r.status); laToast('Banner saved'); }).catch(function() { laToast('Could not save the banner. Try again.'); });
+                return;
+            }
+            hero.classList.add('hero-moving'); b.textContent = 'Done';
+            var start = null, y0 = 45;
+            var set = function(y) { var pos = '50% ' + y.toFixed(1) + '%'; wrap.dataset.pos = pos; if (_heroLoop) _heroLoop.el.style.setProperty('--media-object-position', pos); };
+            var down = function(ev) { if (!hero.classList.contains('hero-moving') || ev.target.closest('#hero-move')) return; ev.preventDefault(); start = ev.clientY; y0 = parseFloat(String(wrap.dataset.pos || '50% 45%').split(' ')[1]) || 45; hero.setPointerCapture(ev.pointerId); };
+            // Dragging down shows more of the top of the frame, as when moving a photo
+            var move = function(ev) { if (start == null) return; set(Math.max(0, Math.min(100, y0 - (ev.clientY - start) / Math.max(1, hero.clientHeight) * 160))); };
+            var up = function() { start = null; };
+            if (!hero._moveWired) { hero._moveWired = true; hero.addEventListener('pointerdown', down); hero.addEventListener('pointermove', move); hero.addEventListener('pointerup', up); hero.addEventListener('pointercancel', up);
+                // While moving, the banner doesn't open Camera Control
+                // (Done itself still goes through, to save)
+                hero.addEventListener('click', function(ev) { if (hero.classList.contains('hero-moving') && !ev.target.closest('#hero-move')) { ev.preventDefault(); ev.stopPropagation(); } }, true); }
+        });
         function focusHeroImage(a) {
             var img = document.getElementById('live-feed-video'), hero = document.getElementById('live-feed-hero');
             if (!img || !hero || !a.playback_ids || !a.playback_ids[0]) return;
@@ -2977,13 +3252,17 @@
             // The DJ, not the lights: look at several moments of the loop, take the middle answer,
             // and keep it to the band where a DJ stands behind the decks (head and body, not ceiling or floor)
             var pid = a.playback_ids[0].id;
+            // Moved by hand (Move banner): that, for everyone
+            var hand = heroBannerY(a);
+            if (hand != null) { var hw = document.getElementById('live-feed-player-wrap'), hpos = '50% ' + hand + '%'; if (hw) { hw.dataset.pos = hpos; if (_heroLoop) _heroLoop.el.style.setProperty('--media-object-position', hpos); } return; }
             // Where the DJ is moving in the frame (found with the peak): the banner's strip is centred on them
             var f = dj ? dj.focus : _peakFocus[a.id];
             if (f) {
                 var tr = (a.tracks || []).filter(function(x) { return x.type === 'video' && x.max_width; })[0];
                 var va = tr ? tr.max_width / tr.max_height : 16 / 9;
                 var along = function(c, vis) { return vis >= 1 ? 50 : Math.round(Math.max(0, Math.min(1 - vis, c / 100 - vis / 2)) / (1 - vis) * 100); };
-                var fp = aspect > va ? '50% ' + along(f.y, va / aspect) + '%' : along(f.x, aspect / va) + '% 50%';
+                // The movement is the DJ's hands and decks: their head is above it, so the strip sits higher than that
+                var fp = aspect > va ? '50% ' + along(Math.max(0, f.y - 6), va / aspect) + '%' : along(f.x, aspect / va) + '% 50%';
                 var fw = document.getElementById('live-feed-player-wrap');
                 if (fw) { fw.dataset.pos = fp; if (_heroLoop) _heroLoop.el.style.setProperty('--media-object-position', fp); }
                 return;
@@ -2993,7 +3272,8 @@
                 if (!list.length) throw new Error('no focus');
                 var med = function(k) { var v = list.map(function(x) { return x[k]; }).sort(function(m, n) { return m - n; }); return v[Math.floor(v.length / 2)]; };
                 var wideBanner = aspect > 16 / 9;
-                return { x: wideBanner ? 50 : med('x'), y: wideBanner ? Math.min(55, Math.max(28, med('y'))) : 50 };
+                // A wide strip of a 16:9 frame: kept a little above the subject's centre, so heads aren't cut
+                return { x: wideBanner ? 50 : med('x'), y: wideBanner ? Math.min(55, Math.max(25, med('y') - 3)) : 50 };
             }).then(function(p) {
                 var pos = p.x + '% ' + p.y + '%';
                 var wrap = document.getElementById('live-feed-player-wrap');
@@ -3055,6 +3335,7 @@
                 if (!res.ok) return;
                 const data = await res.json();
                 _health.cameras = data.cameras;
+                _health.djPlayers = data.djPlayers;
 
                 const cams = data.cameras;
                 if (cams == null) setHealthRow('cam', 'off', '—', '', 'Checking');
@@ -3080,8 +3361,8 @@
 
         // ── Revenue (YouTube Analytics + SoundCloud plays) ──────────────
         async function fetchRevenue() {
-            if (document.documentElement.classList.contains('la-member')) return;
-            const CACHE_KEY = 'la_revenue_cache_v2';
+            // An invited artist: their own YouTube and SoundCloud, kept apart from each account's
+            const CACHE_KEY = 'la_revenue_cache_v2' + (function() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); return ':' + (a.venueSlug || '') + (a.member ? ':' + (a.member.owner || a.member) : ''); } catch (_) { return ''; } })();
             const CACHE_TTL = 24 * 60 * 60 * 1000;
             try {
                 const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
@@ -3242,24 +3523,39 @@
         }
         // ── Publish details: everything YouTube and SoundCloud use to find and place a set, filled in from the session ──
         function pdLongDate(d) { var t = new Date(d + 'T12:00:00Z'); return isNaN(t) ? d : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
+        // The account's Profile (city, bio): in every set's description and tags. An invited artist's sets use the
+        // details the venue or label keeps for them in Brand Kit instead
+        var _profile = {};
+        if (!_adminView) laFetch('/api/brand?profile=1').then(function(r) { return r.ok ? r.json() : {}; }).then(function(d) { _profile = d || {}; }).catch(function() {});
         function publishDefaults(platform, artist, date) {
             var meta = sessionMeta(artist, date), info = window._brandInfo || {};
             var venue = meta.venue || accountVenueName(artist), label = meta.label || '', shown = meta.shownDate || date;
+            // The venue's city: a venue account's own, for its own sets (not a set it filed under another venue)
+            // An artist's own Profile: the artist's account, an invited artist (their own sets), or the artist's
+            // folder in a venue or label (what they wrote, read from their kit)
+            var member = document.documentElement.classList.contains('la-member'), aKey0 = 'artist-' + brandSlug(artist);
+            var own = info.orgType === 'artist' || member;
+            var aCity = member ? _profile.city : (info.ownerCity || {})[aKey0], aBio = member ? _profile.bio : (info.ownerBio || {})[aKey0];
+            var city = own ? (_profile.city || '') : (_profile.city && !meta.venue ? _profile.city : '');
+            var bio = own ? (_profile.bio || '') : [aBio || '', _profile.bio ? 'About ' + (_profile.name || venue) + ': ' + _profile.bio : ''].filter(Boolean).join('\n\n');
+            var artistCity = !own && aCity ? aCity : '';
             var g = info.ownerGenres || {}, l = info.ownerLinks || {};
             var aKey = 'artist-' + brandSlug(artist), vKey = meta.venue ? 'venue-' + brandSlug(meta.venue) : 'venue';
-            var genres = g[aKey] || (info.orgType === 'artist' ? g.venue : '') || '';
+            var genres = (member ? _profile.genres : '') || g[aKey] || (info.orgType === 'artist' ? g.venue : '') || '';
             var genreList = genres.split(',').map(function(x) { return x.trim(); }).filter(Boolean);
             var links = [];
-            [l[aKey], l[vKey], info.orgType === 'artist' ? l.venue : ''].forEach(function(t) { String(t || '').split('\n').forEach(function(u) { u = u.trim(); if (u && links.indexOf(u) < 0) links.push(u); }); });
+            [member ? _profile.links : '', l[aKey], l[vKey], info.orgType === 'artist' ? l.venue : ''].forEach(function(t) { String(t || '').split('\n').forEach(function(u) { u = u.trim(); if (u && links.indexOf(u) < 0) links.push(u); }); });
             var title = artist + (meta.title ? ' · ' + meta.title : '') + ' @ ' + venue + ' · ' + pdLongDate(shown);
             var tagWord = function(t) { return '#' + String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '').toLowerCase(); };
-            var desc = [artist + ' live at ' + venue + ', ' + pdLongDate(shown) + '.']
+            var where = info.orgType === 'artist' ? venue : venue + (city ? ', ' + city : '');
+            var desc = [artist + ' live at ' + where + ', ' + pdLongDate(shown) + '.']
                 .concat(meta.title ? [meta.title] : [])
                 .concat(genres ? ['Genres: ' + genreList.join(', ')] : [])
                 .concat(label ? ['Record label: ' + label] : [])
+                .concat(bio ? ['', bio] : [])
                 .concat(links.length ? ['', 'Follow:'].concat(links) : [])
-                .concat(['', ['#djset'].concat(genreList.slice(0, 1).map(tagWord), [tagWord(venue)]).filter(function(h) { return h.length > 1; }).join(' ')]).join('\n');
-            var tags = [artist, venue].concat(label ? [label] : [], genreList, ['DJ set', 'live DJ set', 'DJ mix', venue + ' live', artist + ' live']);
+                .concat(['', ['#djset'].concat(genreList.slice(0, 1).map(tagWord), [tagWord(venue)], city ? [tagWord(city)] : []).filter(function(h) { return h.length > 1; }).join(' ')]).join('\n');
+            var tags = [artist, venue].concat(label ? [label] : [], city ? [city] : [], artistCity && artistCity !== city ? [artistCity] : [], genreList, ['DJ set', 'live DJ set', 'DJ mix', venue + ' live', artist + ' live'], city ? [city + ' DJ'] : []);
             var thumbs = (sessionFilesFor(artist, date).THUMB || []).map(function(t) { return thumbUrl(t); }).filter(Boolean);
             return { title: title.slice(0, 100), description: desc, tags: tags, genre: genreList[0] || '', label: label, recordingDate: shown, artwork: thumbs[0] || '', hasGenres: !!genres };
         }
@@ -3276,7 +3572,7 @@
                     '<label>Description<textarea name="description" rows="8">' + escHtml(d.description) + '</textarea><small>The first two lines show in search: who, where and when.</small></label>' +
                     '<label>Tags<input name="tags" value="' + escHtml(d.tags.join(', ')) + '"><small>Comma separated. Artist, venue, label and genres help the set be found.</small></label>' +
                     (yt ? '' : '<label>Genre<input name="genre" maxlength="40" value="' + escHtml(d.genre) + '" placeholder="e.g. Disco"><small>One main genre: where the track is listed on SoundCloud.</small></label>') +
-                    (d.hasGenres ? '' : '<p class="pd-hint">Add the artist\'s genres in Brand Kit (Edit on the artist) to fill the tags and genre for every set.</p>') +
+                    (d.hasGenres ? '' : '<p class="pd-hint">' + (window._brandInfo && window._brandInfo.orgType === 'artist' ? 'Add your genres in <a href="/profile">Profile</a>' : 'Add the artist\'s genres in Brand Kit (Edit on the artist)') + ' to fill the tags and genre for every set.</p>') +
                     '<div class="pd-row"><span>Visibility</span><div class="pd-seg">' + vis.map(function(v, i) { return '<button type="button" data-vis="' + v[0] + '" aria-pressed="' + (i === 0) + '">' + v[1] + '</button>'; }).join('') + '</div></div>' +
                     (yt ? '<label class="pd-when" hidden>Publish on<input name="when" type="datetime-local"><small>It stays private until then, and goes public by itself.</small></label>' : '') +
                     '<p class="pd-note">' + (yt ? 'Posted in Music, with the recording date' + (d.artwork ? ' and your thumbnail as the cover' : '') + '.' : 'With the record label and release date' + (d.artwork ? ', and your thumbnail as the artwork' : '') + '.') + '</p>' +
@@ -3469,23 +3765,32 @@
             }
         }
 
+        // Pressed inside the a™ app (Mac, or iPhone / iPad): Google and SoundCloud open outside it, and the way back
+        // (a localassets:// link, api/youtube-callback.js) returns to the app, which shows the platform connected
+        function _laAppKind() { return document.documentElement.classList.contains('la-ios-app') ? 'ios' : (window.laApp && (window.laApp.mac || window.laApp.render)) || /Electron/i.test(navigator.userAgent) ? 'mac' : ''; }
+        function _goConnect(url) {
+            try { localStorage.setItem('la_oauth_out', String(Date.now())); } catch (_) {}
+            var P = window.Capacitor && window.Capacitor.Plugins;
+            if (_laAppKind() === 'ios' && P && P.Browser) { P.Browser.open({ url: url }); return; }
+            window.location.href = url;
+        }
         async function connectYouTube(btn) {
             if (btn) { btn.disabled = true; btn.textContent = 'Connecting…'; }
             try {
-                const res  = await laFetch('/api/youtube-auth');
+                const res  = await laFetch('/api/youtube-auth' + (_laAppKind() ? '?app=' + _laAppKind() : ''));
                 const data = await res.json();
                 if (!res.ok) { _showRevenueModalError(data.error || 'YouTube connection failed'); if (btn) { btn.disabled = false; btn.textContent = 'Connect'; } return; }
-                if (data.authUrl) window.location.href = data.authUrl;
+                if (data.authUrl) _goConnect(data.authUrl);
             } catch(e) { if (btn) { btn.disabled = false; btn.textContent = 'Connect'; } }
         }
 
         async function connectSoundCloud(btn) {
             if (btn) { btn.disabled = true; btn.textContent = 'Connecting…'; }
             try {
-                const res  = await laFetch('/api/soundcloud-auth');
+                const res  = await laFetch('/api/soundcloud-auth' + (_laAppKind() ? '?app=' + _laAppKind() : ''));
                 const data = await res.json();
                 if (!res.ok) { _showRevenueModalError(data.error || 'SoundCloud connection failed'); if (btn) { btn.disabled = false; btn.textContent = 'Connect'; } return; }
-                if (data.authUrl) window.location.href = data.authUrl;
+                if (data.authUrl) _goConnect(data.authUrl);
             } catch(e) { if (btn) { btn.disabled = false; btn.textContent = 'Connect'; } }
         }
 
@@ -3497,7 +3802,7 @@
                 const res  = await laFetch('/api/disconnect?platform=' + platform, { method: 'POST' });
                 const data = await res.json();
                 if (!res.ok) { _showRevenueModalError(data.error || 'Disconnect failed'); return; }
-                localStorage.removeItem('la_revenue_cache_v2');
+                Object.keys(localStorage).forEach(function(k) { if (k.indexOf('la_revenue_cache_v2') === 0) localStorage.removeItem(k); });
                 await fetchRevenue();
             } catch(e) {
                 _showRevenueModalError('Disconnect failed — please try again');
@@ -3511,11 +3816,28 @@
             document.querySelectorAll('.yt-dist-btn').forEach(function(btn) { setDistState(btn, !!window._ytConnected, 'YouTube'); });
         }
 
+        // Back in front after Connect sent Google or SoundCloud outside (the a™ app): their state read again, so the
+        // newly connected account shows without reloading
+        (function() {
+            function back() {
+                if (document.visibilityState !== 'visible') return;
+                var out = 0; try { out = Number(localStorage.getItem('la_oauth_out')) || 0; } catch (_) {}
+                if (!out || Date.now() - out > 30 * 60 * 1000) return;
+                Object.keys(localStorage).forEach(function(k) { if (k.indexOf('la_revenue_cache_v2') === 0) localStorage.removeItem(k); });
+                if (typeof fetchRevenue === 'function') fetchRevenue();
+            }
+            document.addEventListener('visibilitychange', back);
+            window.addEventListener('focus', back);
+        })();
+
         // Bust revenue cache if returning from an OAuth connect flow
         (function() {
             var p = new URLSearchParams(window.location.search);
             if (p.get('youtube') || p.get('soundcloud')) {
-                localStorage.removeItem('la_revenue_cache_v2');
+                Object.keys(localStorage).forEach(function(k) { if (k.indexOf('la_revenue_cache_v2') === 0) localStorage.removeItem(k); });
+                var _pf = p.get('youtube') ? 'YouTube' : 'SoundCloud', _st = p.get('youtube') || p.get('soundcloud');
+                var _msg = _st === 'connected' ? _pf + ' connected' : _st === 'denied' ? _pf + ' wasn\u2019t connected: access was not allowed' : _st === 'expired' ? 'That took too long. Press Connect on ' + _pf + ' again' : _pf + ' couldn\u2019t connect. Try again in a moment';
+                setTimeout(function() { if (window.laToast) window.laToast(_msg); }, 600);
                 history.replaceState({}, '', '/dashboard');
             }
         })();
@@ -3598,19 +3920,31 @@
                 var contacts = Array.isArray(d.contacts) ? d.contacts : [], sig = JSON.stringify(contacts);
                 if (sig === _contactsSig) return;
                 _contactsSig = sig;
-                // All of them (up to 4) in the space beside Next event: side by side, or two rows of two
-                list.dataset.n = contacts.length || 1;
-                list.innerHTML = contacts.length ? contacts.slice(0, 4).map(function(c) {
-                    var tel = String(c.phone || '').replace(/[^\d+]/g, '');
-                    return '<div class="kpi kc">' +
+                // Up to 4 in the space beside Next event (side by side, or two rows of two); with more, the first
+                // three and a card for the rest, which opens Contacts
+                // The one the venue or label featured on its Contacts page (else the first); the rest are on Contacts
+                var shown = contacts.filter(function(c) { return c.featured; }).slice(0, 1); if (!shown.length) shown = contacts.slice(0, 1);
+                list.dataset.n = 1;
+                list.innerHTML = contacts.length ? shown.map(function(c) {
+                    // As on the Contacts page: their round picture over the top edge, name, phone and email, a line,
+                    // their role, then Call and Email
+                    var tel = String(c.phone || '').replace(/[^\d+]/g, ''), name = c.name || c.role || 'Contact';
+                    var ini = name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase() || '?';
+                    return '<div class="kpi kc"><span class="kc-av">' + escHtml(ini) + '</span>' +
+                        '<span class="kc-name">' + escHtml(name) + '</span>' +
+                        '<div class="kc-lines">' + (c.phone ? '<span>' + escHtml(c.phone) + '</span>' : '') + (c.email ? '<span>' + escHtml(c.email) + '</span>' : '') + '</div>' +
+                        '<span class="kc-rule"></span>' +
                         (c.role ? '<span class="kc-role">' + escHtml(c.role) + '</span>' : '') +
-                        '<span class="kc-name">' + escHtml(c.name || c.role || 'Contact') + '</span>' +
                         '<div class="kc-actions">' +
-                            (c.phone ? '<a class="kc-btn call" href="tel:' + escHtml(tel) + '">Call ' + escHtml(c.phone) + '</a>' : '') +
-                            (c.email ? '<a class="kc-btn" href="mailto:' + escHtml(c.email) + '">' + escHtml(c.email) + '</a>' : '') +
+                            (c.phone ? '<a class="kc-btn call" href="tel:' + escHtml(tel) + '">Call</a>' : '') +
+                            (c.email ? '<a class="kc-btn" href="mailto:' + escHtml(c.email) + '">Email</a>' : '') +
                         '</div>' +
                     '</div>';
-                }).join('') : '<a class="kpi kc" href="/contacts"><span class="kc-role">Contacts</span><span class="kpi-muted" style="font-size:13px;line-height:1.5;margin-top:6px">No contacts yet. The venue adds the numbers to call here.</span></a>';
+                }).join('') : '<div class="kpi kc kc-none" aria-disabled="true"><span class="kc-av"><iconify-icon icon="solar:user-linear" style="font-size:20px"></iconify-icon></span>' +
+                    '<span class="kc-name">No contact yet</span>' +
+                    '<div class="kc-lines"><span>The venue adds one on its Contacts page</span></div>' +
+                    '<span class="kc-rule"></span><span class="kc-role">Contact</span>' +
+                    '<div class="kc-actions"><span class="kc-btn call">Call</span><span class="kc-btn">Email</span></div></div>';
             } catch (e) {}
         }
 
@@ -3987,6 +4321,23 @@
             #hero-stats > div { text-align:right !important; }
             #hero-stats .text-lg { font-size:15px; }
         }
+        /* Banner for an account without Camera Control: not a link, no hover */
+        #live-feed-hero.hero-static { cursor:default !important; }
+        #live-feed-hero.hero-static:hover { border-color:#27272a !important; }
+        /* Hero on big screens with a mouse (web, Mac app): larger text to fill the wider banner. Not phones or iPads, even turned sideways */
+        @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+            #hero-text > div:first-child { margin-bottom:14px; }
+            #hero-badge { font-size:11px; padding:5px 14px; }
+            #hero-sub { font-size:12px; }
+            #hero-title { font-size:42px; line-height:1.02; }
+            .hero-meta .hero-session { font-size:18px; margin-top:10px; }
+            .hero-meta .hero-facts { margin-top:12px; }
+            .hero-meta .hero-facts span { font-size:14px; }
+            .hero-meta .hero-facts i { font-size:10px; }
+            #hero-stats { gap:48px !important; }
+            #hero-stats span.block { font-size:11px; margin-bottom:6px; }
+            #hero-stats .text-lg { font-size:24px; }
+        }
         /* KPI cards: label row, one value, one detail line */
         .kpi-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:16px; }
         /* Contacts: only on an artist's dashboard, one card each beside Next event */
@@ -3996,20 +4347,60 @@
         html.la-member .kpi-contacts[data-n="2"] { grid-template-columns:repeat(2, minmax(0, 1fr)); }
         /* Four contacts: one row of smaller cards, so the row stays as tall as Next event */
         html.la-member .kpi-contacts[data-n="4"] { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
-        html.la-member .kpi-contacts[data-n="4"] .kc.kpi { padding:14px 14px; }
+        html.la-member .kpi-contacts[data-n="4"] .kc.kpi { padding:36px 10px 14px; }
         html.la-member .kpi-contacts[data-n="4"] .kc-name { font-size:13px; }
-        html.la-member .kpi-contacts[data-n="4"] .kc-actions { gap:5px; margin-top:6px; }
+        html.la-member .kpi-contacts[data-n="4"] .kc-actions { gap:5px; margin-top:8px; }
         html.la-member .kpi-contacts[data-n="4"] .kc-btn { height:22px; padding:0 9px; font-size:10.5px; }
         @media (max-width: 1100px) { html.la-member .kpi-contacts { grid-column:1 / -1; } html.la-member .kpi-contacts[data-n="4"] { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
-        html.la-member #next-event-card { order:2; }   /* an artist: contacts first, Next event on the right */
+        /* Room above the row for the contacts' pictures; Next event starts at the same line, so all end level */
+        html.la-member .kpi-contacts { padding-top:30px; }
+        html.la-member #next-event-card { order:2; margin-top:30px; }
+        /* …and that room sits in the gap above the row, so the space over the cards matches the space under them */
+        html.la-member .kpi-grid:has(> .kpi-contacts) { margin-top:-30px; }   /* an artist: contacts first, Next event on the right */
         @media (max-width: 560px) { html.la-member .kpi-contacts { grid-template-columns:1fr !important; } }
-        .kpi-contacts .kc.kpi { padding:18px 20px; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:4px; min-width:0; text-decoration:none; color:inherit; }
-        .kc-role { font:500 9px/1.3 'JetBrains Mono', monospace; letter-spacing:.16em; text-transform:uppercase; color:var(--la-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-        .kc-name { font-size:14px; font-weight:400; color:var(--la-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-        .kc-actions { display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin-top:8px; min-width:0; }
-        .kc-btn { display:inline-flex; align-items:center; height:24px; padding:0 10px; border-radius:999px; border:1px solid var(--la-line); color:var(--la-text); font-size:11px; text-decoration:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; transition:background .15s, color .15s, border-color .15s; }
-        .kc-btn.call { border-color:var(--la-accent); color:var(--la-accent); }
-        @media (hover:hover) { .kc-btn:hover { border-color:var(--la-accent); color:var(--la-accent); } .kc-btn.call:hover { background:var(--la-accent); color:var(--la-accent-ink); } }
+        /* One contact (the featured one), then Revenue (their YouTube and SoundCloud), then Next event: three across,
+           their tops on one line under the contact's picture */
+        html.la-member .kpi-grid:has(> .kpi-contacts[data-n="1"]) { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+        html.la-member .kpi-contacts[data-n="1"] { grid-column:span 1; }
+        html.la-member .kpi-grid:has(> .kpi-contacts[data-n="1"]) > #kpi-revenue { order:1; grid-column:span 1; margin-top:30px; }
+        html.la-member .kpi-grid:has(> .kpi-contacts[data-n="1"]) > #next-event-card { grid-column:span 1; }
+        /* Narrower: the contact and Revenue side by side, Next event under them */
+        @media (max-width: 1100px) {
+            html.la-member .kpi-grid:has(> .kpi-contacts[data-n="1"]) { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+            html.la-member .kpi-grid:has(> .kpi-contacts[data-n="1"]) > #next-event-card { grid-column:1 / -1; margin-top:0; }
+        }
+        /* Phones: no contact; Next event, then Revenue */
+        @media (max-width: 767px) {
+            html.la-member .kpi-grid:has(> .kpi-contacts[data-n="1"]) { grid-template-columns:1fr; }
+            html.la-member .kpi-grid:has(> .kpi-contacts[data-n="1"]) > #kpi-revenue { order:3; margin-top:0; }
+        }
+        /* Phones: no contacts on the overview (they're on the Contacts page), just Next event and the connectors */
+        @media (max-width: 767px) {
+            html.la-member .kpi-contacts { display:none !important; }
+            html.la-member #next-event-card { margin-top:0; }
+            html.la-member .kpi-grid:has(> .kpi-contacts) { margin-top:0; }
+        }
+        .kpi-contacts .kc.kpi { position:relative; padding:40px 14px 16px; margin-top:0; min-height:0; display:flex; flex-direction:column; align-items:center; text-align:center; min-width:0; text-decoration:none; color:inherit; }
+        /* Light theme: a soft grey circle with dark letters in a white ring and a fine outline, as the dark theme's
+           circle is a step lighter than its card */
+        html:not(.dark) .kc-av { background:#ececef; color:#18181b; border-color:var(--la-surface, #fff); box-shadow:0 0 0 1px var(--la-line, #e4e4e7); }
+        .kpi-contacts .kc.kc-empty { padding:18px 20px; margin-top:0; align-items:flex-start; text-align:left; justify-content:center; }
+        .kpi-contacts .kc.kc-more { align-items:center; text-align:center; }
+        .kc-av { position:absolute; top:-30px; left:50%; transform:translateX(-50%); width:60px; height:60px; box-sizing:border-box; border-radius:50%; border:6px solid var(--la-bg, #050505); background:var(--la-chip, #27272a); display:flex; align-items:center; justify-content:center; font:600 16px/1 Inter,ui-sans-serif,system-ui,sans-serif; color:var(--la-text); }
+        .kc-name { font-size:15px; font-weight:500; color:var(--la-text); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .kc-lines { margin-top:6px; display:flex; flex-direction:column; gap:2px; font-size:11.5px; color:var(--la-sub); max-width:100%; }
+        .kc-lines span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        /* No contact yet: the same card, an empty circle, the note on two lines if it needs them */
+        .kc-none .kc-lines span { white-space:normal; }
+        .kc-none > :not(.kc-av):not(.kc-rule) { opacity:.45; }
+        .kc-none .kc-av iconify-icon { opacity:.45; }
+        .kc-none .kc-btn { pointer-events:none; }
+        .kc-rule { align-self:stretch; height:1px; background:var(--la-line); margin:12px 8px; }
+        .kc-role { font-size:13px; font-weight:500; color:var(--la-text); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .kc-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin-top:10px; min-width:0; }
+        .kc-btn { display:inline-flex; align-items:center; height:26px; padding:0 12px; border-radius:999px; border:1px solid var(--la-line); color:var(--la-text); font-size:11px; font-weight:600; text-decoration:none; white-space:nowrap; transition:background .15s, color .15s, border-color .15s; }
+        .kc-btn.call { background:var(--la-accent); border-color:var(--la-accent); color:var(--la-accent-ink); }
+        @media (hover:hover) { .kc-btn:hover { border-color:var(--la-accent); color:var(--la-accent); } .kc-btn.call:hover { opacity:.88; color:var(--la-accent-ink); } }
         @media (max-width: 1100px) { .kpi-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 560px)  { .kpi-grid { grid-template-columns:1fr; gap:12px; } }
         .kpi { background:var(--la-surface); border:1px solid var(--la-line); border-radius:14px; padding:18px 20px; display:flex; flex-direction:column; min-width:0; }
@@ -4024,9 +4415,17 @@
         .hp-chip img { height:24px; width:40px; object-fit:cover; border-radius:999px; }
         .hero-pick { position:absolute; right:16px; bottom:14px; z-index:20; height:28px; padding:0 12px; border-radius:999px; border:1px solid rgba(255,255,255,.25); background:rgba(0,0,0,.45); color:#fff; font:600 11px 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor:pointer; opacity:0; transition:opacity .2s; }
         #live-feed-hero:hover .hero-pick, .hero-pick:focus-visible { opacity:1; }
-        /* The banner keeps its shape as the window widens: taller in proportion, not just longer */
-        /* (it only ever grows: taller on wider windows or when its text needs it, never below its normal 184px) */
-        @media (min-width: 768px) { #live-feed-hero { min-height: max(184px, calc((100vw - 16rem - 64px) / 8)); } }
+        .hero-move { right:178px; }
+        /* No Choose banner moment (not offered here): Move banner takes its place on the far right */
+        #hero-pick.hidden + .hero-move, html:not(.la-admin-acct) .hero-move { right:16px; }   /* (Choose banner moment is the admin's only) */
+        #live-feed-hero.hero-moving { cursor:ns-resize; touch-action:none; outline:2px solid var(--la-accent); outline-offset:-2px; }
+        #live-feed-hero.hero-moving .hero-pick { opacity:1; } #live-feed-hero.hero-moving #hero-pick { display:none; }
+        #live-feed-hero.hero-moving .hero-move { right:16px; }
+        /* A computer and the Mac app: a wide banner (4 : 1), never under 220px and up to 340px on big screens, so the
+           DJ shows without the banner taking the window. An iPad (and the app on it), touch screen, with or without
+           a trackpad: its screen is short, so 240px */
+        @media (min-width: 768px) { #live-feed-hero { aspect-ratio: 4 / 1; min-height: 220px; max-height: 340px; } }
+        @media (min-width: 768px) and (max-width: 1366px) and (any-pointer: coarse) { #live-feed-hero { aspect-ratio: auto; height: 240px; min-height: 240px; } }
         @media (hover:none) { .hero-pick { opacity:1; } }
         .hp-panel { max-width:860px !important; width:calc(100vw - 32px); }
         .hp-sub { font-size:13px; line-height:1.5; color:var(--la-sub); margin-top:-6px; }
@@ -4047,9 +4446,12 @@
             .hp-time .se-btn { height:44px; flex:1; }
         }
         /* An artist with access to a venue's or label's account: not the account's storage or revenue */
-        html.la-member .kpi-account { display:none !important; }
+        html.la-member .kpi-account:not(#kpi-revenue) { display:none !important; }
+        /* An invited artist connects their own YouTube and SoundCloud: the Revenue card, a row of its own under
+           the contacts and Next event (on phones, under Next event) */
+        html.la-member #kpi-revenue { order:3; grid-column:1 / -1; }
         /* Choose banner moment: only on the local / assets admin account */
-        html:not(.la-admin-acct) #hero-pick { display:none !important; }
+        html:not(.la-admin-acct) #hero-pick, html:not(.la-admin-acct) #hero-move { display:none !important; }   /* (the admin's only) */
         .kpi-head { display:flex; align-items:center; justify-content:space-between; gap:8px; height:22px; }
         .kpi-label { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--la-dim); }
         .kpi-icon { font-size:16px; color:var(--la-dim); }
@@ -4070,7 +4472,7 @@
         /* The local / assets admin account: its own logo as the title */
         #venue-tier.is-la { width:176px; max-width:100%; height:22px; font-size:0 !important; color:transparent !important; background:var(--la-text); -webkit-mask:url(/logos/White@2x.png) left center / contain no-repeat; mask:url(/logos/White@2x.png) left center / contain no-repeat; }
         #venue-tier.has-logo.logo-img { background:var(--logo) left center / contain no-repeat !important; -webkit-mask:none !important; mask:none !important; }
-        #venue-tier.has-logo { width:var(--logo-w); height:28px; font-size:0 !important; color:transparent !important; background:var(--la-text); -webkit-mask:var(--logo) left center / contain no-repeat; mask:var(--logo) left center / contain no-repeat; }
+        #venue-tier.has-logo { width:var(--logo-w); height:var(--logo-h, 28px); font-size:0 !important; color:transparent !important; background:var(--la-text); -webkit-mask:var(--logo) left center / contain no-repeat; mask:var(--logo) left center / contain no-repeat; }
         /* No logo yet: a dashed place for one in front of the name; picking a file uploads it to the Brand Kit's logos */
         .logo-slot { display:inline-flex; align-items:center; gap:12px; margin:0 0 6px; padding:10px 16px 10px 12px; border:1px dashed var(--la-dim); border-radius:12px; background:transparent; color:var(--la-sub); cursor:pointer; text-align:left; transition:border-color .2s ease, color .2s ease; }
         .logo-slot[hidden] { display:none; }
@@ -4146,8 +4548,9 @@
         .se-panel label { display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:500; color:var(--la-text-2); }
         .se-panel input { height:40px; border-radius:10px; border:1px solid var(--la-line); background:var(--la-input); color:var(--la-text); padding:0 12px; font-size:14px; outline:none; }
         .se-panel input:focus { border-color:var(--la-accent); }
-        .se-panel input[type=date] { color-scheme:dark; }
-        html:not(.dark) .se-panel input[type=date] { color-scheme:light; }
+        .se-panel select { height:40px; border-radius:10px; border:1px solid var(--la-line); background:var(--la-input); color:var(--la-text); padding:0 36px 0 12px; font-size:14px; outline:none; appearance:none; -webkit-appearance:none; cursor:pointer; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888888' stroke-width='1.6'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; }
+        .se-panel select:focus { border-color:var(--la-accent); }
+        .se-panel select + input { margin-top:2px; }
         .se-panel small { font-size:11px; font-weight:400; color:var(--la-dim); }
         .se-error { font-size:12px; color:var(--la-bad); }
         .se-error:empty { display:none; }
@@ -4192,6 +4595,9 @@
         @media (hover:hover) { .se-del:hover { text-decoration:underline; text-underline-offset:3px; } }
         /* System Status: Distribution History's header and footer; each row a name over a mono line, the status on the right */
         .sh-card { padding:0; }
+        /* An invited artist doesn't run the account's cameras: no System Status, Distribution History takes the row */
+        html.la-member .sh-col { display:none !important; }
+        @media (min-width: 1024px) { html.la-member .lg\:col-span-2:has(#recent-sets-list) { grid-column:1 / -1; } }
         .sh-summary { display:inline-flex; align-items:center; gap:8px; font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); white-space:nowrap; }
         .sh-summary[data-level="ok"] { color:var(--la-ok); }
         .sh-summary[data-level="busy"] { color:var(--la-warn); }
@@ -4321,6 +4727,33 @@
         /* Disconnect: a small neutral button; red only when you're about to press it */
         #revenue-modal .pm-disconnect.la-danger { height:32px !important; padding:0 13px !important; font-size:13px !important; color:var(--pm-sub) !important; border-color:color-mix(in srgb, var(--pm-text) 20%, transparent) !important; }
         @media (hover:hover) { #revenue-modal .pm-disconnect.la-danger:hover:not(:disabled) { color:#fff !important; border-color:#ef4444 !important; } }
+        /* Each platform its own rounded card (logo, name and status, then one quiet filled button), stacked with a gap */
+        #revenue-modal { --pm-tile:#1a1a1b; --pm-tile-line:#2c2c2e; --pm-btn:#2a2a2c; --pm-btn-hover:#353538; }
+        html:not(.dark) #revenue-modal { --pm-tile:#f6f6f7; --pm-tile-line:#e4e4e7; --pm-btn:#e9e9ec; --pm-btn-hover:#dedee2; }
+        #revenue-modal .pm-list { margin:0 24px; border:0 !important; border-radius:0; overflow:visible; display:flex; flex-direction:column; gap:12px; }
+        #revenue-modal .pm-list .pm-card { background:var(--pm-tile) !important; border:1px solid var(--pm-tile-line) !important; border-radius:16px !important; padding:18px 18px 18px 20px !important; }
+        #revenue-modal .pm-list .pm-card + .pm-card { border-top:1px solid var(--pm-tile-line) !important; }
+        #revenue-modal .pm-brand { width:40px; height:40px; border-radius:10px; }
+        #revenue-modal .pm-brand svg { width:20px; height:20px; }
+        #revenue-modal .pm-list .pm-card > div:first-child { gap:16px !important; }
+        #revenue-modal .pm-name { font-size:16px; letter-spacing:.01em; }
+        #revenue-modal .pm-status { margin-top:3px; font-size:13.5px; color:var(--pm-sub); }
+        /* The connected account (its picture, name and numbers) starts under the logo, the left edges in line */
+        #revenue-modal .pm-account { margin:14px 0 0 0 !important; }
+        #revenue-modal .pm-avatar { margin-right:10px; }
+        /* Disconnect: no red fill sliding in on hover (the text turned red on red and vanished): grey, red text and outline */
+        #revenue-modal .pm-disconnect.la-danger::before { display:none !important; }
+        #revenue-modal #yt-modal-btn, #revenue-modal #sc-modal-btn, #revenue-modal .pm-disconnect, #revenue-modal .pm-disconnect.la-danger {
+            height:40px !important; padding:0 18px !important; border-radius:10px !important; border:0 !important; background:var(--pm-btn) !important; color:var(--pm-text) !important; font:500 14px/1 'Geist', 'Helvetica Neue', Helvetica, Arial, sans-serif !important; }
+        /* Hover: the card under the pointer grows a little and its edge lightens; the button under it gets a thin outline */
+        #revenue-modal .pm-list .pm-card { transition:transform .22s cubic-bezier(.2,.8,.2,1), border-color .22s ease, background-color .22s ease; will-change:transform; }
+        #revenue-modal #yt-modal-btn, #revenue-modal #sc-modal-btn, #revenue-modal .pm-disconnect { box-shadow:inset 0 0 0 1px transparent; transition:background-color .18s ease, color .18s ease, box-shadow .18s ease !important; }
+        @media (hover:hover) {
+            #revenue-modal .pm-list .pm-card:hover { transform:scale(1.025); border-color:color-mix(in srgb, var(--pm-text) 24%, transparent) !important; }
+            #revenue-modal #yt-modal-btn:hover:not(:disabled), #revenue-modal #sc-modal-btn:hover:not(:disabled) { background:var(--pm-btn-hover) !important; color:var(--pm-text) !important; box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--pm-text) 55%, transparent); }
+            #revenue-modal .pm-disconnect:hover:not(:disabled), #revenue-modal .pm-disconnect.la-danger:hover:not(:disabled) { background:var(--pm-btn-hover) !important; color:#ef4444 !important; box-shadow:inset 0 0 0 1px rgba(239,68,68,.6); }
+        }
+        @media (prefers-reduced-motion: reduce) { #revenue-modal .pm-list .pm-card:hover { transform:none; } }
     </style>
     <div id="revenue-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="pm-title">
         <div class="absolute inset-0" style="background:rgba(0,0,0,.7);backdrop-filter:blur(6px);" onclick="closeRevenueSettings()"></div>

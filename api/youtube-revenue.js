@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
-import { getWebSessionAuth } from './_venues.js';
+import { platformSlug, getWebSessionAuth } from './_venues.js';
 
 async function refreshAccessToken(redis, venueSlug, stored) {
   if (!stored.refresh_token) return null;
@@ -31,7 +31,7 @@ export default async function handler(req, res) {
   const session = getWebSessionAuth(req);
   if (!session?.email) return res.status(401).json({ error: 'Not authenticated' });
 
-  const venueSlug = session.venueSlug;
+  const venueSlug = platformSlug(session);
   if (!venueSlug) return res.status(200).json({ connected: false, revenue: 0, views: 0 });
 
   const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });

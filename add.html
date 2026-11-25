@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <!-- A profile's QR code (Profile → the picture → QR code) opens here: signed in, the account that scanned it
+         sees who it is and links with them in one press (api/brand.js, qrPeek / qrLink) -->
+    <script>
+      (function(){
+        var back = '/login?next=' + encodeURIComponent(location.pathname + location.search);
+        try {
+          var d = JSON.parse(localStorage.getItem('la_admin') || 'null');
+          if (!d || !d.ts || Date.now() - d.ts > 10 * 60 * 1000) { localStorage.removeItem('la_admin'); location.replace(back); }
+        } catch (e) { localStorage.removeItem('la_admin'); location.replace(back); }
+      })();
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#050505">
+    <title>local / assets™ - Link accounts</title>
+    <link rel="icon" type="image/x-icon" href="favicon/favicon.ico?v=4">
+    <link rel="icon" type="image/svg+xml" href="favicon/favicon.svg?v=4">
+    <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png?v=3">
+    <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+    <style>
+        :root { --bg:#050505; --card:#161618; --bar:#1c1c1f; --btn:#2a2a2e; --text:#fafafa; --dim:#8a8a93; --bad:#f87171; --ok:#4ade80; }
+        * { box-sizing:border-box; }
+        html, body { margin:0; min-height:100%; background:var(--bg); color:var(--text); font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif; -webkit-font-smoothing:antialiased; }
+        body { min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:24px; padding:32px 16px calc(32px + env(safe-area-inset-bottom)); }
+        .brand { display:flex; align-items:center; justify-content:center; }
+        .brand img { width:56px; height:auto; display:block; }
+        .card { width:min(360px, 100%); border-radius:28px; overflow:hidden; background:var(--card); box-shadow:0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06); }
+        .top { position:relative; aspect-ratio:1 / 1.06; background:#0e0e10; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+        .top > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+        .top > img.logo { object-fit:contain; padding:22%; }
+        .top::before { content:''; position:absolute; inset:0 0 auto 0; height:42%; background:linear-gradient(rgba(0,0,0,.55), transparent); z-index:1; }
+        .ini { font-size:96px; font-weight:600; color:#3f3f46; }
+        .name { position:absolute; top:22px; left:24px; right:24px; z-index:2; margin:0; font-size:22px; font-weight:600; letter-spacing:-.01em; line-height:1.2; text-shadow:0 1px 12px rgba(0,0,0,.4); overflow-wrap:anywhere; }
+        .bar { display:flex; align-items:center; gap:12px; padding:16px 16px 16px 18px; background:var(--bar); }
+        .av { width:44px; height:44px; border-radius:50%; overflow:hidden; flex-shrink:0; background:#27272a; box-shadow:0 0 0 2px #3f3f46; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:16px; }
+        .av img { width:100%; height:100%; object-fit:cover; }
+        .av img.logo { object-fit:contain; padding:16%; background:#18181b; }
+        .who { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+        .who strong { font-size:15px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .who small { font-size:12.5px; color:var(--dim); }
+        .btn { flex-shrink:0; display:inline-flex; align-items:center; gap:8px; height:44px; padding:0 18px; border-radius:14px; border:0; background:var(--btn); color:var(--text); font:500 15px/1 inherit; font-family:inherit; cursor:pointer; transition:background .15s ease, opacity .15s ease; }
+        .btn:hover { background:#34343a; }
+        .btn:disabled { opacity:.55; cursor:default; }
+        .btn iconify-icon { font-size:18px; }
+        .msg { width:min(360px, 100%); margin:0; font-size:13.5px; line-height:1.55; color:var(--dim); text-align:center; }
+        .msg.bad { color:var(--bad); } .msg.ok { color:var(--ok); }
+        .links { display:flex; gap:10px; }
+        .links a { color:var(--text); font-size:13px; text-decoration:none; padding:10px 16px; border-radius:12px; background:var(--btn); }
+        .links a:hover { background:#34343a; }
+        .skel .top, .skel .bar { animation:pulse 1.4s ease-in-out infinite; }
+        @keyframes pulse { 50% { opacity:.6; } }
+        [hidden] { display:none !important; }
+    </style>
+</head>
+<body>
+    <a class="brand" href="/dashboard" aria-label="local / assets™"><img src="/logos/a-white-anim.gif" alt=""></a>
+    <div class="card skel" id="card">
+        <div class="top" id="top"><span class="ini" id="ini"></span><h1 class="name" id="name"></h1></div>
+        <div class="bar">
+            <div class="av" id="av"></div>
+            <div class="who"><strong id="handle">&nbsp;</strong><small id="kind">&nbsp;</small></div>
+            <button type="button" class="btn" id="go" disabled hidden><iconify-icon icon="material-symbols:add-rounded"></iconify-icon><span>Link</span></button>
+        </div>
+    </div>
+    <p class="msg" id="msg">Reading the code…</p>
+    <div class="links" id="links" hidden><a href="/brand">Open Brand Kit</a><a href="/dashboard">Overview</a></div>
+    <script>
+    (function() {
+        var KIND = { artist: 'Artist', venue: 'Venue', label: 'Record label', management: 'Management' };
+        var token = (new URLSearchParams(location.search).get('t') || '').replace(/[^a-f0-9]/g, '');
+        var msg = document.getElementById('msg'), go = document.getElementById('go'), links = document.getElementById('links');
+        var say = function(t, cls) { msg.textContent = t; msg.className = 'msg' + (cls ? ' ' + cls : ''); };
+        var post = function(body) {
+            var s = {}; try { s = JSON.parse(localStorage.getItem('la_admin') || '{}'); } catch (_) {}
+            return fetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (s.webToken || '') }, body: JSON.stringify(body) })
+                .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { if (!r.ok) throw new Error(d.error || ('Error ' + r.status)); return d; }); });
+        };
+        var pic = function(el, src, photo) {
+            if (!src) return false;
+            var img = new Image(); img.alt = ''; img.src = src; if (!photo) img.className = 'logo';
+            img.onerror = function() { img.remove(); };
+            el.insertBefore(img, el.firstChild); return true;
+        };
+        if (!token) { document.getElementById('card').hidden = true; say('This link is missing its code. Scan the QR code again.', 'bad'); return; }
+        post({ action: 'qrPeek', token: token }).then(function(d) {
+            var x = d.found, card = document.getElementById('card'); card.classList.remove('skel');
+            var name = x.name || '', ini = (name || '?').charAt(0).toUpperCase();
+            document.getElementById('name').textContent = name;
+            document.getElementById('ini').textContent = ini;
+            document.getElementById('ini').hidden = pic(document.getElementById('top'), x.photo, x.isPhoto);
+            if (!pic(document.getElementById('av'), x.photo, x.isPhoto)) document.getElementById('av').textContent = ini;
+            document.getElementById('handle').textContent = x.handle ? '@' + x.handle : name;
+            document.getElementById('kind').textContent = KIND[x.kind] || 'Venue';
+            if (x.already) { say('You’re already linked with ' + name + '.', 'ok'); links.hidden = false; return; }
+            if (!x.can) { say('Your account and ' + name + ' can’t be linked: a record label or venue adds an artist, and a venue adds a record label.', 'bad'); return; }
+            // In their words: the scanner adds them, or joins them
+            var label = x.adds === 'you' ? (x.kind === 'label' ? 'Add label' : 'Add artist') : 'Join';
+            go.querySelector('span').textContent = label; go.hidden = false; go.disabled = false;
+            say(x.adds === 'you'
+                ? 'Add ' + name + ' to your account as ' + (x.kind === 'label' ? 'your record label' : 'one of your artists') + '. They get access to their sets with you straight away.'
+                : 'Join ' + name + ' as ' + (x.myKind === 'label' ? 'their record label' : 'one of their artists') + '. You get access to your sets with them straight away.');
+        }).catch(function(e) { document.getElementById('card').hidden = true; say(e.message, 'bad'); });
+        go.addEventListener('click', function() {
+            go.disabled = true; go.querySelector('span').textContent = 'Linking…';
+            post({ action: 'qrLink', token: token }).then(function(d) {
+                go.hidden = true;
+                say(d.adds === 'you' ? d.name + ' is now in your account. They’ve been told.' : 'You’ve joined ' + d.name + '. They’ve been told.', 'ok');
+                links.hidden = false;
+            }).catch(function(e) { go.disabled = false; go.querySelector('span').textContent = 'Try again'; say(e.message, 'bad'); });
+        });
+    })();
+    </script>
+</body>
+</html>

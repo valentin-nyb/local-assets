@@ -71,9 +71,8 @@ export function newestWatermark(own, account) {
 
 // The logo and text to stamp on an artist's clips, or null when watermarks are off or there is nothing to stamp.
 export async function resolveWatermark(redis, slug, artist, date = null) {
-  // The artist's own watermark (set by them with access) or the account's, whichever was saved last
-  const own = artist ? await readArtistWatermark(redis, slug, 'artist-' + String(artist).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')) : null;
-  const w = newestWatermark(own, await readWatermark(redis, slug));
+  // The account's watermark: an artist it invited uses the venue's or label's, as set by them
+  const w = await readWatermark(redis, slug);
   // Free plan: the local / assets™ mark goes on every clip, with the Brand Kit's watermark or on its own
   const house = await isFreePlan(redis, slug).catch(() => false);
   if (!w.enabled) return house ? { url: null, position: w.position, size: w.size, opacity: w.opacity, text: null, house } : null;

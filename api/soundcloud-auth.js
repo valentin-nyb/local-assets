@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
 import crypto from 'crypto';
-import { getWebSessionAuth } from './_venues.js';
+import { getWebSessionAuth, platformSlug } from './_venues.js';
 
 const CALLBACK_URI = 'https://local-assets.com/api/soundcloud-venue-callback';
 
@@ -29,8 +29,10 @@ export default async function handler(req, res) {
   await redis.connect();
   try {
     await redis.set(`sc_oauth_state:${state}`, JSON.stringify({
-      venueSlug:    session.venueSlug,
+      venueSlug:    platformSlug(session),   // an invited artist: their own SoundCloud
       codeVerifier,
+      // Pressed in the a™ app: the way back goes to the app
+      ...(/^(mac|ios)$/.test(String(req.query.app || '')) ? { app: String(req.query.app) } : {}),
     }), { EX: 600 });
 
     const params = new URLSearchParams({

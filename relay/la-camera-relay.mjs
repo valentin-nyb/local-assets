@@ -14,7 +14,7 @@ import fs from 'node:fs';
 
 import { pathToFileURL } from 'node:url';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const PORT = 52381;           // VISCA over IP
 const HOLD_MS = 1500;         // a movement stops when the dashboard stops refreshing it
 
@@ -29,7 +29,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 //   auth()      the Authorization value: the relay key, or a™'s sign-in token ('' while signed out)
 //   multicam    the la-multicam.mjs module, or null
 //   remoteOnly  wait for camera commands only while the account has network cameras (a™)
-export function startRelay({ auth, base = 'https://local-assets.com', version = VERSION, agent = 'la-camera-relay', multicam = null, remoteOnly = false, log = (...a) => console.log(stamp(), ...a) }) {
+//   djlink      the la-djlink.mjs module (Live Tracklist from the decks on the network), or null; started only when the account has it
+export function startRelay({ auth, base = 'https://local-assets.com', version = VERSION, agent = 'la-camera-relay', multicam = null, djlink = null, remoteOnly = false, log = (...a) => console.log(stamp(), ...a) }) {
   base = base.replace(/\/$/, '');
   const canRender = !!(multicam && multicam.canRender());
   let stopped = false, remote = !remoteOnly;
@@ -89,12 +90,39 @@ export function startRelay({ auth, base = 'https://local-assets.com', version = 
     return a ? { Authorization: 'Bearer ' + a, 'Content-Type': 'application/json', 'User-Agent': agent + '/' + version } : null;
   }
 
+  // ── Pro DJ Link: the tracks played on the venue's players, sent as they count (kept here until they're sent) ──
+  let dj = null;
+  const plays = [];
+  const queuePlay = p => { plays.push(p); if (plays.length > 500) plays.shift(); sendPlays(); };
+  async function sendPlays() {
+    if (!plays.length) return;
+    try {
+      const h = await headers();
+      if (!h) return;
+      const batch = plays.slice(0, 50);
+      const r = await fetch(base + '/api/djlink', { method: 'POST', headers: h, body: JSON.stringify({ plays: batch }), signal: AbortSignal.timeout(10000) });
+      if (r.ok || r.status === 403) plays.splice(0, batch.length);   // kept (or the account doesn't have it)
+    } catch (e) { /* tried again with the next heartbeat */ }
+  }
+  function djlinkOn(on) {
+    if (!djlink || stopped) return;
+    if (on && !dj) {
+      try { dj = djlink.startDjLink({ onPlay: queuePlay, log }); }
+      catch (e) { log('Live Tracklist could not start:', e.message); }
+    } else if (!on && dj) { dj.stop(); dj = null; log('Live Tracklist: off'); }
+  }
+
   async function heartbeat() {
     try {
       const h = await headers();
       if (!h) return;
-      const r = await fetch(base + '/api/camera-relay', { method: 'POST', headers: h, body: JSON.stringify({ version, reachable: [...reachable], render: canRender }), signal: AbortSignal.timeout(10000) });
-      if (remoteOnly && r.ok) { const d = await r.json().catch(() => ({})); remote = !!d.remote; }
+      const r = await fetch(base + '/api/camera-relay', { method: 'POST', headers: h, body: JSON.stringify({ version, reachable: [...reachable], render: canRender, djlink: dj ? dj.status() : undefined }), signal: AbortSignal.timeout(10000) });
+      if (r.ok) {
+        const d = await r.json().catch(() => ({}));
+        if (remoteOnly) remote = !!d.remote;
+        djlinkOn(!!d.djlink);
+      }
+      sendPlays();
     } catch (e) { /* the poll loop reports connection problems */ }
   }
 
@@ -161,7 +189,7 @@ export function startRelay({ auth, base = 'https://local-assets.com', version = 
   loop();
   return {
     get editing() { return editing; },
-    stop() { stopped = true; timers.forEach(clearInterval); stopMoving(); try { sock.close(); } catch (_) {} },
+    stop() { stopped = true; timers.forEach(clearInterval); stopMoving(); if (dj) { dj.stop(); dj = null; } try { sock.close(); } catch (_) {} },
   };
 }
 
@@ -176,5 +204,8 @@ if (runDirectly) {
   // Multi-camera edits (la-multicam.mjs, next to this file): rendered on this Mac when the platform asks
   let multicam = null;
   try { if (fs.existsSync(new URL('./la-multicam.mjs', import.meta.url))) multicam = await import('./la-multicam.mjs'); } catch (e) { console.error('multi-camera edits unavailable:', e.message); }
-  startRelay({ auth: async () => KEY, base: process.env.LA_URL || 'https://local-assets.com', multicam });
+  // Pro DJ Link tracklists (la-djlink.mjs, next to this file): on when the account has them
+  let djlink = null;
+  try { if (fs.existsSync(new URL('./la-djlink.mjs', import.meta.url))) djlink = await import('./la-djlink.mjs'); } catch (e) { console.error('Live Tracklist unavailable:', e.message); }
+  startRelay({ auth: async () => KEY, base: process.env.LA_URL || 'https://local-assets.com', multicam, djlink });
 }

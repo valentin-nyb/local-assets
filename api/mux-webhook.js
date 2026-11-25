@@ -6,7 +6,8 @@ import { thumbnailPrefix, encodeThumbPassthrough } from './_thumbnails.js';
 import { createClient } from 'redis';
 import { startVerticals, venueForAsset, startAudioOnly } from './_verticals.js';
 import crypto from 'crypto';
-import { freshVenues, registryWebhookSecrets } from './_venues.js';
+import { freshVenues, registryWebhookSecrets, artistOf, getVenuesConfig } from './_venues.js';
+import { notifyClips } from './_links.js';
 
 // Signature check: every event must be signed by one of our Mux environments' webhook secrets
 // (<ACCOUNT>_MUX_WEBHOOK_SECRET for each account, and MUX_WEBHOOK_SECRET).
@@ -243,6 +244,15 @@ export default async function handler(req, res) {
             }
         } catch (e) {
             console.log('Title update failed:', e.message);
+        }
+
+        // A vertical clip uploaded by the account (api/get-upload-url.js): the artist and those linked hear of it
+        if (data.meta?.creator_id === 'la-upload') {
+            try {
+                let date = ''; try { date = JSON.parse(data.passthrough || '').date || ''; } catch {}
+                const rc = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) }); await rc.connect();
+                try { await notifyClips(rc, found.slug, getVenuesConfig()[found.slug], artistOf(data), date); } finally { await rc.quit().catch(() => {}); }
+            } catch (e) { console.error('[Webhook] clips note', e.message); }
         }
 
         // ── AUTO-PIPELINE: only for MASTER assets ────────────────────

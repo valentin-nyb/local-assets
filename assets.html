@@ -32,12 +32,12 @@
     <link rel="manifest" href="/favicon/site.webmanifest?v=3">
     
     <link rel="stylesheet" href="/styles/tailwind.css">
-    <link rel="stylesheet" href="/styles/theme.css?v=51">
+    <link rel="stylesheet" href="/styles/theme.css?v=54">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=8"></script>
-    <script src="/la-media.js?v=4"></script>
-    <script src="/nav-component.js?v=68"></script>
+    <script src="/la-media.js?v=5"></script>
+    <script src="/nav-component.js?v=103"></script>
     <style>
         /* Standardized sidebar styles used by the JS component */
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -119,7 +119,7 @@
         .ing-progress[hidden] { display:none; }
         .ing-progress i { display:block; height:100%; width:0; background:var(--la-accent); transition:width .2s; }
         .ing-btn { margin-left:auto; height:46px; padding:0 26px; border-radius:12px; border:none; background:var(--la-accent); color:var(--la-accent-ink); font:700 13px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.06em; text-transform:uppercase; cursor:pointer; transition:opacity .15s; }
-        .ing-btn:hover:not(:disabled) { opacity:.85; } .ing-btn:disabled { opacity:.7; cursor:default; }
+        .ing-btn:hover:not(:disabled) { opacity:.85; } .ing-btn:disabled { opacity:.7; cursor:default; color:#fff; }   /* while it uploads: the words and % in white */
         .ing-btn.done { background:var(--la-text); color:var(--la-bg); }
         .ing-status { margin:0; font:500 10px/1.4 'JetBrains Mono', monospace; letter-spacing:.18em; text-transform:uppercase; color:var(--la-accent); text-align:right; }
         @media (max-width:760px) { .ing { padding:18px; } .ing-fields { grid-template-columns:minmax(0,1fr); } .ing-foot { flex-direction:column; align-items:stretch; } .ing-btn { margin-left:0; width:100%; } }
@@ -149,40 +149,24 @@
 <style>         :root { --p: 40px; --neon: var(--la-accent); }         body { background-color: #050505 !important; color: white; -webkit-font-smoothing: antialiased; font-family: 'JetBrains Mono', monospace; }                  /* Ingest Card */         .ingest-card { border: 1px dashed #27272a; background: rgba(255,255,255,0.02); border-radius: 24px; padding: var(--p); }         .upload-node { background: #000; border: 1px solid #1a1a1a; border-radius: 16px; transition: all 0.3s ease; cursor: pointer; }         .upload-node:hover { border-color: var(--neon); background: color-mix(in srgb, var(--la-accent) 5%, transparent); }         .upload-node.active { border-color: var(--neon); background: color-mix(in srgb, var(--la-accent) 10%, transparent); }          /* Vault Card */         .vault-card { background: #000; border: 1px solid #111; border-radius: 24px; margin-bottom: 24px; overflow: hidden; }         .vault-card.expanded { border-color: var(--neon); }         .vault-card-header { display: flex; align-items: center; justify-content: space-between; padding: 32px var(--p); cursor: pointer; }         .asset-tray { max-height: 0; overflow: hidden; transition: all 0.5s ease; background: rgba(0,0,0,0.3); }         .vault-card.expanded .asset-tray { max-height: 800px; padding: 0 var(--p) 40px var(--p); }     </style>
 <style>         :root { --p: 40px; --neon: var(--la-accent); }         body { background-color: #050505 !important; color: white; -webkit-font-smoothing: antialiased; font-family: 'JetBrains Mono', monospace; }                  /* Ingest Card */         .ingest-card { border: 1px dashed #27272a; background: rgba(255,255,255,0.02); border-radius: 24px; padding: var(--p); }         .upload-node { background: #000; border: 1px solid #1a1a1a; border-radius: 16px; transition: all 0.3s ease; cursor: pointer; }         .upload-node:hover { border-color: var(--neon); background: color-mix(in srgb, var(--la-accent) 5%, transparent); }         .upload-node.active { border-color: var(--neon); background: color-mix(in srgb, var(--la-accent) 10%, transparent); }          /* Vault Card */         .vault-card { background: #000; border: 1px solid #111; border-radius: 24px; margin-bottom: 24px; overflow: hidden; }         .vault-card.expanded { border-color: var(--neon); }         .vault-card-header { display: flex; align-items: center; justify-content: space-between; padding: 32px var(--p); cursor: pointer; }         .asset-tray { max-height: 0; overflow: hidden; transition: all 0.5s ease; background: rgba(0,0,0,0.3); }         .vault-card.expanded .asset-tray { max-height: 800px; padding: 0 var(--p) 40px var(--p); }     </style>
 
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-        <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-        <style>
-            /* Date picker in the site's style (light and dark) */
-            .flatpickr-calendar { width:312px; padding:14px 14px 12px; background:var(--la-raised); border:1px solid var(--la-line); border-radius:16px; box-shadow:0 22px 50px -18px rgba(0,0,0,.5); font-family:'Helvetica Neue', Helvetica, Arial, sans-serif; }
-            .flatpickr-calendar.arrowTop:before, .flatpickr-calendar.arrowTop:after, .flatpickr-calendar.arrowBottom:before, .flatpickr-calendar.arrowBottom:after { display:none; }
-            .flatpickr-calendar.open { animation:laPickIn .16s cubic-bezier(.22,1,.36,1); }
-            @keyframes laPickIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
-            .flatpickr-months { align-items:center; margin-bottom:8px; }
-            .flatpickr-months .flatpickr-month { height:36px; color:var(--la-text); fill:var(--la-text); }
-            .flatpickr-current-month { position:static; width:auto; height:36px; padding:0; display:flex; align-items:center; justify-content:center; gap:6px; font:700 14px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; text-transform:uppercase; letter-spacing:.04em; }
-            .flatpickr-current-month span.cur-month { font-weight:700; margin:0; color:var(--la-text); }
-            .flatpickr-current-month span.cur-month:hover { background:none; }
-            .flatpickr-current-month .numInputWrapper { width:5ch; }
-            .flatpickr-current-month input.cur-year { font-weight:700; color:var(--la-text); padding:0; }
-            .flatpickr-current-month .numInputWrapper span { display:none; }
-            .flatpickr-current-month .numInputWrapper:hover { background:none; }
-            .flatpickr-months .flatpickr-prev-month, .flatpickr-months .flatpickr-next-month { position:static; height:36px; width:36px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:999px; color:var(--la-sub); fill:var(--la-sub); transition:background .15s, color .15s; }
-            .flatpickr-months .flatpickr-prev-month:hover, .flatpickr-months .flatpickr-next-month:hover { background:var(--la-chip); }
-            .flatpickr-months .flatpickr-prev-month:hover svg, .flatpickr-months .flatpickr-next-month:hover svg { fill:var(--la-text); }
-            .flatpickr-months .flatpickr-prev-month svg, .flatpickr-months .flatpickr-next-month svg { width:12px; height:12px; }
-            .flatpickr-innerContainer, .flatpickr-rContainer, .flatpickr-days, .dayContainer { width:282px; min-width:282px; max-width:282px; }
-            span.flatpickr-weekday { color:var(--la-dim); font:500 10px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing:.12em; text-transform:uppercase; }
-            .flatpickr-weekdays { height:30px; }
-            .flatpickr-day { max-width:38px; height:38px; line-height:38px; margin:1px 1px; border:1px solid transparent; border-radius:999px; color:var(--la-text); font-size:13px; transition:background .12s, color .12s, border-color .12s; }
-            .flatpickr-day:hover, .flatpickr-day:focus { background:var(--la-chip); border-color:transparent; color:var(--la-text); }
-            .flatpickr-day.today { border-color:var(--la-line); }
-            .flatpickr-day.today:hover { background:var(--la-chip); color:var(--la-text); border-color:var(--la-line); }
-            .flatpickr-day.selected, .flatpickr-day.selected:hover, .flatpickr-day.selected:focus { background:var(--la-accent); border-color:var(--la-accent); color:var(--la-accent-ink); font-weight:700; }
-            .flatpickr-day.prevMonthDay, .flatpickr-day.nextMonthDay { color:var(--la-dim); opacity:.45; }
-            .flatpickr-day.flatpickr-disabled, .flatpickr-day.flatpickr-disabled:hover { color:var(--la-dim); opacity:.3; background:none; }
-        </style>
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
+        <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+        <link rel="stylesheet" href="/styles/datepick.css?v=1">
         <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     
+    <script>
+      // The fields this account's upload form shows, as the last visit found them (Brand Kit loads after), so
+      // nothing appears and then disappears: a venue isn't asked its venue, a label its label, an artist the artist
+      try { var _ia = JSON.parse(localStorage.getItem('la_admin') || '{}'), _ic = JSON.parse(localStorage.getItem('la_ing:' + (_ia.venueSlug || '')) || 'null');
+        var _it = _ic ? _ic.type : ((_ia.venues || []).filter(function(v) { return v && v.slug === _ia.venueSlug && !v.member; })[0] || {}).type;
+        if (_it) document.documentElement.classList.add('ing-t-' + _it);
+        if (_ic && _ic.artists) document.documentElement.classList.add('ing-pick', 'ing-wait'); } catch (_) {}
+    </script>
+    <style>
+      .ing-t-venue #ingest-venue-wrap, .ing-t-label #ingest-label-wrap { display:none; }
+      .ing-pick #ingest-artist-pick-wrap[hidden] { display:flex; }
+      .ing-wait #ingest-name-wrap { display:none; }
+    </style>
 </head>
 <body class="font-sans antialiased bg-background text-foreground overflow-hidden h-screen w-screen flex selection:bg-primary selection:text-black">
 
@@ -216,7 +200,7 @@
                     </div>
                     <label class="ing-drop" id="node-video">
                         <span class="ing-drop-label">4K Master (.MP4)</span>
-                        <span class="ing-drop-ico"><iconify-icon icon="lucide:video"></iconify-icon></span>
+                        <span class="ing-drop-ico"><iconify-icon icon="material-symbols:videocam-outline-sharp"></iconify-icon></span>
                         <b class="ing-drop-main" id="ing-file">ADD THE RECORDING OF THE SET</b>
                         <small class="ing-drop-meta" id="ing-meta">Drag it here, or choose the file.</small>
                         <span class="ing-drop-btn" id="ing-pick">Choose file</span>
@@ -231,7 +215,7 @@
                 </section>                  <div id="preview-container" class="hidden border-b border-zinc-800 pb-12">                     <h2 id="vault-dj-title" class="text-3xl font-black italic mb-6"></h2>                     <div id="active-asset-display" class="max-w-4xl mx-auto"></div>                 </div>                  <div class="space-y-4">                     <h3 class="text-[10px] font-mono text-zinc-600 uppercase tracking-[0.3em] border-b border-zinc-800 pb-2">Vault History</h3>                     <div id="cloud-list"></div>                 </div>             </div>         </div>     
         <div class="la-statusbar w-full h-10 bg-black border-t border-[#27272a] flex items-center justify-between px-4 md:px-6 shrink-0">
             <div class="flex items-center gap-2 md:gap-4 text-[7px] md:text-[9px] font-mono text-zinc-600 uppercase tracking-widest">
-                <span>LOCAL / ASSETS™ <span data-la-version>V1.0.1</span></span>
+                <span>LOCAL / ASSETS™ <span data-la-version></span></span>
             </div>
             
         </div>
@@ -309,7 +293,7 @@
             SOCIAL: { accept: 'video/*', icon: 'lucide:smartphone',                label: 'Social Clip (.MP4)'         },
             THUMB:  { accept: 'image/*', icon: 'lucide:image', label: 'Thumbnail (.PNG/.JPG)'      },
         };
-        const cfg = map[camera] || { accept: 'video/*', icon: 'lucide:video', label: '4K Master (.MP4)' };
+        const cfg = map[camera] || { accept: 'video/*', icon: 'material-symbols:videocam-outline-sharp', label: '4K Master (.MP4)' };
         if (fileInput)  fileInput.accept = cfg.accept;
         if (nodeIcon)   nodeIcon.setAttribute('icon', cfg.icon);
         if (nodeLabel)  nodeLabel.textContent = cfg.label;
@@ -337,16 +321,28 @@
         (async function loadVenues() {
             try {
                 const r = await laFetch('/api/brand'), d = await r.json();
-                const names = Object.entries(d.ownerNames || {}).filter(([k]) => k.startsWith('venue-')).map(([, v]) => v).filter(Boolean).sort((a, b) => a.localeCompare(b));
+                // An artist's account also offers the venues and record labels it works with
+                const withConnected = (list, more) => [...new Set(list.concat(more || []).map(n => String(n).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+                const names = withConnected(Object.entries(d.ownerNames || {}).filter(([k]) => k.startsWith('venue-')).map(([, v]) => v), d.connected?.venues);
                 const sel = document.getElementById('ingest-venue');
                 const h = n => String(n).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
                 sel.innerHTML = '<option value="">No venue</option>' + names.map(n => '<option>' + h(n) + '</option>').join('') + '<option value="__new">+ New venue…</option>';
-                const labels = Object.entries(d.ownerNames || {}).filter(([k]) => k.startsWith('label-')).map(([, v]) => v).filter(Boolean).sort((a, b) => a.localeCompare(b));
+                const labels = withConnected(Object.entries(d.ownerNames || {}).filter(([k]) => k.startsWith('label-')).map(([, v]) => v), d.connected?.labels);
                 document.getElementById('ingest-label').innerHTML = '<option value="">No record label</option>' + labels.map(n => '<option>' + h(n) + '</option>').join('') + '<option value="__new">+ New record label…</option>';
                 // The account itself is the venue (or the label): that field isn't asked
                 _orgType = d.orgType || 'venue';
+                // A record label with access (or the account opened as one of its labels): the venue is the account and the
+                // label is theirs, so neither is asked; the artist is one of the label's
+                _labelAs = d.member && /^label-/.test(d.member.owner || '') ? d.member : null;
+                if (_labelAs) {
+                    _orgType = 'venue';
+                    document.getElementById('ingest-label-wrap').classList.add('hidden');
+                    d.ownerNames = Object.fromEntries((_labelAs.artists || []).map(o => [o, (d.ownerNames || {})[o] || o.replace(/^artist-/, '').replace(/-/g, ' ')]));
+                }
+                const _root = document.documentElement;
+                _root.classList.remove('ing-t-venue', 'ing-t-label', 'ing-t-artist', 'ing-t-management', 'ing-pick'); _root.classList.add('ing-t-' + _orgType);
                 document.getElementById('ingest-venue-wrap').classList.toggle('hidden', _orgType === 'venue');
-                document.getElementById('ingest-label-wrap').classList.toggle('hidden', _orgType === 'label');
+                document.getElementById('ingest-label-wrap').classList.toggle('hidden', _orgType === 'label' || !!_labelAs);
                 // An artist account uploads its own sets: the artist is the account. A venue or record label
                 // has many DJs: type one, with the Brand Kit's artists suggested.
                 const nameIn = document.getElementById('ingest-name');
@@ -359,9 +355,11 @@
                     nameIn.placeholder = 'e.g. DJ Name';
                     if (artists.length) {
                         const pick = document.getElementById('ingest-artist-pick');
-                        pick.innerHTML = '<option value="">Choose the artist</option>' + artists.map(n => '<option>' + h(n) + '</option>').join('') + '<option value="__new">+ New artist…</option>';
+                        // (a label's: only its own artists, added to it in the Brand Kit)
+                        pick.innerHTML = '<option value="">Choose the artist</option>' + artists.map(n => '<option>' + h(n) + '</option>').join('') + (_labelAs ? '' : '<option value="__new">+ New artist…</option>');
                         document.getElementById('ingest-artist-pick-wrap').hidden = false;
                         document.getElementById('ingest-name-label').textContent = 'New artist';
+                        document.documentElement.classList.add('ing-pick');
                         const cur = nameIn.value.trim().toUpperCase();
                         if (cur && artists.includes(cur)) pick.value = cur; else if (cur) pick.value = '__new';
                         document.getElementById('ingest-name-wrap').classList.toggle('hidden', pick.value !== '__new');
@@ -374,9 +372,11 @@
                         if (pick.value && pick.value !== '__new') nameIn.value = pick.value;
                     }
                 }
+                try { const a = JSON.parse(localStorage.getItem('la_admin') || '{}'); localStorage.setItem('la_ing:' + (a.venueSlug || ''), JSON.stringify({ type: _orgType, artists: document.documentElement.classList.contains('ing-pick') })); } catch (_) {}
             } catch (_) {}
+            document.documentElement.classList.remove('ing-wait');
         })();
-        let _orgType = 'venue';
+        let _orgType = 'venue', _labelAs = null;
         document.getElementById('ingest-label').addEventListener('change', function() {
             const isNew = this.value === '__new';
             document.getElementById('ingest-label-new-wrap').classList.toggle('hidden', !isNew);
@@ -409,12 +409,14 @@
             const title = document.getElementById('ingest-title').value.trim();
             const vSel = _orgType === 'venue' ? '' : document.getElementById('ingest-venue').value;
             const venue = vSel === '__new' ? document.getElementById('ingest-venue-new').value.trim() : vSel;
-            const lSel = _orgType === 'label' ? '' : document.getElementById('ingest-label').value;
-            const label = lSel === '__new' ? document.getElementById('ingest-label-new').value.trim() : lSel;
+            const lSel = _orgType === 'label' || _labelAs ? '' : document.getElementById('ingest-label').value;
+            const label = _labelAs ? _labelAs.name : lSel === '__new' ? document.getElementById('ingest-label-new').value.trim() : lSel;
+            if (_labelAs && !(_labelAs.artists || []).length) { uploadBtn.disabled = false; uploadBtn.textContent = 'Upload session'; return alert('No artists on ' + _labelAs.name + ' yet: they\'re added to it in the Brand Kit.'); }
             if (title || venue || label) laFetch('/api/session-meta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ artist, date: dateVal, title, venue, label }) }).catch(() => {});
             const ownerKey = (prefix, n) => prefix + n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
             const addOwner = (prefix, n) => { const key = ownerKey(prefix, n); if (key !== prefix) laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setOwnerName', owner: key, name: n }) }).catch(() => {}); };
             // A new artist or record label joins the Brand Kit
+            if (_labelAs) { /* the label's own artist: nothing new for the Brand Kit */ } else {
             if (lSel === '__new' && label) addOwner('label-', label);
             const pickEl = document.getElementById('ingest-artist-pick');
             if (_orgType !== 'artist' && (!pickEl || pickEl.value === '__new' || document.getElementById('ingest-artist-pick-wrap').hidden)) addOwner('artist-', artist);
@@ -422,6 +424,7 @@
             if (vSel === '__new' && venue) {
                 const key = 'venue-' + venue.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
                 if (key !== 'venue-') laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setOwnerName', owner: key, name: venue }) }).catch(() => {});
+            }
             }
 
             try {

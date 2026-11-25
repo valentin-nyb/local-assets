@@ -266,14 +266,20 @@ export default async function handler(req, res) {
     const frame = await animatedLogo(wm);
     if (!frame) return res.status(400).json({ error: 'This GIF has only one frame: use Export PNG' });
     const L = w.frame === 'horizontal' ? HORIZONTAL : VERTICAL;
-    const width = L.W * 2;   // top resolution: 2160×3840 (vertical) or 3840×2160 (horizontal)
+    // Full HD (1080×1920 or 1920×1080), the size the clips are posted at: at 4K a long GIF ran the function out of memory
+    const width = L.W;
     const parts = await renderWatermarkParts(wm, L, width, frame);
     const a = parts.logoAt, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wmgif-'));
     try {
       fs.writeFileSync(path.join(dir, 'base.png'), parts.png);
       const out = path.join(dir, 'watermark.gif');
+      // Two passes, so no frame is held in memory waiting for the palette: the palette first, then the GIF with it
+      const comp = `[1:v]scale=${a.w}:${a.h}:flags=lanczos,format=rgba,colorchannelmixer=aa=${a.opacity}[g];[0:v][g]overlay=${a.left}:${a.top}:shortest=1`;
+      const pal = path.join(dir, 'palette.png');
       await run(['-hide_banner', '-loglevel', 'warning', '-y', '-loop', '1', '-i', path.join(dir, 'base.png'), '-i', wm.url,
-        '-filter_complex', `[1:v]scale=${a.w}:${a.h}:flags=lanczos,format=rgba,colorchannelmixer=aa=${a.opacity}[g];[0:v][g]overlay=${a.left}:${a.top}:shortest=1,split[x][y];[x]palettegen=reserve_transparent=1:stats_mode=full[p];[y][p]paletteuse=alpha_threshold=96:dither=none`,
+        '-filter_complex', `${comp},palettegen=reserve_transparent=1:stats_mode=full`, '-frames:v', '1', '-update', '1', pal]);
+      await run(['-hide_banner', '-loglevel', 'warning', '-y', '-loop', '1', '-i', path.join(dir, 'base.png'), '-i', wm.url, '-i', pal,
+        '-filter_complex', `${comp}[v];[v][2:v]paletteuse=alpha_threshold=96:dither=none`,
         '-loop', '0', out]);
       const blob = await put(`watermarks/${slug}/export-${crypto.randomBytes(6).toString('hex')}.gif`, fs.readFileSync(out), { access: 'public', contentType: 'image/gif', addRandomSuffix: false });
       return res.status(200).json({ url: blob.url, width: a.W, height: a.H });

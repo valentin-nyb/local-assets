@@ -3,6 +3,7 @@ import { blist as list, bdel as del } from './_brandstore.js';
 import { createClient } from 'redis';
 import { getWebSessionAuth, getVenuesConfig, isAdminVenue, refreshRegistry } from './_venues.js';
 import { thumbnailPrefix } from './_thumbnails.js';
+import { forgetAccountLinks } from './_links.js';
 
 // Admin only: permanently deletes a client account's stored data on local / assets.
 //   GET  ?slug=…                       what would be deleted (nothing is changed)
@@ -16,7 +17,7 @@ export const config = { maxDuration: 60 };
 
 const KEYS = [
   'account_type', 'billing_assign', 'billing_customer', 'billing_status', 'billing_unpaid',
-  'brand_file_label', 'brand_hidden_owners', 'brand_label_artist', 'brand_org_name', 'brand_org_type',
+  'brand_added_at', 'brand_cancelled', 'brand_file_label', 'brand_hidden_owners', 'brand_invited_at', 'brand_invite_resent', 'brand_label_artist', 'brand_org_name', 'brand_org_type',
   'brand_owner_names', 'brand_owner_photo', 'brand_watermark', 'calendar_url',
   'cam_cmds', 'cam_relay_key', 'cam_relay_seen', 'cameras', 'sc_tokens', 'session_meta',
   'v_failed', 'v_intake', 'v_jobs', 'v_orig', 'v_ready', 'wm_marked', 'wm_raw', 'wm_swaps', 'youtube_token',
@@ -70,6 +71,8 @@ export default async function handler(req, res) {
     for (let i = 0; i < files.length; i += 500) await del(files.slice(i, i + 500));
     if (keys.size) await redis.del([...keys]);
     if (signup) await redis.hDel('la_venues', slug);
+    for (const h of ['la_logins', 'la_login_roles', 'la_team_seats', 'la_profile']) await redis.hDel(h, slug);   // its team
+    await forgetAccountLinks(redis, slug);   // its @username, link requests and links
     await redis.sAdd(DELETED_KEY, slug);
     await refreshRegistry(redis);
     console.log('[delete-account]', slug, 'by', session.email, '·', keys.size, 'records ·', files.length, 'files');

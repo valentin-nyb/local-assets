@@ -17,7 +17,8 @@ export default async function handler(req, res) {
     const blobs = found.flat();
     const latest = blobs.filter(b => /\.dmg$/i.test(b.pathname)).sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt))[0];
     if (!latest) return res.status(404).json({ error: 'The installer is not available yet' });
-    console.log('[download]', session.email, arch);
+    // Which file went out (so a "still the old version" can be checked): its name, size, upload date, and how many there are
+    console.log('[download]', session.email, arch, latest.pathname.replace(/-[A-Za-z0-9]{20,40}(\.dmg)$/i, '-…$1'), latest.size, new Date(latest.uploadedAt).toISOString(), 'of', blobs.filter(b => /\.dmg$/i.test(b.pathname)).length);
     return res.status(200).json({ url: latest.url, size: latest.size, arch });
   } catch (e) {
     console.error('[download]', e.message);

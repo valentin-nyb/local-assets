@@ -150,20 +150,33 @@
 
   function usable(t) { return t && t.tagName === 'SELECT' && !t.multiple && !(t.size > 1) && !t.disabled && !t.hasAttribute('data-native') && !t.closest('.flatpickr-calendar'); }
 
+  // An iPad or iPhone (an iPad says it's a Mac, with a touch screen)
+  var appleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
   // Mouse: open our menu instead of the browser's
   document.addEventListener('mousedown', function (e) {
     var s = e.target;
     if (!usable(s) || e.button !== 0) return;
     e.preventDefault();
+    // iPad / iPhone with a mouse or trackpad: focusing a select there opens the device's own picker on top of ours,
+    // so it's handled as a tap is (no focus on the select, before or after)
+    if (appleTouch) {
+      if (sel === s) { close(false); return; }
+      if (document.activeElement === s) s.blur();
+      open(s, true);
+      return;
+    }
     if (sel === s) { close(true); return; }
     s.focus({ preventScroll: true });
     open(s);
   }, true);
   // Touch: a tap (not a scroll that started on it) opens our menu instead of the device's picker
   var touchAt = null;
+  // iPad opens its own picker as soon as a finger touches the select (before it lifts), so both menus showed:
+  // the touch itself is kept from the browser, and our menu opens when the finger lifts
   document.addEventListener('touchstart', function (e) {
     touchAt = usable(e.target) && e.touches.length === 1 ? { s: e.target, x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-  }, { capture: true, passive: true });
+    if (touchAt && e.cancelable) e.preventDefault();
+  }, { capture: true, passive: false });
   document.addEventListener('touchend', function (e) {
     var t = touchAt; touchAt = null;
     if (!t || e.target !== t.s || !e.changedTouches.length) return;

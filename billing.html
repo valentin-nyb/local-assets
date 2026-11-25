@@ -33,12 +33,13 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=51">
+    <link rel="stylesheet" href="styles/theme.css?v=54">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=8"></script>
-    <script src="/la-media.js?v=4"></script>
-    <script src="nav-component.js?v=68"></script>
+    <script src="/la-media.js?v=5"></script>
+    <script src="nav-component.js?v=103"></script>
+    <script>try { if (JSON.parse(localStorage.getItem('la_admin') || '{}').member) document.documentElement.classList.add('la-member'); } catch (_) {}</script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -51,6 +52,50 @@
         .cam-btn.primary { background:var(--la-accent); color:var(--la-accent-ink); }
         .cam-btn.ghost { background:transparent; color:var(--la-text); border-color:var(--la-line); }
         .cam-btn:disabled { opacity:.5; cursor:default; }
+        /* An invited artist: only their plan, and the plans of an account of their own */
+        html.la-member .la-page > :not(.bl-top):not(#bl-member) { display:none !important; }
+        #bl-member { display:none; } html.la-member #bl-member { display:flex; flex-direction:column; gap:24px; }
+        /* Current plan: one row, what it is on the left, where it comes from on the right */
+        .blm-now { display:flex; align-items:center; justify-content:space-between; gap:24px; padding:24px; flex-wrap:wrap; }
+        .blm-now-main { min-width:0; flex:1 1 360px; }
+        .blm-now-title { display:flex; align-items:center; gap:10px; font-size:18px; font-weight:600; color:var(--la-text); }
+        .blm-now p { margin-top:8px; font-size:13px; line-height:1.6; color:var(--la-sub); max-width:620px; }
+        .blm-via { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+        .blm-via span { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--la-dim); }
+        .blm-via div { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+        .blm-via[hidden] { display:none; }
+        .blm-via div { gap:8px; }
+        /* Each account it's through: its picture, its name and @username, as a quiet line (not a button) */
+        .blm-acct { display:inline-flex; align-items:center; gap:12px; padding:0; border:0; background:none; color:var(--la-text); text-align:left; cursor:default; user-select:text; }
+        .blm-acct img, .blm-acct i { width:40px; height:40px; flex-shrink:0; border-radius:50%; object-fit:contain; background:#18181b; box-shadow:0 0 0 1px var(--la-line); }
+        .blm-acct img.fill { object-fit:cover; }
+        .blm-acct i { display:flex; align-items:center; justify-content:center; font-style:normal; font-size:15px; font-weight:600; color:#fafafa; }
+        .blm-acct em { display:flex; flex-direction:column; gap:3px; font-style:normal; min-width:0; }
+        .blm-acct strong { font-size:14px; font-weight:500; line-height:1.2; letter-spacing:-.005em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:220px; }
+        .blm-acct small { font-size:12px; line-height:1.2; color:var(--la-dim); white-space:nowrap; }
+        .blm-via div { gap:20px !important; }
+        .blm-via span.blm-acct { font-family:inherit; font-size:inherit; letter-spacing:normal; text-transform:none; color:var(--la-text); }
+        @media (max-width:640px) { .blm-via { align-items:flex-start; } .blm-via div { justify-content:flex-start; } }
+        /* Upgrade: a heading like the page's, then the plans side by side, their buttons on one line at the bottom */
+        .blm-head { margin-top:16px; }
+        .blm-plans { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; margin-top:20px; }
+        .blm-plan { border:1px solid var(--la-line); background:var(--la-surface); border-radius:16px; padding:28px; display:flex; flex-direction:column; min-width:0; position:relative; }
+        .blm-plan.hl { border-color:color-mix(in srgb, var(--la-accent) 70%, transparent); box-shadow:0 0 0 1px color-mix(in srgb, var(--la-accent) 25%, transparent) inset; }
+        .blm-plan-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+        .blm-plan h4 { font-size:15px; font-weight:600; letter-spacing:.01em; color:var(--la-text); }
+        .blm-tag { height:22px; display:inline-flex; align-items:center; padding:0 10px; border-radius:999px; background:color-mix(in srgb, var(--la-accent) 14%, transparent); color:var(--la-accent); font:600 10px/1 'JetBrains Mono', monospace; letter-spacing:.14em; text-transform:uppercase; }
+        .blm-price { margin-top:18px; display:flex; align-items:baseline; gap:6px; font:700 40px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing:-.02em; color:var(--la-text); }
+        .blm-price small { font-size:13px; font-weight:400; letter-spacing:0; color:var(--la-dim); }
+        .blm-line { margin-top:10px; font-size:13px; line-height:1.5; color:var(--la-sub); min-height:39px; }
+        .blm-rule { height:1px; background:var(--la-line); margin:22px 0; }
+        .blm-plan ul { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:12px; font-size:13px; line-height:1.5; color:var(--la-text); }
+        .blm-plan li { padding-left:18px; position:relative; }
+        /* The same tick as the plans on the account's own Billing page */
+        .blm-plan li::before { content:''; position:absolute; left:2px; top:.45em; width:8px; height:5px; border-left:1.5px solid var(--la-accent); border-bottom:1.5px solid var(--la-accent); transform:rotate(-45deg); }
+        .blm-plan li small { display:block; margin-top:3px; font-size:12px; color:var(--la-dim); white-space:pre-line; }
+        .blm-plan .cam-btn { margin-top:auto; width:100%; justify-content:center; height:46px; }
+        .blm-plan ul { margin-bottom:28px; }
+        .blm-fine { margin-top:14px; font-size:12px; color:var(--la-dim); }
         .bl-eyebrow { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); }
         .bl-h { font-size:26px; line-height:1.2; color:var(--la-text); margin-top:6px; }
         .bl-sub { font-size:13px; line-height:1.6; color:var(--la-sub); margin-top:6px; max-width:640px; }
@@ -155,11 +200,14 @@
         .bl-plan-cat { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--la-dim); }
         .bl-plan-name { font:900 20px/1.15 "Helvetica Neue", Helvetica, Arial, sans-serif; text-transform:uppercase; color:var(--la-text); margin-top:6px; min-height:23px; }
         .bl-plan-price { font:700 30px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing:-.01em; color:var(--la-text); margin-top:6px; padding-bottom:18px; border-bottom:1px solid var(--la-line-soft); }
+        .bl-plan-price { display:flex; align-items:baseline; }
+        .bl-4k { margin-left:auto; align-self:center; padding:4px 9px; border:1px solid var(--la-accent); border-radius:999px; color:var(--la-accent); font:700 10px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; font-style:normal; letter-spacing:.08em; white-space:nowrap; }
         .bl-plan-price span { font-size:12px; font-weight:400; color:var(--la-dim); margin-left:6px; letter-spacing:0; }
         .bl-plan-feats { list-style:none; margin:16px 0 20px; padding:0; display:flex; flex-direction:column; gap:9px; font-size:12.5px; line-height:1.4; color:var(--la-text-2, #d4d4d8); flex:1; }
         .bl-plan-feats li { position:relative; padding-left:18px; }
         /* A feature's second line (an add-on): under it, in the accent colour */
         .bl-plan-feats .bl-feat-add { display:block; margin-top:3px; color:var(--la-accent); font-weight:500; }
+        .bl-plan-feats .bl-feat-sub { color:var(--la-dim); font-weight:400; }
         .bl-plan-feats .bl-feat-note { display:block; margin-top:3px; }
         .bl-plan-feats li::before { content:''; position:absolute; left:2px; top:.45em; width:8px; height:5px; border-left:1.5px solid var(--la-accent); border-bottom:1.5px solid var(--la-accent); transform:rotate(-45deg); }
         .bl-plan-spec { display:grid; grid-template-columns:1fr auto; gap:10px 12px; margin:16px 0 20px; font-size:12px; flex:1; align-content:start; }
@@ -167,6 +215,19 @@
         .bl-plan-spec dd { margin:0; color:var(--la-text); font-weight:600; font-variant-numeric:tabular-nums; text-align:right; }
         .bl-plan .cam-btn { justify-content:center; height:40px; width:100%; }
         .bl-plan .cam-btn:disabled { opacity:1; color:var(--la-dim); }
+        /* Only one plan offered: a compact card, name and price beside the features (in two columns), not a full-width stack */
+        @media (min-width:760px) {
+            .bl-offer.solo .bl-plan { display:grid; grid-template-columns:minmax(180px,240px) minmax(0,1fr); grid-template-rows:auto auto auto 1fr; column-gap:32px; padding:24px; }
+            .bl-offer.solo .bl-plan > :not(.bl-plan-feats):not(.bl-plan-badge) { grid-column:1; }
+            .bl-offer.solo .bl-plan-price { border-bottom:0; padding-bottom:0; flex-wrap:wrap; gap:10px 0; }
+            .bl-offer.solo .bl-4k { margin-left:12px; }
+            .bl-offer.solo .bl-plan-feats { grid-column:2; grid-row:1 / -1; display:block; columns:2; column-gap:32px; margin:0; padding-left:32px; border-left:1px solid var(--la-line-soft); }
+            /* Each line right under the one before (no row lines up with the other column's taller one) */
+            .bl-offer.solo .bl-plan-feats li { break-inside:avoid; padding-bottom:12px; }
+            .bl-offer.solo .bl-plan-feats li:last-child { padding-bottom:0; }
+            .bl-offer.solo .bl-plan .cam-btn { width:auto; align-self:end; justify-self:start; margin-top:18px; padding:0 18px; }
+        }
+        .bl-offer.solo .bl-plan.current .cam-btn:disabled { display:none; }   /* the Current badge says it */
         .bl-setup-item { padding:18px 20px; border-bottom:1px solid var(--la-line-soft); display:flex; flex-direction:column; gap:10px; }
         .bl-setup-item:last-child { border-bottom:0; }
         .bl-setup-name { font:700 15px/1.2 "Helvetica Neue", Helvetica, Arial, sans-serif; color:var(--la-text); text-transform:uppercase; }
@@ -178,11 +239,12 @@
         /* Plans: one row of labelled fields per plan, wrapping to fit the screen (no sideways scroll) */
         #bl-plans, #bl-plans tbody { display:block; width:100%; }
         #bl-plans thead { display:none; }
-        #bl-plans tr { position:relative; display:grid; grid-template-columns:minmax(180px,2.2fr) repeat(6,minmax(0,1fr)); gap:12px; align-items:end; padding:16px 56px 16px 20px; border-top:1px solid var(--la-line); }
+        #bl-plans tr { position:relative; display:grid; grid-template-columns:minmax(180px,2.2fr) repeat(6,minmax(0,1fr)); gap:12px; align-items:start; padding:16px 56px 16px 20px; border-top:1px solid var(--la-line); }
         #bl-plans tr:first-child { border-top:0; }
+        .bl-plan-site { display:block; margin-top:6px; font-size:11px; line-height:1.4; color:var(--la-dim); }
         #bl-plans td { display:block; min-width:0; padding:0 !important; border:0 !important; text-align:left; }
         #bl-plans td[data-l]::before { content:attr(data-l); display:block; margin-bottom:6px; font-size:11px; color:var(--la-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        #bl-plans td:last-child { position:absolute; right:16px; bottom:20px; }
+        #bl-plans td:last-child { position:absolute; right:16px; top:42px; }
         @media (max-width:1180px) { #bl-plans tr { grid-template-columns:repeat(3,minmax(0,1fr)); } #bl-plans td:first-child { grid-column:1 / -1; } #bl-plans td:last-child { top:38px; bottom:auto; } }
         @media (max-width:640px) { #bl-plans tr { grid-template-columns:repeat(2,minmax(0,1fr)); padding:16px 48px 16px 16px; } #bl-plans td:last-child { right:10px; } }
         @media (max-width:640px) {
@@ -294,12 +356,31 @@
         </header>
         <div class="flex-1 w-full overflow-y-auto no-scrollbar">
             <div class="la-page">
-                <div>
+                <div class="bl-top">
                     <p class="bl-eyebrow" id="bl-period">This month</p>
                     <h2 class="bl-h">Billing</h2>
                     <p class="bl-sub">Everything local / assets™ runs for you, billed in one place: your plan, plus what you use of video storage, streaming and file storage. An itemised invoice is sent on the 1st of each month.</p>
                 </div>
                 <p id="bl-error" class="bl-msg hidden" style="color:var(--la-bad)"></p>
+                <div id="bl-member">
+                    <section class="bl-section"><div class="bl-section-head"><h3>Current plan</h3><span class="bl-pill">Free</span></div>
+                        <div class="blm-now"><div class="blm-now-main"><div class="blm-now-title" id="blm-now-title">Invited artist</div><p id="blm-now-text"></p></div>
+                            <div class="blm-via"><span>Through</span><div id="blm-via"></div></div></div></section>
+                    <div class="blm-head">
+                        <p class="bl-eyebrow">Upgrade</p>
+                        <h2 class="bl-h">An account of your own</h2>
+                        <p class="bl-sub">Upload your own sets and 4K recordings, add the venues and labels you play for, and publish to your YouTube and SoundCloud. Your Brand Kit and @username come with you, and everyone who invited you keeps working with you as now.</p>
+                        <div class="blm-plans" id="blm-plans"><la-spin topic="billing" inset></la-spin></div>
+                        <p class="blm-fine">Prices exclude VAT. Change or cancel any time from Billing in your new account.</p>
+                    </div>
+                </div>
+                <!-- A client's own account: their plan first, then the rest -->
+                <section class="bl-section hidden bl-fold folded" id="bl-plans-offer">
+                    <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.target!==this)return;if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Your plan <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg">Move up for more sets, clips and space. You pay the difference for this month when you switch; moving down leaves a credit.</span></div>
+                    <div class="bl-offer" id="bl-offer"></div>
+                    <div class="bl-addon"><div><p class="bl-addon-t">Add a PTZ camera</p><p class="bl-msg">£149 a month, 12-month minimum. Set up for you, controlled from Camera Control. The camera goes back when the rental ends.</p></div>
+                        <button type="button" class="cam-btn ghost" id="bl-add-camera">Add a camera</button></div>
+                </section>
                 <section class="bl-section">
                     <div class="bl-section-head"><h3>Invoices</h3><div class="bl-inv-tools"><select id="bl-inv-filter" class="bl-inv-filter hidden" aria-label="Show invoices for"></select><button type="button" class="cam-btn ghost hidden" id="bl-inv-zip">Download all</button></div></div>
                     <div class="bl-scroll" id="bl-invoices"><la-spin topic="billing" inset></la-spin></div>
@@ -352,7 +433,7 @@
                     </div>
                 </section>
                 <section class="bl-section hidden bl-fold folded" id="bl-overview">
-                    <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.target!==this)return;if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><div><h3>All accounts <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg" id="bl-ov-sub">This month so far</span></div><button type="button" class="cam-btn ghost" id="bl-ov-mux-up" title="Mux dashboard → Usage → Export CSV">Upload Mux report</button><input type="file" id="bl-ov-mux-file" accept=".csv,text/csv" hidden><button type="button" class="cam-btn ghost" id="bl-ov-refresh">Refresh</button></div>
+                    <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.target!==this)return;if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><div><h3>All accounts <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg" id="bl-ov-sub">This month so far</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto"><button type="button" class="cam-btn ghost" id="bl-ov-mux-up" title="Mux dashboard → Usage → Export CSV">Upload Mux report</button><input type="file" id="bl-ov-mux-file" accept=".csv,text/csv" hidden><button type="button" class="cam-btn ghost" id="bl-ov-refresh">Refresh</button></div></div>
                     <div class="bl-grid" style="padding:20px 20px 0">
                         <div class="bl-card"><p class="lbl">What it costs us</p><p class="val" id="bl-ov-cost">—</p><p class="note" id="bl-ov-cost-note">What Mux and file storage charge, in dollars</p></div>
                         <div class="bl-card"><p class="lbl">What we bill</p><p class="val" id="bl-ov-billed">—</p><p class="note">Plans plus usage above them</p></div>
@@ -396,18 +477,12 @@
                     <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Usage this month <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg" id="bl-usage-head"></span></div>
                     <div class="bl-scroll"><table class="bl-table" id="bl-lines"></table></div>
                 </section>
-                <section class="bl-section hidden bl-fold folded" id="bl-plans-offer">
-                    <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.target!==this)return;if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Your plan <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg">Move up for more sets, clips and space. You pay the difference for this month when you switch; moving down leaves a credit.</span></div>
-                    <div class="bl-offer" id="bl-offer"></div>
-                    <div class="bl-addon"><div><p class="bl-addon-t">Add a PTZ camera</p><p class="bl-msg">£149 a month, 12-month minimum. Set up for you, controlled from Camera Control. The camera goes back when the rental ends.</p></div>
-                        <button type="button" class="cam-btn ghost" id="bl-add-camera">Add a camera</button></div>
-                </section>
                 <section class="bl-section hidden bl-fold folded" id="bl-setup">
                     <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.target!==this)return;if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Finish setup <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg">New sign-ups waiting for their video storage</span></div>
                     <div id="bl-setup-list"></div>
                 </section>
                 <section class="bl-section hidden bl-fold folded" id="bl-plans-box">
-                    <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Plans <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg">Monthly price and the usage each plan includes</span></div>
+                    <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Plans <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg">The plans the site sells, by kind of account: what each pays and the usage it includes. Plans below them are on request</span></div>
                     <table class="bl-table" id="bl-plans"></table>
                     <div class="bl-admin-actions" style="padding-top:16px">
                         <button type="button" class="cam-btn ghost" id="bl-add-plan">Add plan</button>
@@ -417,7 +492,7 @@
                     </div>
                 </section>
                 <section class="bl-section hidden bl-fold folded" id="bl-kit-box">
-                    <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Kit expenses <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg">What we buy and ship in the case for Pro and Live-Set, in £. Leave a cost empty until you know it.</span></div>
+                    <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Kit expenses <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg">What we supply to each client: cameras, cables, Starlink, a Mac… in £. Leave a cost empty until you know it.</span></div>
                     <div class="bl-scroll"><table class="bl-table" id="bl-kit"></table></div>
                     <div class="bl-admin-actions" style="padding-top:16px">
                         <button type="button" class="cam-btn ghost" id="bl-add-kit">Add item</button>
@@ -513,8 +588,60 @@
         })();
 
         var _data = null, _target = 'venue', _planOverride, _venue = '';
+        var _memberView = document.documentElement.classList.contains('la-member');
+        // An invited artist (or label): their plan (free, through the venues and labels that invited them), and the
+        // plans of an account of their own; choosing one opens Stripe and comes back here
+        if (_memberView) (function() {
+            var a = {}; try { a = JSON.parse(localStorage.getItem('la_admin') || '{}'); } catch (_) {}
+            var label = String((a.member && a.member.owner) || '').indexOf('label-') === 0;
+            var by = (a.venues || []).filter(function(v) { return v && v.invited; }).map(function(v) { return v.name; });
+            by = by.filter(function(n, i) { return by.indexOf(n) === i; });
+            var list = by.length > 1 ? by.slice(0, -1).join(', ') + ' and ' + by[by.length - 1] : by[0] || 'the venue that invited you';
+            document.querySelector('.bl-top .bl-eyebrow').textContent = 'Your plan';
+            document.querySelector('.bl-top .bl-sub').textContent = 'What you have now, and what an account of your own adds. Once you have one, its invoices and usage are here.';
+            document.getElementById('blm-now-title').textContent = label ? 'Invited record label' : 'Invited artist';
+            document.getElementById('blm-now-text').textContent = 'You open and download your sets and clips, keep your Brand Kit and Profile, and publish to your own YouTube and SoundCloud. Nothing to pay: ' + (by.length > 1 ? 'they cover' : 'the ' + (label ? 'label' : 'venue') + ' covers') + ' it.';
+            // Each account that invited them: its profile picture in a circle, its name and @username; pressing it opens that account
+            var viaPill = function(x) {
+                var pic = x.photo ? '<img src="' + esc(x.photo) + '" alt="" class="' + (x.isPhoto ? 'fill' : '') + '">' : '<i>' + esc(String(x.name || '?').charAt(0).toUpperCase()) + '</i>';
+                // Its picture and @username only (its name when it has no @username yet)
+                var inner = pic + '<em><strong>' + (x.handle ? '@' + esc(x.handle) : esc(x.name)) + '</strong></em>';
+                return '<span class="blm-acct">' + inner + '</span>';
+            };
+            var via = document.getElementById('blm-via');
+            var invitedBy = (a.venues || []).filter(function(v) { return v && v.invited; });
+            via.innerHTML = invitedBy.length ? invitedBy.filter(function(v, i) { return invitedBy.findIndex(function(w) { return w.slug === v.slug; }) === i; }).map(function(v) { return viaPill({ slug: v.slug, as: v.as, name: v.name }); }).join('') : '';
+            laFetch('/api/brand?invitedBy=1').then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
+                if (d && Array.isArray(d.accounts) && d.accounts.length) via.innerHTML = d.accounts.map(viaPill).join('');
+                else if (!via.innerHTML) via.closest('.blm-via').hidden = true;
+            }).catch(function() { if (!via.innerHTML) via.closest('.blm-via').hidden = true; });
+            if (new URLSearchParams(location.search).get('upgraded')) { history.replaceState({}, '', '/billing'); setTimeout(function() { laToast('Paid. Your account is being set up: switch to it from the account menu in a minute'); }, 600); }
+            fetch('/api/plans').then(function(r) { return r.json(); }).then(function(d) {
+                var plans = ((d.byType || {})[label ? 'label' : 'artist'] || []).filter(function(p) { return p.site; });
+                var box = document.getElementById('blm-plans');
+                var paid = plans.filter(function(p) { return p.price > 0; })[0];
+                box.innerHTML = plans.map(function(p) {
+                    var price = p.price > 0 ? '£' + p.price + '<small>/ month</small>' : p.signupFee > 0 ? '£' + p.signupFee + '<small>to join</small>' : '£0<small>/ month</small>';
+                    // The first line is the plan in a sentence; the rest the list (a feature's own second lines underneath, smaller)
+                    var feats = (p.features || []).slice(), first = String(feats.shift() || '').split('\n').join('. ');
+                    return '<div class="blm-plan' + (p === paid ? ' hl' : '') + '"><div class="blm-plan-top"><h4>' + esc(p.name) + '</h4>' + (p === paid ? '<span class="blm-tag">Recommended</span>' : '') + '</div>' +
+                        '<p class="blm-price">' + price + '</p><p class="blm-line">' + esc(first) + '</p><div class="blm-rule"></div>' +
+                        '<ul>' + feats.map(function(f) { var l = String(f).split('\n'); return '<li>' + esc(l[0]) + (l.length > 1 ? '<small>' + esc(l.slice(1).join('\n')) + '</small>' : '') + '</li>'; }).join('') + '</ul>' +
+                        '<button type="button" class="cam-btn ' + (p.price > 0 ? 'primary' : 'ghost') + '" data-blm-plan="' + esc(p.id) + '"><span>' + (p.price > 0 ? 'Upgrade to ' + esc(p.name) : 'Start ' + esc(p.name)) + '</span></button></div>';
+                }).join('') || '<p class="bl-msg">Plans could not be loaded. Try again in a moment.</p>';
+                box.querySelectorAll('[data-blm-plan]').forEach(function(b) { b.addEventListener('click', async function() {
+                    b.disabled = true; var t = b.innerHTML; b.textContent = 'Opening checkout…';
+                    try {
+                        var r = await laFetch('/api/create-checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tier: b.dataset.blmPlan }) });
+                        var out = await r.json(); if (!r.ok || !out.url) throw new Error(out.error || r.status);
+                        location.href = out.url;
+                    } catch (e) { b.disabled = false; b.innerHTML = t; laToast('Could not open checkout: ' + e.message); }
+                }); });
+            }).catch(function() { document.getElementById('blm-plans').innerHTML = '<p class="bl-msg">Plans could not be loaded. Try again in a moment.</p>'; });
+        })();
         var _cardPending = 0;   // when Pay automatically by card opened Stripe's card page
         async function load() {
+            if (_memberView) return;
             var err = document.getElementById('bl-error');
             try {
                 var q = '?venue=' + encodeURIComponent(_venue) + '&target=' + encodeURIComponent(_target) + (_planOverride !== undefined ? '&plan=' + encodeURIComponent(_planOverride) : '') + '&period=' + (document.querySelector('#bl-send-form [name=period]') || {}).value;
@@ -758,6 +885,7 @@
                 var proIdx = d.plansOffered.findIndex(function(p) { return p.id === 'liveset-distribution'; });
                 if (proIdx > curIdx) nextUp = proIdx;
                 var fmt = function(n) { return Math.round(n).toLocaleString('en-GB'); };
+                document.getElementById('bl-offer').classList.toggle('solo', d.plansOffered.length === 1);
                 document.getElementById('bl-offer').innerHTML = d.plansOffered.map(function(p, i) {
                     var cur = p.id === d.currentPlan, parts = String(p.name).split(/\s*·\s*/);
                     var cat = parts.length > 1 ? parts[0] : 'Plan', tier = parts.length > 1 ? parts.slice(1).join(' · ') : p.name;
@@ -767,8 +895,8 @@
                     return '<div class="bl-plan' + (cur ? ' current' : '') + (featured ? ' featured' : '') + '">' +
                         (cur ? '<span class="bl-plan-badge">Current</span>' : featured ? '<span class="bl-plan-badge alt">Recommended</span>' : '') +
                         '<p class="bl-plan-cat">' + esc(cat) + '</p><p class="bl-plan-name">' + esc(tier) + '</p>' +
-                        '<p class="bl-plan-price">£' + fmt(p.price) + '<span>/ month</span></p>' +
-                        '<ul class="bl-plan-feats">' + feats.map(function(f) { var l = String(f).split('\n'); return '<li>' + esc(l[0]) + (l[1] ? '<span class="bl-feat-add">' + esc(l[1]) + '</span>' : '') + (l[2] ? '<span class="bl-feat-note">' + esc(l[2]) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
+                        '<p class="bl-plan-price">£' + fmt(p.price) + '<span>/ month</span>' + (p.pro4k ? '<em class="bl-4k">4K PRO</em>' : '') + '</p>' +
+                        '<ul class="bl-plan-feats">' + feats.map(function(f) { var l = String(f).split('\n'); return '<li>' + esc(l[0]) + (l[1] ? '<span class="bl-feat-add' + (/^(Or |\()/.test(l[1]) ? '' : ' bl-feat-sub') + '">' + esc(l[1]) + '</span>' : '') + (l[2] ? '<span class="bl-feat-note">' + esc(l[2]) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
                         (cur ? '<button type="button" class="cam-btn ghost" disabled>Your plan</button>'
                              : '<button type="button" class="cam-btn ' + (featured || curIdx < 0 && i === 0 ? 'primary' : 'ghost') + '" data-plan="' + esc(p.id) + '">' + (curIdx < 0 ? 'Choose ' + esc(tier) : i > curIdx ? 'Upgrade' : 'Switch') + '</button>') +
                     '</div>';
@@ -905,7 +1033,9 @@
             document.querySelectorAll('#bl-send-form .bl-new').forEach(function(el) { el.classList.add('hidden'); });
             if (tgt !== d.target && _target !== tgt) { _target = tgt; setTimeout(load, 0); }
             var psel = document.getElementById('bl-plan-select'), cur = d.plan ? d.plan.id : '';
-            psel.innerHTML = '<option value="">No plan · usage only</option>' + d.plans.map(function(p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name) + ' · ' + money(p.price, 'gbp') + '/mo</option>'; }).join('');
+            // The plans as this account (or artist, label) has them on the site, and the one it's on; the rest are on request
+            var typed = (d.plansTyped || d.plans).filter(function(p) { return p.offered !== false || p.id === cur; });
+            psel.innerHTML = '<option value="">No plan · usage only</option>' + typed.map(function(p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name) + ' · ' + (p.price > 0 ? money(p.price, 'gbp') + '/mo' : p.signupFee > 0 ? money(p.signupFee, 'gbp') + ' to join' : money(0, 'gbp')) + '</option>'; }).join('');
             var sf = document.getElementById('bl-send-form');
             if (document.activeElement !== sf.email) sf.email.value = (d.assignment && d.assignment.email) || '';
             var det = (d.assignment && d.assignment.details) || {};
@@ -914,8 +1044,8 @@
             document.getElementById('bl-monthly').checked = !!(d.assignment && d.assignment.monthly);
             // The account itself is always invoiced on the 1st; the choice is for an artist or label billed on their own
             document.getElementById('bl-monthly').closest('label').hidden = (d.target || 'venue') === 'venue';
-            renderPlans(d.plans);
-            renderKit(d.kit || [], d.kitPlans || [], d.plans, d.kitPrices || {});
+            renderPlans(d.sitePlans || [], d.plans);
+            renderKit(d.kit || [], d.venues || []);
             renderRunning(d.running || []);
             loadMetrics();
         }
@@ -993,51 +1123,56 @@
             catch (e) { msg.textContent = 'Could not send: ' + e.message; }
             b.disabled = false;
         });
-        // Kit expenses: one row per item, a quantity per plan; the totals show what one kit costs us
-        // and how much of that plan's first month it takes
-        var _kitPlans = [], _kitPlanList = [], _kitPrices = {};
-        function renderKit(kit, kitPlans, plans, prices) {
+        // Kit expenses: one row per item supplied, with the client account it went to; the totals show
+        // what each account's kit cost us
+        var _kitAccounts = [];
+        function renderKit(kit, accounts) {
             var t = document.getElementById('bl-kit');
-            _kitPlans = kitPlans; _kitPlanList = plans || []; _kitPrices = prices || {};
+            _kitAccounts = (accounts || []).slice().sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); });
             if (t.dataset.editing === '1') { kitTotals(); return; }
-            var pname = function(id) { var p = _kitPlanList.filter(function(x) { return x.id === id; })[0]; return p ? p.name : id; };
-            t.innerHTML = '<thead><tr><th>Item</th><th class="num">£ each</th>' + kitPlans.map(function(p) { return '<th class="num">' + esc(pname(p)) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>' +
+            t.innerHTML = '<thead><tr><th>Account</th><th>Item</th><th class="num">£ each</th><th class="num">Qty</th><th></th></tr></thead><tbody>' +
                 kit.map(kitRow).join('') + '</tbody><tfoot id="bl-kit-foot"></tfoot>';
+            // What's been supplied before, to pick again (its cost filled in)
+            var names = {}; kit.forEach(function(k) { if (k.name && !names[k.name]) names[k.name] = k.cost; });
+            var dl = document.getElementById('bl-kit-items') || document.body.appendChild(Object.assign(document.createElement('datalist'), { id: 'bl-kit-items' }));
+            dl.innerHTML = Object.keys(names).sort().map(function(n) { return '<option value="' + esc(n) + '">'; }).join('');
+            _kitNames = names;
             kitTotals();
         }
+        var _kitNames = {};
         function kitRow(k) {
-            k = k || { id: '', name: '', cost: null, qty: {} };
-            var inp = function(key, v, num) { return '<input class="bl-plan-in" data-k="' + key + '"' + (num ? ' inputmode="decimal"' : '') + ' value="' + esc(v == null ? '' : v) + '"' + (key === 'cost' ? ' placeholder="Add cost"' : '') + '>'; };
-            return '<tr data-id="' + esc(k.id) + '"><td data-l="Item">' + inp('name', k.name) + '</td><td data-l="£ each">' + inp('cost', k.cost, 1) + '</td>' +
-                _kitPlans.map(function(p) { return '<td data-l="' + esc(p) + '">' + inp('qty:' + p, (k.qty || {})[p] || 0, 1) + '</td>'; }).join('') +
+            k = k || { id: '', slug: '', name: '', cost: null, qty: 1 };
+            var inp = function(key, v, num) { return '<input class="bl-plan-in" data-k="' + key + '"' + (num ? ' inputmode="decimal"' : '') + (key === 'name' ? ' list="bl-kit-items" placeholder="Camera, cable, Starlink, Mac…"' : '') + ' value="' + esc(v == null ? '' : v) + '"' + (key === 'cost' ? ' placeholder="Add cost"' : '') + '>'; };
+            var known = _kitAccounts.some(function(a) { return a.slug === k.slug; });
+            var sel = '<select class="bl-plan-in" data-k="slug"><option value="">Choose account…</option>' +
+                _kitAccounts.map(function(a) { return '<option value="' + esc(a.slug) + '"' + (a.slug === k.slug ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') +
+                (k.slug && !known ? '<option value="' + esc(k.slug) + '" selected>' + esc(k.slug) + ' (no longer an account)</option>' : '') + '</select>';
+            return '<tr data-id="' + esc(k.id) + '"><td data-l="Account">' + sel + '</td><td data-l="Item">' + inp('name', k.name) + '</td><td data-l="£ each">' + inp('cost', k.cost, 1) + '</td><td data-l="Qty">' + inp('qty', k.qty || 1, 1) + '</td>' +
                 '<td><button type="button" class="cam-btn ghost" data-del-kit>Remove</button></td></tr>';
         }
         function readKitRows() {
             return Array.prototype.map.call(document.querySelectorAll('#bl-kit tbody tr'), function(tr) {
                 var v = function(k) { var el = tr.querySelector('[data-k="' + k + '"]'); return el ? el.value.trim() : ''; };
-                var qty = {}; _kitPlans.forEach(function(p) { qty[p] = Number(v('qty:' + p)) || 0; });
-                return { id: tr.dataset.id, name: v('name'), cost: v('cost') === '' ? null : Number(v('cost')), qty: qty };
+                return { id: tr.dataset.id, slug: v('slug'), name: v('name'), cost: v('cost') === '' ? null : Number(v('cost')), qty: Math.max(1, Number(v('qty')) || 1) };
             });
         }
         function kitTotals() {
             var foot = document.getElementById('bl-kit-foot'); if (!foot) return;
-            var rows = readKitRows();
-            var cells = _kitPlans.map(function(p) {
-                var used = rows.filter(function(r) { return r.name && (r.qty[p] || 0) > 0; });
-                var sum = used.reduce(function(s, r) { return s + (Number(r.cost) || 0) * r.qty[p]; }, 0);
-                var missing = used.filter(function(r) { return r.cost == null || !isFinite(r.cost); }).length;
-                // How many months of the plan's price it takes to pay for the kit, for each kind of account
-                var pr = _kitPrices[p] || {};
-                var share = ['venue', 'label', 'artist'].filter(function(k) { return pr[k] > 0; }).map(function(k) {
-                    // Artists and venues on Pro get no camera from us (they add one for £149 a month)
-                    if ((k === 'artist' || k === 'venue') && p === 'liveset-distribution') return '<br><span class="bl-msg">' + (k === 'artist' ? 'Artists' : 'Venues') + ' get no kit (camera is an add-on)</span>';
-                    var mo = Math.max(1, Math.ceil(sum / pr[k]));
-                    return '<br><span class="bl-msg">' + { venue: 'Venues', label: 'Labels', artist: 'Artists' }[k] + ' pay it back in ' + (mo === 1 ? 'the first month' : mo + ' months') + '</span>';
-                }).join('');
-                return '<td class="num"><b>' + money(sum, 'gbp') + '</b>' + (missing ? '<br><span class="bl-msg">+ ' + missing + ' without a cost</span>' : '') + share + '</td>';
+            var rows = readKitRows().filter(function(r) { return r.name; });
+            var by = {}, all = 0, missing = 0;
+            rows.forEach(function(r) { var c = (Number(r.cost) || 0) * r.qty; by[r.slug] = (by[r.slug] || 0) + c; all += c; if (r.cost == null || !isFinite(r.cost)) missing++; });
+            var name = function(slug) { var a = _kitAccounts.filter(function(x) { return x.slug === slug; })[0]; return slug ? (a ? a.name : slug) : 'No account yet'; };
+            var lines = Object.keys(by).sort(function(a, b) { return name(a).localeCompare(name(b)); }).map(function(slug) {
+                return '<tr><td colspan="2">' + esc(name(slug)) + '</td><td class="num">' + money(by[slug], 'gbp') + '</td><td colspan="2"></td></tr>';
             }).join('');
-            foot.innerHTML = '<tr><td><b>Kit per account</b></td><td></td>' + cells + '<td></td></tr>';
+            foot.innerHTML = lines + '<tr><td colspan="2"><b>All kit supplied</b>' + (missing ? '<br><span class="bl-msg">+ ' + missing + ' without a cost</span>' : '') + '</td><td class="num"><b>' + money(all, 'gbp') + '</b></td><td colspan="2"></td></tr>';
         }
+        // Picking an item supplied before fills in its cost
+        document.getElementById('bl-kit').addEventListener('change', function(e) {
+            var el = e.target; if (el.dataset.k !== 'name' || !(el.value in _kitNames)) return;
+            var cost = el.closest('tr').querySelector('[data-k="cost"]');
+            if (cost && cost.value === '' && _kitNames[el.value] != null) { cost.value = _kitNames[el.value]; kitTotals(); }
+        });
         document.getElementById('bl-kit').addEventListener('input', function() { this.dataset.editing = '1'; kitTotals(); });
         document.getElementById('bl-kit').addEventListener('click', function(e) { var b = e.target.closest('[data-del-kit]'); if (b) { this.dataset.editing = '1'; b.closest('tr').remove(); kitTotals(); } });
         document.getElementById('bl-add-kit').addEventListener('click', function() { var t = document.getElementById('bl-kit'); t.dataset.editing = '1'; t.querySelector('tbody').insertAdjacentHTML('beforeend', kitRow()); kitTotals(); });
@@ -1135,16 +1270,24 @@
             catch (e) { msg.textContent = 'Could not save: ' + e.message; }
             this.disabled = false;
         });
-        function renderPlans(plans) {
+        // The plans as the site sells them, one per kind of account (their prices are what those accounts pay),
+        // then the plans on request
+        var SITE_IDS = ['dj-trial', 'starter-distribution', 'liveset-distribution'];
+        var SITE_FOR = { artist: 'Artists', label: 'Record labels and managements', venue: 'Venues' };
+        function renderPlans(site, plans) {
             var t = document.getElementById('bl-plans');
             if (t.dataset.editing === '1') return;
+            var other = (plans || []).filter(function(p) { return SITE_IDS.indexOf(p.id) < 0; });
             t.innerHTML = '<thead><tr><th>Plan</th><th class="num">£ per month</th><th class="num">Storage incl., min</th><th class="num">Streaming incl., min</th><th class="num">Files incl., GB</th><th class="num">Clips / session (0 = unlimited)</th><th></th></tr></thead><tbody>' +
-                plans.map(function(p) { return planRow(p); }).join('') + '</tbody>';
+                site.map(function(p) { return planRow(p, p.type); }).join('') + other.map(function(p) { return planRow(p); }).join('') + '</tbody>';
         }
-        function planRow(p) {
+        function planRow(p, type) {
             p = p || { id: '', name: '', price: 0, maxClips: 5, included: { storedMinutes: 0, deliveredMinutes: 0, fileGB: 0 } };
-            var inp = function(k, v, num) { return '<input class="bl-plan-in" data-k="' + k + '"' + (num ? ' inputmode="decimal"' : '') + ' value="' + esc(v) + '">'; };
-            return '<tr data-id="' + esc(p.id) + '"><td data-l="Plan">' + inp('name', p.name) + '</td><td data-l="£ per month">' + inp('price', p.price, 1) + '</td><td data-l="£ to sign up">' + inp('signupFee', p.signupFee || 0, 1) + '</td><td data-l="Storage incl., min">' + inp('storedMinutes', p.included.storedMinutes, 1) + '</td><td data-l="Streaming incl., min">' + inp('deliveredMinutes', p.included.deliveredMinutes, 1) + '</td><td data-l="Files incl., GB">' + inp('fileGB', p.included.fileGB, 1) + '</td><td data-l="Clips / session, 0 = unlimited">' + inp('maxClips', p.maxClips == null ? 5 : p.maxClips, 1) + '</td><td><button type="button" class="bl-x" title="Remove plan" data-del-plan>×</button></td></tr>';
+            var inc = p.included || {};
+            var inp = function(k, v, num, off) { return '<input class="bl-plan-in" data-k="' + k + '"' + (num ? ' inputmode="decimal"' : '') + (off ? ' disabled title="The Trial Month has no monthly price: only its join fee, then pay as you go"' : '') + ' value="' + esc(v) + '">'; };
+            var trial = p.id === 'dj-trial';
+            var note = type ? SITE_FOR[type] + (trial ? (type === 'artist' ? ': free to join, pay as you go' : ': one month, then pay as you go') : '') : 'On request: not on the site';
+            return '<tr data-id="' + esc(p.id) + '"' + (type ? ' data-type="' + type + '"' : '') + '><td data-l="Plan">' + inp('name', p.name) + '<span class="bl-plan-site">' + esc(note) + '</span></td><td data-l="£ per month">' + inp('price', trial ? 0 : p.price, 1, trial) + '</td><td data-l="£ to sign up">' + inp('signupFee', p.signupFee || 0, 1) + '</td><td data-l="Storage incl., min">' + inp('storedMinutes', inc.storedMinutes || 0, 1) + '</td><td data-l="Streaming incl., min">' + inp('deliveredMinutes', inc.deliveredMinutes || 0, 1) + '</td><td data-l="Files incl., GB">' + inp('fileGB', inc.fileGB || 0, 1) + '</td><td data-l="Clips / session, 0 = unlimited">' + inp('maxClips', p.maxClips == null ? 5 : p.maxClips, 1) + '</td><td>' + (type ? '' : '<button type="button" class="bl-x" title="Remove plan" data-del-plan>×</button>') + '</td></tr>';
         }
         document.getElementById('bl-plans').addEventListener('input', function() { this.dataset.editing = '1'; });
         document.getElementById('bl-plans').addEventListener('click', function(e) { var b = e.target.closest('[data-del-plan]'); if (b) { this.dataset.editing = '1'; b.closest('tr').remove(); } });
@@ -1167,12 +1310,14 @@
         });
         document.getElementById('bl-save-plans').addEventListener('click', async function() {
             var msg = document.getElementById('bl-plans-msg'), t = document.getElementById('bl-plans');
-            var plans = Array.prototype.map.call(t.querySelectorAll('tbody tr'), function(tr) {
+            var rows = Array.prototype.map.call(t.querySelectorAll('tbody tr'), function(tr) {
                 var v = function(k) { return tr.querySelector('[data-k=' + k + ']').value; };
-                return { id: tr.dataset.id, name: v('name'), price: Number(v('price')), signupFee: Number(v('signupFee')), maxClips: Number(v('maxClips')), included: { storedMinutes: Number(v('storedMinutes')), deliveredMinutes: Number(v('deliveredMinutes')), fileGB: Number(v('fileGB')) } };
+                return { id: tr.dataset.id, type: tr.dataset.type || '', name: v('name'), price: Number(v('price')), signupFee: Number(v('signupFee')), maxClips: Number(v('maxClips')), included: { storedMinutes: Number(v('storedMinutes')), deliveredMinutes: Number(v('deliveredMinutes')), fileGB: Number(v('fileGB')) } };
             });
+            var sitePlans = rows.filter(function(r) { return r.type; });
+            var plans = rows.filter(function(r) { return !r.type; });
             this.disabled = true; msg.textContent = 'Saving…';
-            try { await post({ action: 'setPlans', plans: plans }); t.dataset.editing = ''; msg.textContent = 'Saved'; await load(); }
+            try { await post({ action: 'setPlans', plans: plans, sitePlans: sitePlans }); t.dataset.editing = ''; msg.textContent = 'Saved'; await load(); }
             catch (e) { msg.textContent = 'Could not save: ' + e.message; }
             this.disabled = false;
         });
@@ -1544,7 +1689,7 @@
             b.disabled = true; msg.textContent = 'Checking the keys with Mux…';
             try {
                 var d = await post({ action: 'muxPoolAdd', label: f.label.value.trim(), tokenId: f.tokenId.value.trim(), tokenSecret: f.tokenSecret.value.trim(), webhookSecret: f.webhookSecret.value.trim() });
-                f.reset(); msg.textContent = ''; drawPool(d.pool); laToast('Added to the ready list'); loadSetup();
+                f.reset(); msg.textContent = ''; drawPool(d.pool); laToast(d.given ? d.given.name + ' is live on it' : 'Added to the ready list'); loadSetup(); if (d.given) load();
             } catch (e) { msg.textContent = e.message; }
             b.disabled = false;
         });

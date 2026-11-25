@@ -1,0 +1,600 @@
+
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+    <script>
+      (function(){
+        var s = localStorage.getItem('la_admin');
+        if (!s) { window.location.replace('/login.html'); return; }
+        try {
+          var d = JSON.parse(s);
+          if (!d.ts || Date.now() - d.ts > 10 * 60 * 1000) {
+            localStorage.removeItem('la_admin');
+            window.location.replace('/login.html');
+          }
+        } catch(e) {
+          localStorage.removeItem('la_admin');
+          window.location.replace('/login.html');
+        }
+      })();
+    </script>
+    <meta charset="UTF-8">
+    <script src="/la-errors.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="a™">
+    <meta name="theme-color" content="#000000">
+    <title>local / assets™ - Profile</title>
+    <link rel="icon" type="image/x-icon" href="favicon/favicon.ico?v=4">
+    <link rel="icon" type="image/svg+xml" href="favicon/favicon.svg?v=4">
+    <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png?v=3">
+    <link rel="manifest" href="favicon/site.webmanifest?v=3">
+
+    <link rel="stylesheet" href="styles/tailwind.css">
+    <link rel="stylesheet" href="styles/theme.css?v=54">
+    <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
+    <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+    <script src="/la-dialogs.js?v=8"></script>
+    <script src="/la-media.js?v=5"></script>
+    <script src="/la-djframe.js?v=4"></script>
+    <script src="nav-component.js?v=103"></script>
+    <style>
+        .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
+        .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
+        .nav-link:hover:not(.active) { background: rgba(255, 255, 255, 0.03); color: white; }
+        body { background-color: #050505; color: #ffffff; -webkit-font-smoothing: antialiased; }
+        .nav-link.active { background-color: rgba(255, 255, 255, 0.05); border: 1px solid #27272a; color: white; }
+        ::-webkit-scrollbar { display: none; }
+        @media (max-width: 767px) { #sidebar { position: fixed; z-index: 50; height: 100vh; } }
+        /* The page's heading, as Team's: eyebrow, title, one line under it */
+        .pf-head { display:flex; flex-direction:column; gap:6px; }
+        .pf-eyebrow { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); margin:0; }
+        .pf-h { margin:0; font-size:26px; font-weight:400; line-height:1.2; color:var(--la-text); }
+        .pf-sub { font-size:13px; line-height:1.6; color:var(--la-sub); margin:0; max-width:640px; }
+        /* Who: the picture (with Change photo), the name, @username and kind of account */
+        .pf-id { display:flex; align-items:center; gap:24px; border:1px solid var(--la-line); background:var(--la-surface); border-radius:16px; padding:24px; }
+        .pf-av { position:relative; width:96px; height:96px; flex-shrink:0; border-radius:50%; overflow:hidden; background:var(--la-chip, #27272a); display:flex; align-items:center; justify-content:center; font:600 30px/1 Inter,ui-sans-serif,system-ui,sans-serif; color:var(--la-text); box-shadow:0 0 0 1px var(--la-line); }
+        html:not(.dark) .pf-av { background:#ececef; color:#18181b; }
+        .pf-av img { width:100%; height:100%; object-fit:cover; }
+        /* A logo: whole, on a dark circle, as on Team */
+        .pf-av:has(> img.logo), .pf-pv-av:has(> img.logo), html:not(.dark) .pf-av:has(> img.logo) { background:#18181b; }
+        .pf-av img.logo, .pf-pv-av img.logo { object-fit:contain; padding:16%; box-sizing:border-box; }
+        .pf-av .pf-av-busy { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55); color:#fff; font-size:11px; font-weight:600; }
+        .pf-av.busy .pf-av-busy { display:flex; }
+        .pf-id-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
+        .pf-id-name { font-size:22px; font-weight:600; letter-spacing:-.01em; color:var(--la-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .pf-id-top { display:flex; align-items:center; gap:12px; min-width:0; }
+        .pf-id-top .pf-chip { flex-shrink:0; }
+        .pf-id-meta { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13px; color:var(--la-sub); }
+        .pf-chip { display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:999px; border:1px solid var(--la-line); font-size:11px; color:var(--la-sub); }
+        .pf-id-acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+        .pf-id-acts small { flex-basis:100%; font-size:11.5px; color:var(--la-dim); }
+        .pf-id-acts small.ok { color:var(--la-ok); } .pf-id-acts small.bad { color:var(--la-bad); }
+        .pf-id-acts[hidden] { display:none !important; }
+        /* The details in sections, then how a set reads on YouTube with them */
+        .pf-wrap { display:grid; grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr); gap:24px; align-items:start; }
+        @media (max-width: 1100px) { .pf-wrap { grid-template-columns:1fr; } }
+        .pf-card { border:1px solid var(--la-line); background:var(--la-surface); border-radius:16px; min-width:0; }
+        .pf-sec { padding:24px; }
+        .pf-sec + .pf-sec { border-top:1px solid var(--la-line); }
+        .pf-sec-h { margin:0 0 4px; font-size:15px; font-weight:600; color:var(--la-text); }
+        .pf-sec-p { margin:0 0 18px; font-size:12.5px; line-height:1.5; color:var(--la-dim); }
+        .pf-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:18px 16px; }
+        .pf-field { display:flex; flex-direction:column; gap:7px; min-width:0; }
+        .pf-field[hidden], .pf-sec[hidden] { display:none !important; }
+        .pf-field.wide { grid-column:1 / -1; }
+        .pf-field > span { display:flex; justify-content:space-between; gap:8px; font-size:12px; font-weight:500; color:var(--la-text-2, var(--la-sub)); }
+        .pf-field > span em { font-style:normal; font-weight:400; color:var(--la-dim); }
+        .pf-field input, .pf-field textarea { width:100%; box-sizing:border-box; border-radius:10px; border:1px solid var(--la-line); background:var(--la-input, transparent); color:var(--la-text); padding:0 12px; font-size:14px; outline:none; font-family:inherit; transition:border-color .15s, box-shadow .15s; }
+        .pf-field input { height:42px; }
+        .pf-field textarea { padding:11px 12px; line-height:1.55; resize:vertical; min-height:104px; }
+        .pf-field input:focus, .pf-field textarea:focus { border-color:var(--la-accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--la-accent) 18%, transparent); }
+        .pf-field input[readonly], .pf-field textarea[readonly] { color:var(--la-sub); background:transparent; }
+        .pf-field small { font-size:11.5px; line-height:1.5; color:var(--la-dim); }
+        .pf-field small.ok { color:var(--la-ok); } .pf-field small.bad { color:var(--la-bad); }
+        .pf-at { position:relative; } .pf-at input { padding-left:28px; }
+        .pf-at::before { content:'@'; position:absolute; left:12px; top:0; height:42px; display:flex; align-items:center; color:var(--la-dim); font-size:14px; pointer-events:none; }
+        .pf-static { display:flex; align-items:center; height:42px; padding:0 12px; border-radius:10px; border:1px dashed var(--la-line); font-size:14px; color:var(--la-sub); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .pf-genres { display:flex; flex-wrap:wrap; gap:6px; }
+        .pf-genres:empty { display:none; }
+        .pf-genres span { font-size:11px; padding:3px 9px; border-radius:999px; background:var(--la-chip, #27272a); color:var(--la-text); }
+        .pf-genres span:first-child { background:color-mix(in srgb, var(--la-accent) 16%, transparent); color:var(--la-accent); }
+        .pf-bar { position:sticky; bottom:0; display:flex; align-items:center; justify-content:flex-end; gap:12px; padding:16px 24px; border-top:1px solid var(--la-line); background:var(--la-surface); border-radius:0 0 16px 16px; flex-wrap:wrap; z-index:2; }
+        .pf-msg { font-size:12px; color:var(--la-sub); margin-right:auto; } .pf-msg.bad { color:var(--la-bad); } .pf-msg.ok { color:var(--la-ok); }
+        /* The preview: a set as it shows on YouTube */
+        .pf-pv { position:sticky; top:24px; padding:20px; }
+        .pf-pv-label { margin:0 0 14px; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--la-dim); }
+        .pf-pv-thumb { position:relative; aspect-ratio:16/9; border-radius:10px; overflow:hidden; background:linear-gradient(135deg, #18181b, #0a0a0a); display:flex; align-items:flex-end; padding:14px; }
+        .pf-pv-thumb .pv-loop { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .4s; }
+        .pf-pv-thumb .pv-loop.on { opacity:1; }
+        .pf-pv-thumb::after { content:''; position:absolute; inset:0; background:linear-gradient(to top, rgba(0,0,0,.65), transparent 55%); pointer-events:none; }
+        .pf-pv-thumb b, .pf-pv-thumb i { z-index:1; }
+        .pf-pv-thumb b { font-size:18px; font-weight:800; letter-spacing:-.01em; text-transform:uppercase; color:#fff; text-shadow:0 1px 8px rgba(0,0,0,.6); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .pf-pv-thumb i { position:absolute; right:10px; bottom:10px; font:600 10px/1 'JetBrains Mono',monospace; font-style:normal; padding:3px 5px; border-radius:4px; background:rgba(0,0,0,.75); color:#fff; }
+        .pf-pv-row { display:flex; gap:12px; margin-top:14px; }
+        .pf-pv-av { width:36px; height:36px; flex-shrink:0; border-radius:50%; overflow:hidden; background:var(--la-chip, #27272a); display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:600; color:var(--la-text); }
+        .pf-pv-av img { width:100%; height:100%; object-fit:cover; }
+        .pf-pv-title { margin:0; font-size:14px; font-weight:600; line-height:1.4; color:var(--la-text); overflow-wrap:anywhere; }
+        .pf-pv-by { margin:4px 0 0; font-size:12px; color:var(--la-dim); }
+        .pf-pv-desc { margin-top:14px; padding:12px 14px; border-radius:10px; background:var(--la-chip, rgba(255,255,255,.04)); font-size:12.5px; line-height:1.6; color:var(--la-sub); white-space:pre-line; overflow-wrap:anywhere; max-height:260px; overflow:auto; }
+        .pf-pv-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+        .pf-pv-tags span { font-size:11px; padding:3px 9px; border-radius:999px; border:1px solid var(--la-line); color:var(--la-sub); }
+        .pf-pv-note { margin:14px 0 0; font-size:11.5px; line-height:1.5; color:var(--la-dim); }
+        @media (max-width: 640px) {
+            .pf-id { flex-direction:column; text-align:center; padding:20px 16px; gap:14px; }
+            .pf-id-top, .pf-id-meta, .pf-id-acts { justify-content:center; }
+            .pf-id-top { flex-wrap:wrap; }
+            .pf-id-name { white-space:normal; }
+            .pf-sec { padding:18px 16px; }
+            .pf-grid { grid-template-columns:1fr; }
+            .pf-bar { padding:14px 16px; }
+            .pf-bar .cam-btn { flex:1 1 100%; justify-content:center; }
+            .pf-pv { position:static; padding:16px; }
+        }
+    </style>
+    <style>
+        /* Share profile: the picture opens a card (photo, name, @username) that turns into a QR code to link accounts */
+        .pf-av.share { cursor:pointer; transition:transform .15s ease, box-shadow .15s ease; }
+        .pf-av.share:hover { transform:scale(1.03); box-shadow:0 0 0 1px var(--la-line), 0 0 0 4px color-mix(in srgb, var(--la-text) 10%, transparent); }
+        .pfq-wrap { position:fixed; inset:0; z-index:200; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(4,4,6,.78); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); opacity:0; transition:opacity .18s ease; }
+        .pfq-wrap.on { opacity:1; }
+        .pfq-wrap[hidden] { display:none; }
+        .pfq-card { position:relative; width:min(360px, 100%); border-radius:28px; overflow:hidden; background:#161618; box-shadow:0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06); transform:translateY(8px) scale(.98); transition:transform .22s cubic-bezier(.2,.8,.2,1); color:#fafafa; font-family:Inter,ui-sans-serif,system-ui,sans-serif; }
+        .pfq-wrap.on .pfq-card { transform:none; }
+        .pfq-top { position:relative; aspect-ratio:1 / 1.06; background:#0e0e10; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+        .pfq-top > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition:filter .3s ease, transform .3s ease; }
+        .pfq-top > img.logo { object-fit:contain; padding:22%; box-sizing:border-box; }
+        .pfq-ini { font-size:96px; font-weight:600; color:#3f3f46; }
+        .pfq-top::before { content:''; position:absolute; inset:0 0 auto 0; height:42%; background:linear-gradient(rgba(0,0,0,.55), transparent); z-index:1; pointer-events:none; }
+        .pfq-name { position:absolute; top:22px; left:24px; right:64px; z-index:2; margin:0; font-size:22px; font-weight:600; letter-spacing:-.01em; line-height:1.2; text-shadow:0 1px 12px rgba(0,0,0,.4); overflow-wrap:anywhere; }
+        .pfq-x { position:absolute; top:16px; right:16px; z-index:3; width:34px; height:34px; border-radius:50%; border:0; background:rgba(0,0,0,.45); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:18px; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+        .pfq-x:hover { background:rgba(0,0,0,.65); }
+        .pfq-qr { position:absolute; inset:0; z-index:2; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:64px 24px 20px; opacity:0; pointer-events:none; transition:opacity .25s ease; }
+        .pfq-tile { width:62%; aspect-ratio:1; border-radius:20px; background:#fff; padding:12px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; color:#71717a; font-size:12px; text-align:center; box-shadow:0 12px 40px rgba(0,0,0,.45); }
+        .pfq-tile svg { width:100%; height:100%; display:block; }
+        .pfq-qr p { margin:0; font-size:13px; line-height:1.45; text-align:center; color:rgba(255,255,255,.82); max-width:250px; text-shadow:0 1px 8px rgba(0,0,0,.5); }
+        .pfq-card.qr .pfq-top > img { filter:blur(18px) brightness(.38); transform:scale(1.15); }
+        .pfq-card.qr .pfq-ini { opacity:0; }
+        .pfq-card.qr .pfq-qr { opacity:1; pointer-events:auto; }
+        .pfq-bar { display:flex; align-items:center; gap:12px; padding:16px 16px 16px 18px; background:#1c1c1f; }
+        .pfq-av { width:44px; height:44px; border-radius:50%; overflow:hidden; flex-shrink:0; background:#27272a; box-shadow:0 0 0 2px #3f3f46; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:16px; color:#fafafa; }
+        .pfq-av img { width:100%; height:100%; object-fit:cover; }
+        .pfq-av img.logo { object-fit:contain; padding:16%; box-sizing:border-box; background:#18181b; }
+        .pfq-who { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+        .pfq-who strong { font-size:15px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .pfq-who small { font-size:12.5px; color:#8a8a93; }
+        .pfq-btn { flex-shrink:0; display:inline-flex; align-items:center; gap:8px; height:44px; padding:0 18px; border-radius:14px; border:0; background:#2a2a2e; color:#fafafa; font:500 15px/1 Inter,ui-sans-serif,system-ui,sans-serif; cursor:pointer; transition:background .15s ease; }
+        .pfq-btn:hover { background:#34343a; }
+        .pfq-btn iconify-icon { font-size:18px; }
+    </style>
+</head>
+<body class="font-sans antialiased bg-background text-foreground overflow-hidden h-screen w-screen flex selection:bg-primary selection:text-black">
+    <div id="sidebar-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/90 z-40 hidden backdrop-blur-md opacity-0 transition-opacity duration-300"></div>
+    <aside id="sidebar" class="w-64 border-r border-[#27272a] bg-[#0a0a0a] flex flex-col transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 shrink-0 h-full"></aside>
+    <main class="flex-1 flex flex-col overflow-hidden relative w-full bg-[#050505]">
+        <header class="la-topbar h-16 flex items-center px-4 md:px-8 border-b border-[#27272a] bg-[#050505] shrink-0 justify-between w-full z-40">
+            <div class="flex items-center gap-2 md:gap-3 min-w-0"><button type="button" onclick="toggleSidebar()" class="la-menu-btn" aria-label="Open menu"><iconify-icon icon="solar:hamburger-menu-linear"></iconify-icon></button>
+                <span id="venue-breadcrumb" class="text-zinc-600 text-[10px] font-mono uppercase tracking-[0.3em] hidden md:inline"></span>
+                <h1 class="text-[10px] font-mono uppercase tracking-[0.2em] md:tracking-[0.3em] text-[#39FF14] font-bold m-0 truncate">PROFILE</h1>
+            </div>
+            <div class="flex items-center gap-4 shrink-0">
+                <button id="venue-avatar" class="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center font-bold text-xs shrink-0"></button>
+            </div>
+        </header>
+        <div class="flex-1 w-full overflow-y-auto no-scrollbar">
+            <div class="la-page">
+                <div class="pf-head">
+                    <p class="pf-eyebrow">Your account</p>
+                    <h3 class="pf-h">Profile</h3>
+                    <p class="pf-sub">Your picture, name, @username and what you play. They fill in the title, description and tags of every set published to YouTube and SoundCloud, so people searching find it.</p>
+                </div>
+                <section class="pf-id" aria-label="Profile picture">
+                    <div class="pf-av" id="pf-av"><span id="pf-av-ini">?</span><span class="pf-av-busy">Uploading…</span></div>
+                    <div class="pf-id-main">
+                        <div class="pf-id-top"><span class="pf-id-name" id="pf-id-name">&nbsp;</span><span class="pf-chip" id="pf-type">—</span></div>
+                        <div class="pf-id-meta"><span id="pf-id-handle"></span></div>
+                        <div class="pf-id-acts" id="pf-photo-acts">
+                            <button type="button" class="cam-btn ghost" id="pf-photo-btn"><span>Change photo</span></button>
+                            <input type="file" id="pf-photo-in" accept="image/png,image/jpeg,image/webp" hidden>
+                            <small id="pf-photo-msg">A square photo or logo, JPG, PNG or WebP. It shows on Team, in the menu and on your sets.</small>
+                        </div>
+                    </div>
+                </section>
+                <div class="pf-wrap">
+                    <form class="pf-card" id="pf-form" autocomplete="off" novalidate>
+                        <div class="pf-sec">
+                            <p class="pf-sec-h">Identity</p>
+                            <p class="pf-sec-p">How you show across local / assets™, and how venues and labels find you.</p>
+                            <div class="pf-grid">
+                                <label class="pf-field"><span>Name</span><input name="name" maxlength="60" placeholder="e.g. Artist Name" required><small>As it shows everywhere: titles, Brand Kit, invites.</small></label>
+                                <label class="pf-field"><span>@username</span><div class="pf-at"><input name="username" maxlength="30" placeholder="yourname" autocapitalize="off" spellcheck="false"></div><small id="pf-u-msg">How venues and labels find you to link your account.</small></label>
+                                <div class="pf-field" id="pf-email-f" hidden><span>Email</span><span class="pf-static" id="pf-email"></span><small>The Google account you sign in with.</small></div>
+                            </div>
+                        </div>
+                        <div class="pf-sec" data-music>
+                            <p class="pf-sec-h">Music</p>
+                            <p class="pf-sec-p">Used for the SoundCloud genre, the tags and the title of each set.</p>
+                            <div class="pf-grid">
+                                <label class="pf-field"><span>City</span><input name="city" maxlength="60" placeholder="e.g. London"><small>Where you're based: added to the title and tags.</small></label>
+                                <label class="pf-field"><span>Genres</span><input name="genres" maxlength="120" placeholder="e.g. House, Disco, Afro house"><small>Comma separated, the main one first.</small></label>
+                                <div class="pf-field wide"><div class="pf-genres" id="pf-genres"></div></div>
+                            </div>
+                        </div>
+                        <div class="pf-sec" data-music>
+                            <p class="pf-sec-h">About</p>
+                            <p class="pf-sec-p">Added under each set's description.</p>
+                            <div class="pf-grid">
+                                <label class="pf-field wide"><span>Bio <em id="pf-bio-n">0 / 600</em></span><textarea name="bio" maxlength="600" rows="4" placeholder="A few lines about you, in your own words."></textarea></label>
+                                <label class="pf-field wide"><span>Links <em>up to 6</em></span><textarea name="links" rows="3" placeholder="https://instagram.com/yourname&#10;https://soundcloud.com/yourname"></textarea><small>One per line: Instagram, website, Resident Advisor… Listed under "Follow".</small></label>
+                            </div>
+                        </div>
+                        <div class="pf-bar"><span class="pf-msg" id="pf-msg"></span><button type="submit" class="cam-btn primary" id="pf-save"><span>Save profile</span></button></div>
+                    </form>
+                    <aside class="pf-card pf-pv" aria-live="polite">
+                        <p class="pf-pv-label">How a set reads on YouTube</p>
+                        <div class="pf-pv-thumb" id="pv-stage"><b id="pv-thumb"></b><i id="pv-dur">1:02:14</i></div>
+                        <div class="pf-pv-row">
+                            <span class="pf-pv-av" id="pv-av"></span>
+                            <div style="min-width:0"><p class="pf-pv-title" id="pv-title"></p><p class="pf-pv-by" id="pv-by"></p></div>
+                        </div>
+                        <div class="pf-pv-desc" id="pv-desc"></div>
+                        <div class="pf-pv-tags" id="pv-tags"></div>
+                        <p class="pf-pv-note">An example set from today. Any of it can still be changed before each one is published.</p>
+                    </aside>
+                </div>
+            </div>
+        </div>
+    </main>
+    <script type="module">
+        import { upload } from 'https://cdn.jsdelivr.net/npm/@vercel/blob@2.8.2/client/+esm';
+        window.blobUpload = upload;
+    </script>
+    <script>
+        function toggleSidebar() {
+            var sidebar = document.getElementById('sidebar'), overlay = document.getElementById('sidebar-overlay');
+            if (sidebar.classList.contains('-translate-x-full')) { sidebar.classList.remove('-translate-x-full'); overlay.classList.remove('hidden'); setTimeout(function() { overlay.classList.add('opacity-100'); }, 10); }
+            else { sidebar.classList.add('-translate-x-full'); overlay.classList.add('opacity-0'); setTimeout(function() { overlay.classList.add('hidden'); }, 300); }
+        }
+        function laFetch(url, opts) {
+            var sess = {}; try { sess = JSON.parse(localStorage.getItem('la_admin') || '{}'); } catch (_) {}
+            opts = Object.assign({}, opts); opts.headers = Object.assign({}, opts.headers);
+            if (sess.webToken) opts.headers['Authorization'] = 'Bearer ' + sess.webToken;
+            return fetch(url, opts);
+        }
+        (function() {
+            try { var s = JSON.parse(localStorage.getItem('la_admin') || '{}'); var v = (s.venue || '').toUpperCase();
+                window.laSetBreadcrumb(document.getElementById('venue-breadcrumb'), v); document.getElementById('venue-avatar').textContent = (v || '?').charAt(0); } catch (_) {}
+        })();
+
+        var f = document.getElementById('pf-form'), msg = document.getElementById('pf-msg'), uMsg = document.getElementById('pf-u-msg');
+        var _p = null, _uOk = true, _uT;
+        var TYPE = { artist: 'Artist', venue: 'Venue', label: 'Record label', management: 'Management' };
+        var HANDLE = /^[a-z0-9](?:[a-z0-9._]{1,28})[a-z0-9]$/;
+        var escH = function(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+        var cleanU = function(v) { return String(v || '').trim().replace(/^@+/, '').toLowerCase(); };
+        var post = async function(body) {
+            var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            var d = await r.json().catch(function() { return {}; }); if (!r.ok) throw new Error(d.error || r.status);
+            return d;
+        };
+
+        // The example set, built the way the publish window builds it (dashboard.html, publishDefaults)
+        function preview() {
+            var name = f.name.value.trim() || 'Your name', city = f.city.value.trim(), bio = f.bio.value.trim();
+            var genres = f.genres.value.split(',').map(function(x) { return x.trim(); }).filter(Boolean);
+            var links = f.links.value.split(/[\s,]+/).map(function(x) { return x.trim(); }).filter(function(x) { return /^https?:\/\//i.test(x); }).slice(0, 6);
+            var artistAcct = !_p || _p.type === 'artist';
+            var artist = artistAcct ? name.toUpperCase() : 'ARTIST NAME', venue = artistAcct ? 'VENUE NAME' : name.toUpperCase();
+            var day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+            var tag = function(t) { return '#' + String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '').toLowerCase(); };
+            document.getElementById('pv-title').textContent = (artist + ' @ ' + venue + (city ? ', ' + city : '') + ' · ' + day).slice(0, 100);
+            document.getElementById('pv-thumb').textContent = artist;
+            document.getElementById('pv-by').textContent = (artistAcct ? artist : venue) + (genres.length ? ' · ' + genres[0] : '');
+            // The header card and the genre chips follow what's typed
+            var shown = f.name.value.trim() || (_p && _p.name) || 'Your name';
+            document.getElementById('pf-id-name').textContent = shown;
+            var u = cleanU(f.username.value) || (_p && _p.username) || '';
+            document.getElementById('pf-id-handle').textContent = u ? '@' + u : 'No @username yet';
+            document.getElementById('pf-genres').innerHTML = genres.slice(0, 12).map(function(g) { return '<span>' + escH(g) + '</span>'; }).join('');
+            document.getElementById('pf-bio-n').textContent = f.bio.value.length + ' / 600';
+            paintPhoto();
+            document.getElementById('pv-desc').textContent = [artist + ' live at ' + venue + (city ? ', ' + city : '') + ', ' + day + '.']
+                .concat(genres.length ? ['Genres: ' + genres.join(', ')] : [])
+                .concat(bio ? ['', bio] : [])
+                .concat(links.length ? ['', 'Follow:'].concat(links) : [])
+                .concat(['', ['#djset'].concat(genres.slice(0, 1).map(tag), city ? [tag(city)] : []).join(' ')]).join('\n');
+            var tags = [artist, venue].concat(city ? [city] : [], genres, ['DJ set', 'live DJ set']);
+            document.getElementById('pv-tags').innerHTML = tags.map(function(t) { return '<span>' + escH(t) + '</span>'; }).join('');
+        }
+
+        function seeThrough(img) {
+            try {
+                var c = document.createElement('canvas'), n = 24; c.width = n; c.height = n;
+                var ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0, n, n);
+                var d = ctx.getImageData(0, 0, n, n).data, clear = 0;
+                for (var i = 3; i < d.length; i += 4) if (d[i] < 40) clear++;
+                return clear / (n * n) >= 0.05;
+            } catch (_) { return false; }
+        }
+        // The profile picture: in the header card and on the example set; initials until there is one
+        function paintPhoto() {
+            var name = f.name.value.trim() || (_p && _p.name) || '?';
+            var ini = name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase() || '?';
+            var url = _p && _p.photo ? (window.laMux ? laMux(_p.photo) : _p.photo) : '';
+            var pic = function(el) {
+                var img = el.querySelector('img');
+                if (!url) { if (img) img.remove(); return false; }
+                if (!img || img.dataset.src !== url) {
+                    if (img) img.remove(); img = new Image(); img.alt = ''; img.dataset.src = url; img.crossOrigin = 'anonymous';
+                    // A logo (from the Logos folder, or any picture with a see-through background) sits whole inside
+                    // the circle, as on Team; a photo fills it
+                    if (/\/logos\//.test(decodeURIComponent(_p.photo || ''))) img.className = 'logo';
+                    img.onload = function() { if (!img.className && seeThrough(img)) img.className = 'logo'; };
+                    img.onerror = function() { if (img.crossOrigin) { img.removeAttribute('crossorigin'); img.src = url; return; } img.remove(); _p.photo = ''; paintPhoto(); };
+                    img.src = url; el.insertBefore(img, el.firstChild);
+                }
+                return true;
+            };
+            var big = document.getElementById('pf-av'), iniEl = document.getElementById('pf-av-ini');
+            iniEl.textContent = ini; iniEl.hidden = pic(big);
+            var small = document.getElementById('pv-av');
+            if (url) { if (!small.querySelector('img')) small.textContent = ''; pic(small); } else small.textContent = ini;
+        }
+        document.getElementById('pf-photo-btn').addEventListener('click', function() { document.getElementById('pf-photo-in').click(); });
+        document.getElementById('pf-photo-in').addEventListener('change', async function() {
+            var file = this.files && this.files[0]; this.value = '';
+            if (!file || !_p || !_p.photoAt) return;
+            var pm = document.getElementById('pf-photo-msg'), av = document.getElementById('pf-av'), btn = document.getElementById('pf-photo-btn');
+            if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { pm.className = 'bad'; pm.textContent = 'Use a JPG, PNG or WebP image.'; return; }
+            if (file.size > 15 * 1024 * 1024) { pm.className = 'bad'; pm.textContent = 'That image is over 15 MB. Try a smaller one.'; return; }
+            if (!window.blobUpload) { pm.className = 'bad'; pm.textContent = 'Still loading. Try again in a moment.'; return; }
+            av.classList.add('busy'); btn.disabled = true; pm.className = ''; pm.textContent = 'Uploading…';
+            try {
+                var sess = JSON.parse(localStorage.getItem('la_admin') || '{}');
+                var safe = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+/, '').slice(-80) || 'photo.jpg';
+                var up = await window.blobUpload(_p.photoAt + safe, file, { access: _p.privateStore ? 'private' : 'public', handleUploadUrl: '/api/brand', headers: { Authorization: 'Bearer ' + sess.webToken } });
+                // A file in the private store keeps the Brand Kit's usual address (its path), as Brand Kit does
+                var url = up && _p.privateStore && up.pathname ? 'https://puws5w9zdemfusjd.public.blob.vercel-storage.com/' + up.pathname.split('/').map(encodeURIComponent).join('/') : up.url;
+                var d = await post({ action: 'setPhoto', url: url });
+                _p.photo = d.url || url; paintPhoto();
+                pm.className = 'ok'; pm.textContent = 'Photo saved. It also shows in your Brand Kit.';
+            } catch (e) { pm.className = 'bad'; pm.textContent = 'Could not upload: ' + e.message; }
+            av.classList.remove('busy'); btn.disabled = false;
+        });
+        f.addEventListener('input', function(e) { if (e.target.name !== 'username') { msg.textContent = ''; msg.className = 'pf-msg'; } preview(); });
+
+        // @username: checked as it's typed
+        f.username.addEventListener('input', function() {
+            clearTimeout(_uT);
+            var u = cleanU(f.username.value);
+            if (!u || u === (_p && _p.username)) { _uOk = true; uMsg.className = ''; uMsg.textContent = 'How venues and labels find you to link your account.'; return; }
+            if (!HANDLE.test(u)) { _uOk = false; uMsg.className = 'bad'; uMsg.textContent = 'Use 3 to 30 letters, numbers, dots or underscores.'; return; }
+            _uOk = false; uMsg.className = ''; uMsg.textContent = 'Checking…';
+            _uT = setTimeout(async function() {
+                try { var d = await post({ action: 'checkUsername', username: u });
+                    if (cleanU(f.username.value) !== u) return;
+                    _uOk = !!d.available; uMsg.className = d.available ? 'ok' : 'bad'; uMsg.textContent = d.available ? '@' + u + ' is free' : '@' + u + ' is already taken';
+                } catch (e) { uMsg.className = 'bad'; uMsg.textContent = e.message; }
+            }, 350);
+        });
+
+        async function load() {
+            try {
+                var r = await laFetch('/api/brand?profile=1', { cache: 'no-store' }), d = await r.json();
+                if (!r.ok) throw new Error(d.error || r.status);
+                _p = d;
+                f.name.value = d.name || ''; f.username.value = d.username || ''; f.city.value = d.city || '';
+                f.genres.value = d.genres || ''; f.bio.value = d.bio || ''; f.links.value = d.links || '';
+                document.getElementById('pf-type').textContent = d.self ? 'Viewer' : TYPE[d.type] || 'Venue';
+                document.getElementById('pf-photo-acts').hidden = !d.photoAt;
+
+                // An invited artist: their name is the one the venue or label gave them; the rest is theirs, and every
+                // venue and label they play for publishes their sets with it
+                // A Viewer seat: their own account, their name and @username only
+                if (d.self) {
+                    document.querySelector('.pf-eyebrow').textContent = 'Your account';
+                    document.querySelector('.pf-sub').textContent = 'Your name and @username, as the team sees them. The account\'s own details are kept by its owners and admins.';
+                    f.querySelectorAll('[data-music]').forEach(function(el) { el.hidden = true; });
+                    document.getElementById('pf-email').textContent = d.email; document.getElementById('pf-email-f').hidden = false;
+                    f.name.nextElementSibling.textContent = 'Shown with your @username, e.g. on the Team page.';
+                    var pv = document.querySelector('.pf-wrap > aside'); if (pv) pv.hidden = true;
+                    document.querySelector('.pf-wrap').style.gridTemplateColumns = 'minmax(0, 760px)';
+                    document.getElementById('pf-save').querySelector('span').textContent = 'Save';
+                }
+                if (d.viewing) { Array.prototype.forEach.call(f.elements, function(el) { if (el.name) el.readOnly = true; }); document.getElementById('pf-save').hidden = true; uMsg.textContent = 'You\'re viewing as this artist: their Profile is theirs to fill in.'; }
+                if (d.member) {
+                    f.name.nextElementSibling.textContent = 'Your artist name: every venue and label you play for shows it.';
+                    if (d.held) {
+                        // One of this account's own artists or labels (no login of its own): the account fills it in.
+                        // Its name is the folder's (renamed in Brand Kit), and it has no @username until it signs up
+                        var who = d.type === 'label' ? 'label' : 'artist';
+                        f.name.readOnly = true; f.name.nextElementSibling.textContent = 'Rename this ' + who + ' in Brand Kit.';
+                        f.username.closest('.pf-field').hidden = true;
+                        document.querySelector('.pf-sub').textContent = 'This ' + who + '’s picture and what they play. Your sets for them go to YouTube and SoundCloud with it: genres, city, bio and links in every title, description and tags.';
+                    } else
+                    document.querySelector('.pf-sub').textContent = 'Your @username and what you play. The venues and labels you play for publish your sets to YouTube and SoundCloud with it, and so do you: genres, city, bio and links in every title, description and tags.';
+                }
+            } catch (e) { msg.className = 'pf-msg bad'; msg.textContent = 'Could not load your profile: ' + e.message; }
+            preview();
+        }
+
+        // The example set plays a short loop of the latest session's DJ moment (as the dashboard banner picks it),
+        // with its real length: what a published set looks like
+        async function previewLoop() {
+            try {
+                var r = await laFetch('/api/list-assets'); if (!r.ok) return;
+                var list = await r.json(); list = Array.isArray(list) ? list : (list.data || list.assets || []);
+                var artistOf = function(a) {
+                    var pt = a.passthrough || '';
+                    try { var o = JSON.parse(pt); if (o && o.artist) return ['AUDIO', 'SOCIAL', 'THUMB'].indexOf(String(o.camera || '').toUpperCase()) >= 0 ? '' : o.artist; } catch (_) {}
+                    return pt && pt.indexOf(' // ') < 0 ? pt : '';
+                };
+                var sets = list.filter(function(a) { return a.status === 'ready' && (a.playback_ids || []).length && artistOf(a) && Number(a.duration) > 120; })
+                    .sort(function(a, b) { return Number(b.created_at) - Number(a.created_at); });
+                // An artist: their own latest set first
+                var me = String((_p && _p.name) || '').trim().toUpperCase();
+                var m = (me && (!_p || _p.type === 'artist' || _p.member) && sets.filter(function(a) { return String(artistOf(a)).trim().toUpperCase() === me; })[0]) || sets[0];
+                if (!m) return;
+                var pid = m.playback_ids[0].id, dur = Number(m.duration);
+                var t2 = Math.round(dur), h = Math.floor(t2 / 3600), mi = Math.floor(t2 % 3600 / 60), se = t2 % 60;
+                document.getElementById('pv-dur').textContent = (h ? h + ':' + String(mi).padStart(2, '0') : mi) + ':' + String(se).padStart(2, '0');
+                var shown = false, show = function(d) {
+                    if (shown) return; shown = true;
+                    var t = d && d.time != null ? Math.max(0, Math.min(d.time - 2, dur - 5)) : dur * 0.45, a0 = Math.round(t);
+                    var img = new Image(); img.alt = ''; img.className = 'pv-loop';
+                    if (d && d.focus) img.style.objectPosition = d.focus.x + '% ' + d.focus.y + '%';
+                    img.onload = function() { img.classList.add('on'); };
+                    // The whole loop is downloaded first, then shown: played while it was still arriving, its frames
+                    // trickled in and it looked slow. From memory it runs at full speed from the first frame
+                    laMux.whole('https://image.mux.com/' + pid + '/animated.webp?start=' + a0 + '&end=' + (a0 + 4) + '&width=640&fps=30').then(function(u) { img.src = u; });
+                    document.getElementById('pv-stage').insertBefore(img, document.getElementById('pv-stage').firstChild);
+                };
+                if (window.laDjSpot) { window.laDjSpot(m).then(show, function() { show(null); }); setTimeout(function() { show(null); }, 4000); } else show(null);
+            } catch (_) {}
+        }
+
+        f.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            var btn = document.getElementById('pf-save'), u = cleanU(f.username.value);
+            if (!f.name.value.trim() && !(_p && _p.member)) { msg.className = 'pf-msg bad'; msg.textContent = 'Add a name.'; f.name.focus(); return; }
+            if (_p && _p.viewing) u = _p.username || '';
+            if (u && u !== (_p && _p.username) && !_uOk) { msg.className = 'pf-msg bad'; msg.textContent = 'Choose a free @username first.'; f.username.focus(); return; }
+            btn.disabled = true; msg.className = 'pf-msg'; msg.textContent = 'Saving…';
+            try {
+                var d = _p && _p.self ? await post({ action: 'setPersonName', name: f.name.value })
+                    : await post({ action: 'setProfile', name: f.name.value, city: f.city.value, genres: f.genres.value, bio: f.bio.value, links: f.links.value });
+                if (u && u !== (_p && _p.username)) { var nu = await post({ action: 'setUsername', username: u }); d.username = nu.username; }
+                _p = Object.assign({}, _p, d, { username: d.username || (_p && _p.username) || '' });
+                f.links.value = d.links || '';
+                // The account's name shows in the side menu and the top bar
+                try { var s = JSON.parse(localStorage.getItem('la_admin') || '{}');
+                    // An invited artist: their new name is the one they're signed in as too
+                    if (s.member && _p && _p.member && d.name && !s.member.viewAs) { s.member.name = String(d.name).toUpperCase(); s.venue = s.member.name; localStorage.setItem('la_admin', JSON.stringify(s)); localStorage.setItem('la_venue_name', s.venue); if (window.applyVenueName) window.applyVenueName(); }
+                    if (!s.member && !(_p && _p.self)) { s.venue = d.name; localStorage.setItem('la_admin', JSON.stringify(s)); window.laSetBreadcrumb(document.getElementById('venue-breadcrumb'), d.name.toUpperCase()); } } catch (_) {}
+                msg.className = 'pf-msg ok'; msg.textContent = 'Saved. Your next sets on YouTube and SoundCloud use it.';
+                preview();
+            } catch (err) { msg.className = 'pf-msg bad'; msg.textContent = err.message; }
+            btn.disabled = false;
+        });
+        load().then(function() { if (!(_p && _p.self)) previewLoop(); });
+    </script>
+    <script>
+        // The Save bar stays pinned to the bottom of what you can see while the form scrolls, and shows whole at its end.
+        // On iPad the scroll area reached under the footer / the edge of the screen / Safari's bar, so the pinned bar
+        // sat partly out of sight over the last section: it's lifted by exactly the part of the scroll area that's hidden
+        (function() {
+            var raf = 0;
+            function place() {
+                raf = 0;
+                var bar = document.querySelector('.pf-bar'); if (!bar) return;
+                var sc = bar.parentElement;
+                while (sc && sc !== document.body && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+                if (!sc || sc === document.body) return;
+                var vv = window.visualViewport, see = vv ? vv.offsetTop + vv.height : window.innerHeight;
+                var foot = document.querySelector('.la-statusbar'), main = sc.closest('main');
+                if (foot && foot.offsetParent) see = Math.min(see, foot.getBoundingClientRect().top);
+                if (main) see = Math.min(see, main.getBoundingClientRect().bottom);
+                var hidden = Math.max(0, Math.round(sc.getBoundingClientRect().bottom - see));
+                bar.style.bottom = hidden + 'px';
+                var page = sc.querySelector('.la-page');
+                if (page) page.style.paddingBottom = hidden ? 'calc(' + (hidden + 24) + 'px + env(safe-area-inset-bottom))' : '';
+            }
+            function soon() { if (!raf) raf = requestAnimationFrame(place); }
+            ['resize', 'orientationchange', 'load'].forEach(function(e) { window.addEventListener(e, soon); });
+            if (window.visualViewport) { visualViewport.addEventListener('resize', soon); visualViewport.addEventListener('scroll', soon); }
+            document.addEventListener('scroll', soon, true);
+            if (document.readyState !== 'loading') soon(); else document.addEventListener('DOMContentLoaded', soon);
+            setTimeout(soon, 600); setTimeout(soon, 2000);
+        })();
+    </script>
+    <!-- Share profile (the picture): photo, name and @username; QR code turns the photo into a code to link accounts -->
+    <div class="pfq-wrap" id="pfq" hidden>
+        <div class="pfq-card" id="pfq-card" role="dialog" aria-modal="true" aria-labelledby="pfq-name">
+            <div class="pfq-top" id="pfq-top">
+                <span class="pfq-ini" id="pfq-ini"></span>
+                <h2 class="pfq-name" id="pfq-name"></h2>
+                <button type="button" class="pfq-x" id="pfq-x" aria-label="Close"><iconify-icon icon="material-symbols:close-rounded"></iconify-icon></button>
+                <div class="pfq-qr"><div class="pfq-tile" id="pfq-tile">Making your code…</div><p id="pfq-cap"></p></div>
+            </div>
+            <div class="pfq-bar">
+                <div class="pfq-av" id="pfq-av"></div>
+                <div class="pfq-who"><strong id="pfq-handle"></strong><small id="pfq-kind"></small></div>
+                <button type="button" class="pfq-btn" id="pfq-btn"><iconify-icon icon="material-symbols:qr-code-2-rounded"></iconify-icon><span>QR code</span></button>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function() {
+        var wrap = document.getElementById('pfq'), card = document.getElementById('pfq-card'), av = document.getElementById('pf-av');
+        var btn = document.getElementById('pfq-btn'), tile = document.getElementById('pfq-tile'), cap = document.getElementById('pfq-cap');
+        var made = null, KIND = { artist: 'Artist', venue: 'Venue', label: 'Record label', management: 'Management' };
+        var shareable = function() { return _p && !_p.self && !_p.viewing && !_p.held; };
+        var loadQr = function() {
+            if (window.qrcode) return Promise.resolve(window.qrcode);
+            return new Promise(function(ok, bad) { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; sc.onload = function() { ok(window.qrcode); }; sc.onerror = bad; document.head.appendChild(sc); });
+        };
+        // Who links with whom when scanned: told on the code, in their words
+        var capFor = function(k) {
+            return k === 'artist' ? 'Scan with a record label or venue account on local / assets™ to join their artists.'
+                : k === 'label' ? 'Scan to link: venues add you as their record label, and artists join your roster.'
+                : 'Scan with an artist or record label account on local / assets™ to join this venue.';
+        };
+        var picInto = function(el, big) {
+            var src = av.querySelector('img'); el.querySelectorAll('img').forEach(function(i) { i.remove(); });
+            if (!src) return false;
+            var img = new Image(); img.alt = ''; img.src = src.currentSrc || src.src; if (src.className) img.className = src.className;
+            el.insertBefore(img, el.firstChild); return true;
+        };
+        // The code: made once per opening (it lasts an hour, and works once)
+        function makeCode() {
+            tile.textContent = 'Making your code…';
+            made = laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'qrShare' }) })
+                .then(function(r) { return r.json().then(function(d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
+                .then(function(d) {
+                    return loadQr().then(function(qrcode) {
+                        var q = qrcode(0, 'M'); q.addData(location.origin + '/add?t=' + d.token); q.make();
+                        tile.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+                        return d;
+                    });
+                })
+                .catch(function(e) { made = null; tile.textContent = 'Could not make the code: ' + e.message; });
+        }
+        function open() {
+            if (!shareable()) return;
+            var name = (_p.name || document.getElementById('pf-id-name').textContent || '').trim();
+            document.getElementById('pfq-name').textContent = name;
+            var ini = document.getElementById('pfq-ini'); ini.textContent = (name || '?').charAt(0).toUpperCase();
+            ini.hidden = picInto(document.getElementById('pfq-top'));
+            var sm = document.getElementById('pfq-av'); sm.textContent = ''; if (!picInto(sm)) sm.textContent = ini.textContent;
+            document.getElementById('pfq-handle').textContent = _p.username ? '@' + _p.username : name;
+            document.getElementById('pfq-kind').textContent = KIND[_p.type] || 'Venue';
+            cap.textContent = capFor(_p.type);
+            card.classList.remove('qr'); btn.querySelector('span').textContent = 'QR code';
+            made = null;
+            wrap.hidden = false; requestAnimationFrame(function() { wrap.classList.add('on'); });
+            document.addEventListener('keydown', esc);
+        }
+        function close() {
+            wrap.classList.remove('on'); document.removeEventListener('keydown', esc);
+            setTimeout(function() { wrap.hidden = true; }, 180);
+        }
+        function esc(e) { if (e.key === 'Escape') close(); }
+        btn.addEventListener('click', function() {
+            var on = card.classList.toggle('qr');
+            btn.querySelector('span').textContent = on ? 'Photo' : 'QR code';
+            btn.querySelector('iconify-icon').setAttribute('icon', on ? 'material-symbols:account-circle' : 'material-symbols:qr-code-2-rounded');
+            if (on && !made) makeCode();
+        });
+        document.getElementById('pfq-x').addEventListener('click', close);
+        wrap.addEventListener('click', function(e) { if (e.target === wrap) close(); });
+        av.addEventListener('click', open);
+        av.setAttribute('role', 'button'); av.setAttribute('tabindex', '0'); av.setAttribute('aria-label', 'Share profile');
+        av.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+        // Shown as something to press once the profile is known to be shareable
+        var t = setInterval(function() { if (_p) { clearInterval(t); av.classList.toggle('share', shareable()); if (shareable()) av.title = 'Share profile'; } }, 200);
+    })();
+    </script>
+</body>
+</html>

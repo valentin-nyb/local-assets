@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { getWebSessionAuth } from './_venues.js';
+import { getWebSessionAuth, labelUploads } from './_venues.js';
 import crypto from 'crypto';
 import { createClient } from 'redis';
 import { intakeKey } from './_verticals.js';
@@ -22,6 +22,8 @@ export default async function handler(req, res) {
 
   const jobId  = crypto.randomBytes(8).toString('hex');
   const artist = artistName.toUpperCase().trim();
+  // A record label with access: only its own artists' sets
+  if (session.member && !labelUploads(session.member, artist)) return res.status(403).json({ error: 'Only the account can do this' });
 
   // Vertical clips are cut by api/vertical-clips.js with this account's own Mux keys, once the
   // recording is ready (the old worker, which used shared keys, is retired).

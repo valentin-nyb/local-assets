@@ -21,9 +21,9 @@ const ASSETS = [
   { id: 'cam1', status: 'ready', duration: 3600, created_at: String(now), passthrough: 'DJ ONE // CAM1', playback_ids: [{ id: 'pk' }], tracks },
 ];
 const SESSIONS = {
-  client: { role: 'client', venueSlug: 'CAFE-1001', venue: 'CAFE 1001', name: 'CAFE 1001', email: 'client@example.com' },
+  client: { role: 'client', venueSlug: 'EXAMPLE-VENUE', venue: 'EXAMPLE VENUE', name: 'EXAMPLE VENUE', email: 'client@example.com' },
   admin: { role: 'admin', venueSlug: 'local-assets-admin', venue: 'local / assets', name: 'local / assets', email: 'info@local-assets.com' },
-  member: { role: 'client', venueSlug: 'CAFE-1001', venue: 'CAFE 1001', name: 'CAFE 1001', email: 'artist@example.com', member: { name: 'DJ ONE' } },
+  member: { role: 'client', venueSlug: 'EXAMPLE-VENUE', venue: 'EXAMPLE VENUE', name: 'EXAMPLE VENUE', email: 'artist@example.com', member: { name: 'DJ ONE' } },
 };
 
 // Collects the page's own uncaught errors (cross-origin scripts only ever report "Script error.") and prints them
@@ -38,19 +38,20 @@ before(async () => {
     if (u.pathname.startsWith('/api/')) {
       r.setHeader('Content-Type', 'application/json');
       if (u.pathname === '/api/list-assets') return r.end(JSON.stringify(u.searchParams.get('only') === 'thumbs' ? [] : ASSETS));
-      if (u.pathname === '/api/switch-venue') return r.end(JSON.stringify({ ok: true, accepted: true, version: 'test' }));
+      if (u.pathname === '/api/switch-venue') return r.end(JSON.stringify({ ok: true, accepted: true, version: 'test', ...(q.headers.authorization === 'Bearer viewer' ? { viewer: true, role: 'viewer' } : {}) }));
       return r.end('{}');
     }
     if (u.pathname === '/__as') {   // signs in as the given account, then opens the page
-      const s = { ts: Date.now(), webToken: 'test', venues: [], ...SESSIONS[u.searchParams.get('who')] };
+      const who = u.searchParams.get('who'), s = { ts: Date.now(), webToken: who === 'viewer' ? 'viewer' : 'test', venues: [], ...(SESSIONS[who] || SESSIONS.client) };
       r.setHeader('Content-Type', 'text/html');
-      return r.end(`<script>localStorage.setItem('la_admin',${JSON.stringify(JSON.stringify(s))});location.replace(${JSON.stringify('/' + u.searchParams.get('p'))})</script>`);
+      return r.end(`<script>localStorage.setItem('la_admin',${JSON.stringify(JSON.stringify(s))});${who === 'viewer' ? `localStorage.setItem('la_viewer','${s.venueSlug}');` : `localStorage.removeItem('la_viewer');`}location.replace(${JSON.stringify('/' + u.searchParams.get('p'))})</script>`);
     }
     const f = path.join('.', decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname));
     if (!path.extname(f) && fs.existsSync(f + '.html')) return r.writeHead(302, { Location: u.pathname + '.html' + u.search }).end();   // clean URLs, as on Vercel
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(''); }
     let body = fs.readFileSync(f);
     if (f.endsWith('.html')) body = String(body).replace(/<head[^>]*>/i, m => m + PROBE);
+    if (f.endsWith('.html')) { const i = String(body).toLowerCase().lastIndexOf('</body>'); if (i >= 0) body = String(body).slice(0, i) + VISIBLE + String(body).slice(i); }   // the page's own end (a script may hold the words)
     const type = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' }[path.extname(f)];
     if (type) r.setHeader('Content-Type', type);
     r.end(body);
@@ -86,3 +87,19 @@ for (const who of Object.keys(SESSIONS)) {
     assert.deepEqual(Object.fromEntries(results.filter(([, e]) => e.length)), {});
   });
 }
+
+// A Viewer seat (Team): on every page they open, nothing that changes anything is left to press
+const CHANGE = /^\s*(\+|upload|delete|remove|invite|add|edit|change|save|apply|watermark|set |use as|rename|move|connect|disconnect|publish|create|new )/i;
+const SAFE = /download|open|play|view|watch|copy link|close|not now|keep|log out|see more|mark all/i;
+const VISIBLE = `<script>setTimeout(function(){var out=[];document.querySelectorAll('button, a.cam-btn, [role=button]').forEach(function(b){if(b.closest('#sidebar, .lad-panel, [id^="la-acct"], .la-acct-menu'))return;var r=b.getBoundingClientRect(),cs=getComputedStyle(b);if(!r.width||!r.height||cs.visibility==='hidden'||cs.display==='none')return;var t=(b.textContent||'').trim()||b.getAttribute('aria-label')||b.title||'';if(t&&${CHANGE}.test(t)&&!${SAFE}.test(t))out.push(t.slice(0,40))});var p=document.createElement('pre');p.id='LA_VIS';p.textContent=JSON.stringify(out);document.body.appendChild(p)},7000)</script>`;
+test('a Viewer sees no button that changes something', { skip: !CHROME && !process.env.CI && 'no Chrome on this machine' }, async () => {
+  const seen = {};
+  for (const page of ['dashboard.html', 'brand.html', 'team.html', 'contacts.html', 'docs.html']) {
+    const out = await new Promise((ok, bad) => execFile(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', '--virtual-time-budget=12000', '--dump-dom',
+      `http://127.0.0.1:${port}/__as?who=viewer&vis=1&p=${encodeURIComponent(page)}`], { timeout: 60000, maxBuffer: 64 << 20 }, (e, o) => (e && !o ? bad(e) : ok(String(o)))));
+    const m = out.match(/<pre id="LA_VIS">([^<]*)<\/pre>/);
+    const list = m ? JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&')) : ['(page never finished)'];
+    if (list.length) seen[page] = list;
+  }
+  assert.deepEqual(seen, {});
+});

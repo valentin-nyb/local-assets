@@ -104,7 +104,18 @@ ipcMain.handle('la:mac-unlink', (e, venue, slotId) => {
 async function handleLink(url) {
   let u
   try { u = new URL(url) } catch { return }
-  if (u.protocol !== SCHEME + ':' || u.hostname !== 'signed-in') return
+  if (u.protocol !== SCHEME + ':') return
+  // Connected YouTube or SoundCloud in the browser (api/youtube-callback.js): back to the Overview, showing it
+  if (u.hostname === 'connected') {
+    if (!win) createWindow()
+    win.show(); win.focus()
+    const p = u.searchParams.get('p') === 'soundcloud' ? 'soundcloud' : 'youtube'
+    const r = String(u.searchParams.get('r') || 'connected').replace(/[^a-z]/g, '')
+    await win.webContents.executeJavaScript("try{localStorage.setItem('la_oauth_out',String(Date.now()))}catch(e){}").catch(() => {})
+    win.loadURL(SITE + '/dashboard?' + p + '=' + r)
+    return
+  }
+  if (u.hostname !== 'signed-in') return
   if (!win) createWindow()
   win.show(); win.focus()
   const code = u.searchParams.get('code') || ''
@@ -208,7 +219,10 @@ async function startRelay(getToken) {
       const id = powerSaveBlocker.start('prevent-app-suspension')
       try { return await mc.runEdit(job, report) } finally { powerSaveBlocker.stop(id) }
     } }
-    relay = start({ auth: getToken, base: SITE, version: 'a™ ' + app.getVersion(), agent: 'a-tm', multicam, remoteOnly: true,
+    // Pro DJ Link tracklists: on when the account has them (the server says so)
+    let djlink = null
+    try { if (fs.existsSync(path.join(dir, 'la-djlink.mjs'))) djlink = await import(pathToFileURL(path.join(dir, 'la-djlink.mjs')).href) } catch (e) { console.error('[a™] Live Tracklist', e.message) }
+    relay = start({ auth: getToken, base: SITE, version: 'a™ ' + app.getVersion(), agent: 'a-tm', multicam, djlink, remoteOnly: true,
       log: (...a) => console.log('[a™ relay]', ...a) })
   } catch (e) { console.error('[a™] relay', e.message) }
 }

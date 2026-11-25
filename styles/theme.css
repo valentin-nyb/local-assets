@@ -502,13 +502,13 @@ h1:not(header h1), h2, h3,
     border: 1px solid color-mix(in srgb, var(--la-text) 24%, transparent);
 }
 /* Hover: outline buttons fill with their colour, filled buttons empty to their outline.
-   The fill is its own layer: it slides in from the left and leaves to the right, so moving quickly
-   across several buttons reads as one smooth wave, not a flicker. */
+   The fill is its own layer: it slides in from the left and back out the same way, so a quick hover
+   never makes it jump from one side to the other. */
 :root body :is(.cam-btn, .se-btn, .vs-btn, .lad-btn, .ing-btn, .bl-pay) {
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    transition: color .3s cubic-bezier(.65, 0, .35, 1), border-color .3s cubic-bezier(.65, 0, .35, 1), transform .15s ease;
+    transition: color .16s cubic-bezier(.2, 0, 0, 1), border-color .16s cubic-bezier(.2, 0, 0, 1), transform .15s ease;
 }
 :root body :is(.cam-btn, .se-btn, .vs-btn, .lad-btn, .ing-btn, .bl-pay)::before {
     content: "";
@@ -518,9 +518,10 @@ h1:not(header h1), h2, h3,
     border-radius: inherit;
     background: var(--la-btn-fill, var(--la-text));
     transform: scaleX(0);
-    transform-origin: right center;
-    transition: transform .42s cubic-bezier(.65, 0, .35, 1);
+    transform-origin: left center;
+    transition: transform .16s cubic-bezier(.2, 0, 0, 1);
     pointer-events: none;
+    will-change: transform;
 }
 :root body .cam-btn.bl-danger { --la-btn-fill: var(--la-bad, #ef4444); border: 1px solid color-mix(in srgb, var(--la-bad, #ef4444) 45%, transparent); }
 :root body :is(.cam-btn.primary, .se-btn.primary, .vs-btn.primary, .lad-btn.primary, .ing-btn, .bl-pay) { --la-btn-fill: var(--la-surface); border: 1px solid var(--la-accent); }
@@ -577,13 +578,13 @@ html:has(.cam-dialog:not(.hidden)), html:has(.cam-dialog:not(.hidden)) body { ov
     color: var(--la-bad, #ef4444) !important;
     border: 1px solid var(--la-bad, #ef4444) !important;
     --la-btn-fill: var(--la-bad, #ef4444);
-    transition: color .3s cubic-bezier(.65, 0, .35, 1), transform .15s ease !important;
+    transition: color .16s cubic-bezier(.2, 0, 0, 1), transform .15s ease !important;
 }
 html:not(.dark) body :is(.cam-btn, .pm-disconnect).la-danger { color: #dc2626 !important; border-color: #dc2626 !important; --la-btn-fill: #dc2626; }
 :root body .pm-disconnect.la-danger::before {
     content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit;
-    background: var(--la-btn-fill); transform: scaleX(0); transform-origin: right center;
-    transition: transform .42s cubic-bezier(.65, 0, .35, 1); pointer-events: none;
+    background: var(--la-btn-fill); transform: scaleX(0); transform-origin: left center;
+    transition: transform .16s cubic-bezier(.2, 0, 0, 1); pointer-events: none;
 }
 :root body :is(.cam-btn, .pm-disconnect).la-danger:active:not(:disabled) { transform: scale(.97); }
 @media (hover: hover) {
@@ -614,7 +615,7 @@ html:not(.dark) body :is(.cam-btn, .pm-disconnect).la-danger { color: #dc2626 !i
 .la-statusbar { justify-content: center !important; }
 
 /* Top bar breadcrumb, like the side menu: Geist in sentence case, the account in grey, a light slash,
-   the page you're on in the text colour ("Cafe 1001 / Dashboard overview") */
+   the page you're on in the text colour ("Example Venue / Dashboard overview") */
 header h1.font-mono, header #venue-breadcrumb {
     display: inline-block !important;
     font-family: 'Geist', 'Helvetica Neue', Helvetica, Arial, sans-serif !important;
@@ -627,7 +628,7 @@ header h1.font-mono, header #venue-breadcrumb {
 header h1.font-mono::first-letter, header #venue-breadcrumb::first-letter { text-transform: uppercase; }
 html body header h1.font-mono.font-mono { color: var(--la-text) !important; }
 header #venue-breadcrumb { color: var(--la-sub) !important; }
-/* Client names in capitals ("CAFE 1001 / Cameras"); the local / assets account stays its lowercase wordmark */
+/* Client names in capitals ("EXAMPLE VENUE / Cameras"); the local / assets account stays its lowercase wordmark */
 header #venue-breadcrumb { text-transform: uppercase !important; }
 /* The local / assets account: its company name as written, "local / assets™" (no capital L) */
 header #venue-breadcrumb.is-la { text-transform: none !important; }
@@ -678,7 +679,7 @@ html body.cal-view .cal-panel { border: 0 !important; background: none !importan
     -webkit-mask: url(/logos/White@2x.png) center / contain no-repeat; mask: url(/logos/White@2x.png) center / contain no-repeat;
     background: linear-gradient(90deg, var(--la-accent) 0 50%, var(--la-text) 50% 100%);
     background-size: 200% 100%; background-position: 100% 0;
-    transition: background-position .45s cubic-bezier(.65, 0, .35, 1);
+    transition: background-position .16s cubic-bezier(.2, 0, 0, 1);
 }
 .la-logo-link { display: flex; width: 160px; height: 26px; }
 .la-logo-link:hover .la-logo, .la-logo-link:focus-visible .la-logo, .la-logo-link:active .la-logo { background-position: 0 0; }   /* white until hovered or touched, whatever the accent */
@@ -723,7 +724,7 @@ html.la-standalone body.h-screen { bottom: auto; height: var(--la-app-h, 100%) !
 :root { --la-bar: var(--la-surface); }   /* the side menu's colour: menu and strip are one frame, the page a card on it */
 html body main:has(> .la-statusbar) { background: var(--la-bar) !important; }
 html body main > :has(+ .la-statusbar) { background: var(--la-bg) !important; border-radius: 0 0 16px 16px; overflow-y: auto;
-    border-bottom: 1px solid var(--la-line); border-right: 1px solid var(--la-line); }   /* the edge the side menu has, so the corners show in dark mode too */
+    border-bottom: 1px solid var(--la-line); border-right: 0; border-bottom-right-radius: 0; }   /* the bottom edge, as the side menu has; no line down the right side of the screen (every device) */
 html body .la-statusbar.la-statusbar { background: var(--la-bar) !important; border-top: 0 !important; justify-content: flex-start !important; align-items: center !important;
     min-height: 40px !important; padding: 0 20px max(0px, calc(env(safe-area-inset-bottom) - 14px)) !important; }
 html body .la-statusbar.la-statusbar > div, html body .la-statusbar.la-statusbar span { font-size: 11px !important; letter-spacing: .08em !important; color: var(--la-sub) !important; }
@@ -854,3 +855,6 @@ html:not(.dark) .la-accent-dots [data-accent="teal"]   { --dot: #0D9488; }
 /* Dialog buttons keep their label on one line beside their keys (⌘ ↵, Esc) */
 :root body :is(.se-btn, .lad-btn) { white-space: nowrap; }
 :root body :is(.se-btn, .lad-btn) kbd { flex: none; }
+
+/* A button marked hidden stays hidden on every page (the button styles set their own display) */
+.cam-btn[hidden], .se-btn[hidden], .vs-btn[hidden], .lad-btn[hidden] { display: none !important; }

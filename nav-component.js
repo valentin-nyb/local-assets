@@ -1,4 +1,4 @@
-// Dropdown menus in the site's style (la-select.js), on every page that has the nav
+// Dropdown menus and date pickers in the site's style (la-select.js, la-datepick.js), on every page that has the nav
 // Faster page changes: hovering a sidebar link starts loading that page (and its data) in the background,
 // so it's usually ready when clicked (Chrome, Edge, Brave and the a™ app; other browsers just load normally)
 (function () {
@@ -6,12 +6,14 @@
     if (document.querySelector('script[type=speculationrules]')) return;
     var sr = document.createElement('script');
     sr.type = 'speculationrules';
-    sr.textContent = JSON.stringify({ prerender: [{ where: { href_matches: ['/dashboard', '/camera', '/brand', '/assets', '/billing', '/contacts', '/accounts', '/inbox'] }, eagerness: 'moderate' }] });
+    sr.textContent = JSON.stringify({ prerender: [{ where: { href_matches: ['/dashboard', '/camera', '/brand', '/assets', '/billing', '/profile', '/team', '/contacts', '/accounts', '/inbox'] }, eagerness: 'moderate' }] });
     document.head.appendChild(sr);
 })();
 // Inside the iPhone app (ios-app): sign-in through Safari and push notifications (la-native.js)
-(function () { if (!window.Capacitor || document.querySelector('script[data-la-native]')) return; var sc = document.createElement('script'); sc.src = '/la-native.js?v=1'; sc.setAttribute('data-la-native', ''); document.head.appendChild(sc); })();
-(function () { if (document.querySelector('script[data-la-select]')) return; var sc = document.createElement('script'); sc.src = '/la-select.js?v=7'; sc.defer = true; sc.setAttribute('data-la-select', ''); document.head.appendChild(sc); })();
+(function () { if (!window.Capacitor || document.querySelector('script[data-la-native]')) return; var sc = document.createElement('script'); sc.src = '/la-native.js?v=3'; sc.setAttribute('data-la-native', ''); document.head.appendChild(sc); })();
+(function () { if (document.querySelector('script[data-la-select]')) return; var sc = document.createElement('script'); sc.src = '/la-select.js?v=9'; sc.defer = true; sc.setAttribute('data-la-select', ''); document.head.appendChild(sc); })();
+// Date pickers in the site's style (la-datepick.js): the same calendar as the upload page
+(function () { if (document.querySelector('script[data-la-datepick]')) return; var sc = document.createElement('script'); sc.src = '/la-datepick.js?v=1'; sc.defer = true; sc.setAttribute('data-la-datepick', ''); document.head.appendChild(sc); })();
 // Installed on an iPhone or iPad (home screen): the height Safari gives the page leaves out the status bar, so
 // the app stopped that much short of the bottom of the screen. Sized to the whole screen instead
 // (only when the app has the full width, so not in Split View on an iPad).
@@ -117,8 +119,8 @@ document.addEventListener("DOMContentLoaded", () => {
             html:not(.dark) .la-theme-switcher button{color:rgba(0,0,0,.55)}
             html:not(.dark) .la-theme-switcher button:hover{color:rgba(0,0,0,.8)}
             html:not(.dark) .la-theme-switcher button[aria-checked="true"]{background:rgba(0,0,0,.07);color:#18181b}
-            .la-sign-in-btn{position:relative;isolation:isolate;overflow:hidden;height:36px;padding:0 18px;border-radius:999px;background:transparent;border:1px solid color-mix(in srgb,var(--la-text,#fafafa) 30%,transparent);color:var(--la-text,#fafafa);font:500 13px/1 'Helvetica Neue',Helvetica,Arial,sans-serif;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:color .3s cubic-bezier(.65,0,.35,1),border-color .3s cubic-bezier(.65,0,.35,1),transform .15s ease}
-            .la-sign-in-btn::before{content:"";position:absolute;inset:-1px;z-index:-1;border-radius:inherit;background:var(--la-text,#fafafa);transform:scaleX(0);transform-origin:right center;transition:transform .42s cubic-bezier(.65,0,.35,1);pointer-events:none}
+            .la-sign-in-btn{position:relative;isolation:isolate;overflow:hidden;height:36px;padding:0 18px;border-radius:999px;background:transparent;border:1px solid color-mix(in srgb,var(--la-text,#fafafa) 30%,transparent);color:var(--la-text,#fafafa);font:500 13px/1 'Helvetica Neue',Helvetica,Arial,sans-serif;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:color .12s cubic-bezier(.2, 0, 0, 1),border-color .12s cubic-bezier(.2, 0, 0, 1),transform .15s ease}
+            .la-sign-in-btn::before{content:"";position:absolute;inset:-1px;z-index:-1;border-radius:inherit;background:var(--la-text,#fafafa);transform:scaleX(0);transform-origin:left center;transition:transform .16s cubic-bezier(.2, 0, 0, 1);pointer-events:none}
             .la-sign-in-btn:active{transform:scale(.97)}
             @media (hover:hover){.la-sign-in-btn:hover{color:var(--la-bg,#000);border-color:var(--la-text,#fafafa)}.la-sign-in-btn:hover::before{transform:scaleX(1);transform-origin:left center}}
         `;
@@ -143,10 +145,27 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // An artist given access to a venue's or label's account: only Overview, Calendar and Brand Kit
     var _isMember = (function() { try { return !!(JSON.parse(localStorage.getItem('la_admin') || '{}').member); } catch (_) { return false; } })();
-    if (_isMember && /^\/(camera|assets|billing)(\.html)?\/?$/.test(location.pathname) && !/^\/calendar/.test(location.pathname)) {
+    // A record label with access (or an account opened as one of its labels): Team (its artists) and Upload Asset
+    // (its artists' sets) too
+    var _isLabelMember = (function() { try { return /^label-/.test((JSON.parse(localStorage.getItem('la_admin') || '{}').member || {}).owner || ''); } catch (_) { return false; } })();
+    if (_isMember && (_isLabelMember ? /^\/camera(\.html)?\/?$/ : /^\/(camera|assets)(\.html)?\/?$/).test(location.pathname) && !/^\/calendar/.test(location.pathname)) {
         if (!(location.pathname === '/camera' && new URLSearchParams(location.search).get('view') === 'calendar')) location.replace('/dashboard');
     }
-    var _memberHide = _isMember ? 'display:none !important' : '';
+    // A Viewer seat (Team): sees everything, changes nothing. Known from the last sign-in check (run() below), kept
+    // with the sign-in so every page is view only from its first paint
+    // (kept in its own key, la_viewer = the account it's a Viewer on: the sign-in record is rewritten by other
+    // parts of the page, which could drop it)
+    var _isViewer = (function() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); return !!a.venueSlug && localStorage.getItem('la_viewer') === a.venueSlug; } catch (_) { return false; } })();
+    if (_isViewer) {
+        document.documentElement.classList.add('la-viewer');
+        if (/^\/(camera|assets|billing)(\.html)?\/?$/.test(location.pathname) && !(location.pathname === '/camera' && new URLSearchParams(location.search).get('view') === 'calendar')) location.replace('/dashboard');
+    }
+    var _memberHide = _isMember || _isViewer ? 'display:none !important' : '';
+    // An Admin seat (Team): everything but Billing, which is the owners'
+    var _isAdminSeat = (function() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); return a.role === 'admin' && !a.member; } catch (_) { return false; } })();
+    if (_isAdminSeat && /^\/billing(\.html)?\/?$/.test(location.pathname)) location.replace('/dashboard');
+    // An invited artist has Billing too: their plan, and one of their own to move to
+    var _billingHide = _isAdminSeat || _isViewer ? 'display:none !important' : '';
     // An artist with access: their own name at the top and in the account menu (also for a sign-in from before)
     (function() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); if (a.member && a.member.name) { var n = String(a.member.name).toUpperCase(); if (a.venue !== n) { a.venue = n; localStorage.setItem('la_admin', JSON.stringify(a)); } localStorage.setItem('la_venue_name', n); } } catch (_) {} })();
     // The local / assets admin account has no Brand Kit (that's for clients)
@@ -170,7 +189,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <a href="/camera" style="${_memberHide}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/camera')}">
                 <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13.5" height="12" rx="2.5"/><path d="M16 10.5l5.5-3.2v9.4L16 13.5"/></svg><span>Camera Control</span>
             </a>
-            <a href="/assets" style="${_memberHide}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/assets')}">
+            <a href="/assets" style="${_isLabelMember && !_isViewer ? '' : _memberHide}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/assets')}">
                 <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5A2 2 0 0 0 6 20.5h12a2 2 0 0 0 2-2V15"/></svg><span>Upload Asset</span>
             </a>
             <a href="/brand" style="${_isAdminAcct ? 'display:none !important' : ''}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/brand')}">
@@ -182,14 +201,20 @@ document.addEventListener("DOMContentLoaded", () => {
             <a href="/inbox" style="${_isAdminAcct ? '' : 'display:none !important'}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/inbox')}">
                 <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 13.5l2.6-7.4A2 2 0 0 1 8 4.8h8a2 2 0 0 1 1.9 1.3l2.6 7.4V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M3.5 13.5h4.8l1.4 2.5h4.6l1.4-2.5h4.8"/></svg><span>Inbox</span><b id="la-inbox-n" style="margin-left:auto;display:none;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--la-accent);color:var(--la-accent-ink);font:700 10px/18px 'JetBrains Mono',monospace;text-align:center"></b>
             </a>
+            <a href="/team" style="${_isAdminAcct || (_isMember && !_isLabelMember) ? 'display:none !important' : ''}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/team')}">
+                <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.1a4.6 4.6 0 0 1 5 4.9"/></svg><span>Team</span>
+            </a>
             <a href="/contacts" style="${_isAdminAcct ? 'display:none !important' : ''}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/contacts')}">
                 <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h3.2l1.6 4-2 1.3a11 11 0 0 0 4.9 4.9l1.3-2 4 1.6V17a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg><span>Contacts</span>
             </a>
             <a href="/docs" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/docs')}">
                 <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h9.5L19 9v10.5H5z"/><path d="M14.5 4.5V9H19M8.5 13h7M8.5 16.5h5"/></svg><span>Docs</span>
             </a>
-            <a href="/billing" style="${_memberHide}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/billing')}">
+            <a href="/billing" style="${_billingHide}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/billing')}">
                 <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg><span>Billing</span>
+            </a>
+            <a href="/profile" style="${_isAdminAcct ? 'display:none !important' : ''}" class="nav-link flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${isActive('/profile')}">
+                <svg class="nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="9" cy="11" r="2.4"/><path d="M5.8 16.5c.7-1.6 1.9-2.5 3.2-2.5s2.5.9 3.2 2.5M14.5 9.5h3.5M14.5 13h3.5"/></svg><span>Profile</span>
             </a>
         </nav>
         <div class="px-4 pt-6 mt-4 flex flex-col items-center" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5rem)">
@@ -456,6 +481,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (t) fetch('/api/switch-venue', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + t }, body: JSON.stringify({ signOut: true }) }).catch(function() {});
         } catch (_) {}
         localStorage.removeItem('la_admin');
+        try { localStorage.removeItem('la_accent'); localStorage.removeItem('la_viewer'); } catch (_) {}   // each person's colour and seat are their own: not left for the next one
         var d = document.getElementById('la-auth-drop');
         if (d) d.remove();
         window.location.replace('/login.html');
@@ -524,7 +550,7 @@ document.addEventListener("DOMContentLoaded", () => {
             '.la-acct-check svg{width:15px;height:15px;color:var(--la-accent, #39FF14)}';
         document.head.appendChild(_acs);
     }
-    // Client names in capitals ("CAFE 1001"), the local / assets account as its wordmark
+    // Client names in capitals ("EXAMPLE VENUE"), the local / assets account as its wordmark
     function _niceName(n) {
         n = String(n || '').trim();
         if (/^local\s*[\/-]?\s*assets\b/i.test(n)) return 'local / assets™';
@@ -544,7 +570,8 @@ document.addEventListener("DOMContentLoaded", () => {
         var ordered = [];
         venues.filter(function(v) { return !v.as || !parents[v.slug]; }).forEach(function(v) {
             ordered.push(v);
-            if (!v.as) venues.filter(function(c) { return c.as && c.slug === v.slug; }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); }).forEach(function(c) { ordered.push(Object.assign({ sub: true }, c)); });
+            // Its record labels first, then its artists, each A–Z
+            if (!v.as) venues.filter(function(c) { return c.as && c.slug === v.slug; }).sort(function(a, b) { var la = /^label-/.test(a.as), lb = /^label-/.test(b.as); return (lb - la) || String(a.name).localeCompare(String(b.name)); }).forEach(function(c) { ordered.push(Object.assign({ sub: true }, c)); });
         });
         venues = ordered;
         var html = '<div data-la-switcher class="la-acct-group">';
@@ -588,6 +615,14 @@ document.addEventListener("DOMContentLoaded", () => {
                     cur.member = data.member || null;
                     if (data.member) { cur.venue = String(data.member.name).toUpperCase(); localStorage.setItem('la_venue_name', cur.venue); }
                     if (was !== now) { localStorage.setItem('la_admin', JSON.stringify(cur)); location.reload(); return; }
+                }
+                // Their role here changed (Team): kept, and the page drawn again when what it shows changes
+                if ('role' in data) {
+                    var wasV = localStorage.getItem('la_viewer') === cur.venueSlug, nowV = !!data.viewer;
+                    var roleRedraw = wasV !== nowV || (cur.role === 'admin') !== (data.role === 'admin');
+                    cur.role = data.role || ''; cur.viewer = nowV;
+                    if (nowV) localStorage.setItem('la_viewer', cur.venueSlug || ''); else localStorage.removeItem('la_viewer');
+                    if (roleRedraw && !sessionStorage.getItem('la_role_redraw')) { sessionStorage.setItem('la_role_redraw', '1'); localStorage.setItem('la_admin', JSON.stringify(cur)); location.reload(); return; }
                 }
                 // Keep the venue switcher in step with the accounts that still exist
                 if (Array.isArray(data.venues)) {
@@ -671,6 +706,8 @@ document.addEventListener("DOMContentLoaded", () => {
     setInterval(_refreshToken, 5 * 60 * 1000);
     document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') { _checkSignedIn(); _refreshToken(); } });
     _refreshToken();
+    // The account menu again from the server now (an artist or label added or deleted)
+    window.LA_REFRESH_ACCOUNTS = function() { _refreshToken(); };
 
     window.LA_SWITCH_VENUE = async function(slug, as) {
         var session = _getAdminSession();
@@ -688,9 +725,13 @@ document.addEventListener("DOMContentLoaded", () => {
             session.venueSlug = data.venueSlug;
             session.member    = data.member || null;
             session.venues    = data.venues || session.venues;
+            // Their role on the account they move to (Team): pages show it from the first paint
+            session.role      = data.role || '';
+            session.viewer    = !!data.viewer;
+            if (data.viewer) localStorage.setItem('la_viewer', data.venueSlug || ''); else localStorage.removeItem('la_viewer');
             localStorage.setItem('la_admin', JSON.stringify(session));
             localStorage.setItem('la_venue_name', session.venue);
-            localStorage.removeItem('la_revenue_cache_v2');
+            Object.keys(localStorage).forEach(function(k) { if (k.indexOf('la_revenue_cache_v2') === 0) localStorage.removeItem(k); });
             window.location.replace('/dashboard');   // another account always opens on its Overview
         } catch (e) { alert('Could not switch venue'); }
     };
@@ -789,13 +830,26 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }, 15000);
 });
-// The version under the sidebar follows the newest a™ release (apps/mac-latest.json), so it never goes stale
+// The version under the sidebar follows the newest a™ release (apps/mac-latest.json), so it never goes stale.
+// Inside a™ it's the version installed on this Mac (as in About a™), with a link to the newer one when there is one
 (function() {
     function run() {
     if (!document.querySelector('[data-la-version]')) return;
+    // The last version seen at once (no placeholder number), then the newest from the release file
+    try { var seen = localStorage.getItem('la_version'); if (seen) document.querySelectorAll('[data-la-version]').forEach(function(el) { if (!el.textContent) el.textContent = seen; }); } catch (_) {}
+    var mine = (/\)\s\S+\/(\d+(?:\.\d+)+)\sChrome\/.*Electron\//.exec(navigator.userAgent) || [])[1] || '';
+    var newer = function(a, b) { a = a.split('.').map(Number); b = b.split('.').map(Number); for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return false; };
     fetch('/apps/mac-latest.json', { cache: 'no-cache' }).then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
-        if (!d || !/^\d+(\.\d+)*$/.test(String(d.version || ''))) return;
-        document.querySelectorAll('[data-la-version]').forEach(function(el) { el.textContent = 'V' + d.version; });
+        var latest = d && /^\d+(\.\d+)*$/.test(String(d.version || '')) ? String(d.version) : '';
+        if (!latest && !mine) return;
+        try { localStorage.setItem('la_version', 'V' + (mine || latest)); } catch (_) {}
+        document.querySelectorAll('[data-la-version]').forEach(function(el) {
+            el.textContent = 'V' + (mine || latest);
+            if (mine && latest && newer(latest, mine)) {
+                var a = document.createElement('a'); a.href = '/download'; a.textContent = ' · Update to ' + latest; a.style.color = 'var(--la-accent)';
+                el.appendChild(a);
+            }
+        });
     }).catch(function() {});
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
@@ -809,7 +863,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return fetch('/api/switch-venue', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify(body) })
             .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { d._status = r.status; return d; }); });
     }
-    function ask(s, version, updated) {
+    function ask(s, version, updated, next) {
         if (document.getElementById('la-terms')) return;
         var st = document.createElement('style');
         st.textContent = '#la-terms .lad-panel{width:480px}#la-terms .lat-eyebrow{font:500 10px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.24em;text-transform:uppercase;color:var(--la-dim,#7c8178);margin-bottom:14px}'
@@ -843,17 +897,133 @@ document.addEventListener("DOMContentLoaded", () => {
             var cur = session() || s;
             post(cur.webToken, { acceptTerms: version }).then(function(d) {
                 if (!d.ok) { err.textContent = d.error || 'Could not save that. Try again.'; ok.disabled = false; return; }
-                wrap.classList.remove('in'); setTimeout(function() { wrap.remove(); }, 160);
+                wrap.classList.remove('in'); setTimeout(function() { wrap.remove(); if (next) next(); }, 160);
             }).catch(function() { err.textContent = 'Could not save that. Check the connection and try again.'; ok.disabled = false; });
         });
+    }
+    // Signing up: the account picks its @username (others find it by it to add it), right after the terms
+    function brand(token, body) {
+        return fetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify(body) })
+            .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { d._status = r.status; return d; }); });
+    }
+    function askUsername(s, suggest, forAccount, done) {
+        if (document.getElementById('la-user')) return;
+        var wrap = document.createElement('div');
+        wrap.className = 'lad-backdrop'; wrap.id = 'la-user';
+        wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-labelledby', 'la-user-title');
+        var guess = String(suggest || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 30);
+        wrap.innerHTML = '<div class="lad-panel" style="width:480px">'
+            + '<p style="font:500 10px/1 \'JetBrains Mono\',ui-monospace,monospace;letter-spacing:.24em;text-transform:uppercase;color:var(--la-dim,#7c8178);margin-bottom:14px">One last step</p>'
+            + '<h2 class="lad-title" id="la-user-title">PICK YOUR @USERNAME</h2>'
+            + '<p class="lad-msg">' + (forAccount ? 'Your account\'s @username, and yours. ' : 'Everyone has their own. ') + 'Record labels, venues and artists find you by it to work with you. You\'re always asked before anyone adds you. You can change it later in Brand Kit.</p>'
+            + '<div style="position:relative;margin-top:20px"><span style="position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--la-dim,#7c8178);font-size:15px">@</span>'
+            + '<input id="la-user-in" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + guess + '" aria-label="@username" style="width:100%;box-sizing:border-box;padding:13px 16px 13px 32px;border-radius:14px;border:1px solid var(--la-line,#27272a);background:var(--la-bg,#000);color:var(--la-text,#fafafa);font-size:15px;outline:none"></div>'
+            + '<p id="la-user-msg" style="margin-top:10px;font-size:13px;min-height:18px;color:var(--la-dim,#7c8178)">3 to 30 letters, numbers, dots or underscores.</p>'
+            + '<div class="lad-actions"><button type="button" class="lad-btn primary" id="la-user-ok" disabled>Continue</button></div>'
+            + '</div>';
+        document.body.appendChild(wrap);
+        requestAnimationFrame(function() { wrap.classList.add('in'); });
+        var inp = wrap.querySelector('#la-user-in'), ok = wrap.querySelector('#la-user-ok'), msg = wrap.querySelector('#la-user-msg'), t = 0, free = '';
+        var say = function(text, good, bad) { msg.textContent = text; msg.style.color = good ? 'var(--la-ok, #39FF14)' : bad ? 'var(--la-bad,#ef4444)' : 'var(--la-dim,#7c8178)'; };
+        var check = function() {
+            var u = inp.value.trim().replace(/^@+/, '').toLowerCase(); free = ''; ok.disabled = true; clearTimeout(t);
+            if (!/^[a-z0-9](?:[a-z0-9._]{1,28})[a-z0-9]$/.test(u)) { say('3 to 30 letters, numbers, dots or underscores.', false, u.length >= 3); return; }
+            say('Checking…');
+            t = setTimeout(function() {
+                brand((session() || s).webToken, { action: 'checkUsername', username: u, signup: true }).then(function(d) {
+                    if (inp.value.trim().replace(/^@+/, '').toLowerCase() !== u) return;
+                    if (d._status !== 200) { say('Could not check right now. Try again.', false, true); return; }
+                    if (d.available) { free = u; ok.disabled = false; say('@' + u + ' is available', true); } else say('@' + u + ' is already taken', false, true);
+                }).catch(function() { say('Could not check right now. Try again.', false, true); });
+            }, 300);
+        };
+        inp.addEventListener('input', check);
+        inp.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !ok.disabled) ok.click(); });
+        setTimeout(function() { var n = inp.value.length; inp.focus(); inp.setSelectionRange(n, n); }, 60);
+        ok.addEventListener('click', function() {
+            if (!free) return;
+            ok.disabled = true;
+            brand((session() || s).webToken, { action: 'setUsername', username: free, signup: true }).then(function(d) {
+                if (d._status !== 200) { say(d.error || 'Could not save that. Try again.', false, true); ok.disabled = false; return; }
+                wrap.classList.remove('in'); setTimeout(function() { wrap.remove(); if (done) done(); }, 160);
+            }).catch(function() { say('Could not save that. Check the connection and try again.', false, true); ok.disabled = false; });
+        });
+        check();
+    }
+    // A venue or record label asks to add you (by @username or email): a popup on every page that stays until
+    // you accept or decline, one request at a time
+    var _linksAt = 0;
+    function askLinks(s) {
+        if (document.getElementById('la-link') || document.getElementById('la-terms') || document.getElementById('la-user')) return;
+        _linksAt = Date.now();
+        fetch('/api/brand?linkRequests=1', { headers: { 'Authorization': 'Bearer ' + (session() || s).webToken } })
+            .then(function(r) { return r.ok ? r.json() : {}; }).then(function(d) {
+                var q = (d.linkRequests || []).sort(function(a, b) { return (a.at || 0) - (b.at || 0); })[0];
+                if (!q || document.getElementById('la-link')) return;
+                var esc = function(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+                var from = esc(q.fromName), label = q.kind === 'label', venue = q.fromType === 'venue';
+                var wrap = document.createElement('div');
+                wrap.className = 'lad-backdrop'; wrap.id = 'la-link';
+                wrap.setAttribute('role', 'alertdialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-labelledby', 'la-link-title');
+                wrap.innerHTML = '<div class="lad-panel" style="width:480px">'
+                    + '<p style="font:500 10px/1 \'JetBrains Mono\',ui-monospace,monospace;letter-spacing:.24em;text-transform:uppercase;color:var(--la-accent,#39FF14);margin-bottom:14px">' + (venue ? 'A venue' : 'A record label') + ' wants to add you</p>'
+                    + '<h2 class="lad-title" id="la-link-title">' + from + '</h2>'
+                    + '<p class="lad-msg">' + from + ' wants to add ' + esc(q.name) + (label ? ' as their record label' : ' as one of their artists') + '. Once you accept, you open ' + from + ' from your account menu: '
+                    + (label ? 'the sets of the label\'s artists there' : 'the sets they record of you') + ', their calendar, and your Brand Kit folder, which they see too. Nothing changes until you accept.</p>'
+                    + '<p id="la-link-err" style="margin-top:12px;font-size:13px;color:var(--la-bad,#ef4444);min-height:0"></p>'
+                    + '<div class="lad-actions"><button type="button" class="lad-btn primary" id="la-link-yes">Accept</button><button type="button" class="lad-btn ghost" id="la-link-no">Decline</button></div>'
+                    + '</div>';
+                document.body.appendChild(wrap);
+                requestAnimationFrame(function() { wrap.classList.add('in'); });
+                // No way round it but an answer: Escape and clicks outside do nothing
+                wrap.addEventListener('keydown', function(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } }, true);
+                var yes = wrap.querySelector('#la-link-yes'), no = wrap.querySelector('#la-link-no'), err = wrap.querySelector('#la-link-err');
+                setTimeout(function() { yes.focus(); }, 60);
+                var answer = function(accept) {
+                    yes.disabled = no.disabled = true; err.textContent = '';
+                    brand((session() || s).webToken, { action: 'answerLink', id: q.id, accept: accept }).then(function(r) {
+                        // Answered (or already answered elsewhere): on to the next one
+                        if (r._status !== 200 && r._status !== 404) { err.textContent = r.error || 'Could not save that. Try again.'; yes.disabled = no.disabled = false; return; }
+                        wrap.classList.remove('in');
+                        setTimeout(function() {
+                            wrap.remove();
+                            if (accept && r._status === 200 && window.laToast) window.laToast('Added to ' + q.fromName + '. Open it from the account menu');
+                            if (window.LA_REFRESH_ACCOUNTS) window.LA_REFRESH_ACCOUNTS();
+                            if (window.LA_LINKS_ANSWERED) window.LA_LINKS_ANSWERED();
+                            if (window.LA_NOTES_REFRESH) window.LA_NOTES_REFRESH();
+                            askLinks(s);
+                        }, 160);
+                    }).catch(function() { err.textContent = 'Could not save that. Check the connection and try again.'; yes.disabled = no.disabled = false; });
+                };
+                yes.addEventListener('click', function() { answer(true); });
+                no.addEventListener('click', function() { answer(false); });
+            }).catch(function() {});
     }
     function run() {
         var s = session();
         if (!s || /^\/(login|download|privacy|terms)(\.html)?$/.test(location.pathname)) return;
         post(s.webToken, { termsStatus: true }).then(function(d) {
             if (d._status !== 200 || !d.version) return;
-            if (!d.accepted) ask(s, d.version, d.updated);
+            try {
+                var a = JSON.parse(localStorage.getItem('la_admin') || '{}');
+                // The role changed (Team): kept, and the page drawn again when what it shows changes (view only, Billing)
+                var wasViewer = localStorage.getItem('la_viewer') === a.venueSlug;
+                if (d.viewer) localStorage.setItem('la_viewer', a.venueSlug || ''); else localStorage.removeItem('la_viewer');
+                if (wasViewer !== !!d.viewer || (a.role || '') !== (d.role || '')) {
+                    var redraw = wasViewer !== !!d.viewer || (a.role === 'admin') !== (d.role === 'admin');
+                    a.viewer = !!d.viewer; a.role = d.role || ''; localStorage.setItem('la_admin', JSON.stringify(a));
+                    if (redraw && !sessionStorage.getItem('la_role_redraw')) { sessionStorage.setItem('la_role_redraw', '1'); location.reload(); return; }
+                }
+                sessionStorage.removeItem('la_role_redraw');
+            } catch (_) {}
+            // Terms first, then the @username, then any requests to add you
+            var links = function() { askLinks(s); };
+            var next = d.needsUsername ? function() { askUsername(s, d.suggest, d.forAccount, links); } : links;
+            if (!d.accepted) ask(s, d.version, d.updated, next);
+            else next();
         }).catch(function() {});
+        // Coming back to the tab: any new request (at most once a minute)
+        document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible' && Date.now() - _linksAt > 60000 && session()) askLinks(session()); });
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();
@@ -876,4 +1046,263 @@ document.addEventListener("DOMContentLoaded", () => {
     setTimeout(ping, 1500);
     setInterval(ping, 60000);
     document.addEventListener('visibilitychange', ping);
+})();
+// Notifications: a bell beside the account picture on every page. It opens like the account menu and lists what
+// happened between accounts and people (asked to add you, accepted, declined, signed up, removed), newest first,
+// from /api/brand?notifications=1. The red count is what came since "Mark all as read".
+(function() {
+    if (/^\/(login|download|privacy|terms|mimo)(\.html)?$/.test(location.pathname)) return;
+    var notes = [], readAt = 0, busy = false, more = false, newCount = 0;   // the newest page or pages; more: older ones to see
+    function token() { try { return JSON.parse(localStorage.getItem('la_admin') || '{}').webToken || ''; } catch (_) { return ''; } }
+    function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function ago(t) {
+        var s = Math.max(0, (Date.now() - t) / 1000);
+        if (s < 60) return 'Just now';
+        if (s < 3600) return Math.floor(s / 60) + (Math.floor(s / 60) === 1 ? ' minute ago' : ' minutes ago');
+        if (s < 86400) return Math.floor(s / 3600) + (Math.floor(s / 3600) === 1 ? ' hour ago' : ' hours ago');
+        if (s < 7 * 86400) return Math.floor(s / 86400) + (Math.floor(s / 86400) === 1 ? ' day ago' : ' days ago');
+        return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    }
+    var BELL = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+    if (!document.getElementById('la-bell-css')) {
+        var st = document.createElement('style'); st.id = 'la-bell-css';
+        // As the reference: a square bell with a grey count, a panel centred under it, rounded picture squares
+        st.textContent =
+            '#la-bell{position:relative;width:36px;height:36px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:var(--la-bg,#000);border:1px solid var(--la-line,#27272a);color:var(--la-text,#fafafa);cursor:pointer;transition:background .15s ease}' +
+            '#la-bell:hover,#la-bell[aria-expanded="true"]{background:color-mix(in srgb,var(--la-text,#fafafa) 6%,var(--la-bg,#000))}' +
+            '#la-bell-n{position:absolute;top:-8px;left:100%;transform:translateX(-50%);min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:6px;background:#d4d4d8;color:#18181b;font:600 11px/20px "Helvetica Neue",Helvetica,Arial,sans-serif;text-align:center}' +
+            '#la-bell-drop{position:fixed;z-index:99999;width:320px;max-width:calc(100vw - 24px);max-height:min(520px,calc(100vh - 90px));display:flex;flex-direction:column;padding:4px;box-sizing:border-box;border-radius:12px;overflow:hidden;background:var(--la-raised,#18181b);border:1px solid var(--la-line,#27272a);box-shadow:0 10px 30px -10px rgba(0,0,0,.6);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;animation:laBellIn .16s cubic-bezier(.22,1,.36,1)}' +
+            '@keyframes laBellIn{from{opacity:0;transform:translateY(-4px) scale(.97)}to{opacity:1;transform:none}}' +
+            '.la-bell-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:8px 12px}' +
+            '.la-bell-head b{font-size:14px;font-weight:600;color:var(--la-text,#fafafa)}' +
+            '.la-bell-all{all:unset;cursor:pointer;font-size:12px;font-weight:500;color:var(--la-text,#fafafa)}.la-bell-all:hover{text-decoration:underline}' +
+            '.la-bell-sep{height:1px;margin:4px -4px;background:var(--la-line,#27272a)}' +
+            '.la-bell-list{overflow-y:auto}' +
+            '.la-bell-row{position:relative;display:flex;align-items:flex-start;gap:12px;width:100%;box-sizing:border-box;padding:8px 24px 8px 12px;border-radius:6px;background:none;border:0;text-align:left;color:color-mix(in srgb,var(--la-text,#fafafa) 80%,transparent);font:400 14px/1.43 "Helvetica Neue",Helvetica,Arial,sans-serif;cursor:pointer;transition:background .12s ease;text-decoration:none}' +
+            '.la-bell-row:hover{background:color-mix(in srgb,var(--la-text,#fafafa) 7%,transparent)}' +
+            '.la-bell-row b{font-weight:500;color:var(--la-text,#fafafa)}' +
+            '.la-bell-av{flex:none;width:36px;height:36px;border-radius:8px;overflow:hidden;object-fit:cover;display:flex;align-items:center;justify-content:center;font:600 13px "Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--la-chip,#27272a);color:var(--la-text,#fafafa)}' +
+            '.la-bell-when{display:block;margin-top:4px;font-size:12px;color:var(--la-dim,#a1a1aa)}' +
+            '.la-bell-dot{position:absolute;right:10px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--la-text,#fafafa)}' +
+            '.la-bell-more{all:unset;display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:10px 12px;border-radius:6px;text-align:center;font-size:13px;font-weight:500;color:var(--la-text,#fafafa);cursor:pointer}.la-bell-more:hover{background:color-mix(in srgb,var(--la-text,#fafafa) 7%,transparent)}.la-bell-more[disabled]{opacity:.6;cursor:default}' +
+            '.la-bell-empty{padding:24px 12px;font-size:13px;color:var(--la-dim,#a1a1aa);text-align:center}';
+        document.head.appendChild(st);
+    }
+    function unread() { return newCount; }
+    function paintBell() {
+        var b = document.getElementById('la-bell'); if (!b) return;
+        var n = unread();
+        b.innerHTML = BELL + (n ? '<span id="la-bell-n">' + (n > 99 ? '99+' : n) + '</span>' : '');
+        b.setAttribute('aria-label', n ? 'Notifications, ' + n + ' new' : 'Notifications');
+    }
+    function load() {
+        var t = token(); if (!t || busy || document.visibilityState !== 'visible') return;
+        busy = true;
+        // As many as are showing (at least the newest 10), so See more pages already opened stay
+        fetch('/api/brand?notifications=1&limit=' + Math.min(50, Math.max(10, notes.length)), { headers: { 'Authorization': 'Bearer ' + t } })
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) { busy = false; if (!d) return; notes = d.notes || []; more = !!d.more; readAt = d.readAt || 0; newCount = d.unread || 0; paintBell(); if (document.getElementById('la-bell-drop')) paintDrop(); })
+            .catch(function() { busy = false; });
+    }
+    function markRead() {
+        readAt = Date.now(); newCount = 0; paintBell(); if (document.getElementById('la-bell-drop')) paintDrop();
+        fetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token() }, body: JSON.stringify({ action: 'readNotifications' }) }).catch(function() {});
+    }
+    function paintDrop() {
+        var d = document.getElementById('la-bell-drop'); if (!d) return;
+        d.innerHTML = '<div class="la-bell-head"><b>Notifications</b>' + (unread() ? '<button type="button" class="la-bell-all" id="la-bell-all">Mark all as read</button>' : '') + '</div><div class="la-bell-sep" role="separator"></div>' +
+            '<div class="la-bell-list">' + (notes.length ? notes.map(function(n) {
+                var initial = String(n.who || '?').trim().charAt(0).toUpperCase();
+                // The sender's profile picture (their Brand Kit one), else their initial
+                var av = n.avatar ? '<img class="la-bell-av" src="' + esc(n.avatar) + '" alt="" width="36" height="36">' : '<span class="la-bell-av">' + esc(initial) + '</span>';
+                return '<a class="la-bell-row" href="' + esc(n.href || '#') + '">' + av +
+                    '<span><b>' + esc(n.who) + '</b>' + (n.handle && n.what.indexOf('@') < 0 ? ' (@' + esc(n.handle) + ')' : '') + ' ' + esc(n.what) + '.<span class="la-bell-when">' + ago(n.at) + '</span></span>' +
+                    (n.at > readAt ? '<i class="la-bell-dot" aria-label="New"></i>' : '') + '</a>';
+            }).join('') + (more ? '<button type="button" class="la-bell-more" id="la-bell-more">See more</button>' : '')
+              : '<p class="la-bell-empty">Nothing yet. When a venue, record label or artist invites you, accepts, joins or adds new files, it shows here.</p>') + '</div>';
+        // See more: the next 10, older ones, added below (the list keeps its place)
+        var mb = d.querySelector('#la-bell-more');
+        if (mb) mb.addEventListener('click', function(e) {
+            e.stopPropagation(); mb.disabled = true; mb.textContent = 'Loading…';
+            var list = d.querySelector('.la-bell-list'), top = list.scrollTop;
+            fetch('/api/brand?notifications=1&offset=' + notes.length + '&limit=10', { headers: { 'Authorization': 'Bearer ' + token() } })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .then(function(x) {
+                    if (!x) { mb.disabled = false; mb.textContent = 'See more'; return; }
+                    var seen = {}; notes.forEach(function(n) { seen[n.id] = 1; });
+                    notes = notes.concat((x.notes || []).filter(function(n) { return !seen[n.id]; })); more = !!x.more;
+                    paintDrop(); var l2 = document.querySelector('#la-bell-drop .la-bell-list'); if (l2) l2.scrollTop = top;
+                }).catch(function() { mb.disabled = false; mb.textContent = 'See more'; });
+        });
+        var all = d.querySelector('#la-bell-all'); if (all) all.addEventListener('click', function(e) { e.stopPropagation(); markRead(); });
+        d.querySelectorAll('.la-bell-row').forEach(function(a) { a.addEventListener('click', function(e) { if (a.getAttribute('href') === '#') e.preventDefault(); markRead(); }); });
+    }
+    function toggle(b) {
+        var d = document.getElementById('la-bell-drop');
+        if (d) { d.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+        var acct = document.getElementById('la-auth-drop'); if (acct) acct.remove();
+        var r = b.getBoundingClientRect();
+        d = document.createElement('div'); d.id = 'la-bell-drop'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Notifications');
+        document.body.appendChild(d);
+        var w = d.offsetWidth, left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), window.innerWidth - w - 12);
+        d.style.top = (r.bottom + 8) + 'px'; d.style.left = left + 'px'; b.setAttribute('aria-expanded', 'true');
+        paintDrop(); load();
+        setTimeout(function() {
+            document.addEventListener('click', function close(e) {
+                var x = document.getElementById('la-bell-drop');
+                if (x && !x.contains(e.target) && !b.contains(e.target)) { x.remove(); b.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', close); }
+                if (!x) document.removeEventListener('click', close);
+            });
+        }, 50);
+    }
+    // Beside the account picture, once someone is signed in (the picture comes in after sign-in, so keep looking)
+    function place() {
+        var av = document.getElementById('venue-avatar');
+        if (!av || !token() || av.classList.contains('la-sign-in-btn')) { var old = document.getElementById('la-bell'); if (old && !token()) old.remove(); return; }
+        if (document.getElementById('la-bell')) return;
+        var b = document.createElement('button'); b.type = 'button'; b.id = 'la-bell'; b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+        av.parentNode.insertBefore(b, av);
+        snug(b);
+        b.addEventListener('click', function(e) { e.stopPropagation(); toggle(b); });
+        paintBell(); load();
+    }
+    // 16px from the account picture on every page, whatever gap the page's header puts between its items
+    function snug(b) {
+        b = b || document.getElementById('la-bell'); if (!b || !b.parentNode) return;
+        var g = parseFloat(getComputedStyle(b.parentNode).columnGap) || 0;
+        b.style.marginRight = (16 - g) + 'px';
+    }
+    function start() {
+        place();
+        window.addEventListener('resize', function() { snug(); });
+        setInterval(function() { place(); load(); }, 60000);
+        setTimeout(place, 1500);
+        document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') load(); });
+        window.LA_NOTES_REFRESH = load;
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+// ── Plan places in every menu: a "+ New artist / venue / record label…" option checks how many the plan lets the
+// account add (GET /api/brand?places=1). Full: the menu stays as it was and the plan that gives more is offered,
+// paid and switched there and then (POST /api/billing changePlan); the option then goes through. ──
+(function() {
+    var _p = null, _at = 0;
+    function token() { try { return JSON.parse(localStorage.getItem('la_admin') || 'null').webToken; } catch (_) { return null; } }
+    function load(force) {
+        var t = token(); if (!t || (!force && _p && Date.now() - _at < 60000)) return Promise.resolve(_p);
+        return fetch('/api/brand?places=1', { headers: { Authorization: 'Bearer ' + t } }).then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) { if (d) { _p = d; _at = Date.now(); } return _p; }).catch(function() { return _p; });
+    }
+    var WORD = { artist: ['artist', 'artists'], label: ['record label', 'record labels'], venue: ['venue', 'venues'] };
+    // Which kind a "+ New …" option adds: by its value (__newVenue) or its text (+ New record label…)
+    function kindOf(sel) {
+        var o = sel.options[sel.selectedIndex]; if (!o || !/^__new/.test(o.value)) return '';
+        var t = (o.value + ' ' + o.textContent).toLowerCase();
+        return /venue/.test(t) ? 'venue' : /label/.test(t) ? 'label' : /artist/.test(t) ? 'artist' : '';
+    }
+    function full(kind) {
+        var p = _p && _p.places && _p.places[kind];
+        return !!p && p.limit != null && p.used >= p.limit;
+    }
+    async function offer(kind, sel, value) {
+        var p = _p.places[kind], w = WORD[kind], up = _p.upgrade, more = up && up.limits[kind];
+        var gives = up && (more == null || more > p.limit);
+        var have = 'Your plan includes ' + (p.limit === 0 ? 'no ' + w[1] : p.limit + ' ' + (p.limit === 1 ? w[0] : w[1])) + (p.limit ? ', and all ' + p.limit + ' are in use.' : '.');
+        if (!gives) {
+            if (window.laConfirm && await laConfirm({ title: 'Your plan is full', message: have + ' For more, write to info@local-assets.com and we\'ll set it up.', confirmText: 'Email us', cancelText: 'Close' }))
+                location.href = 'mailto:info@local-assets.com?subject=' + encodeURIComponent('More ' + w[1]);
+            return;
+        }
+        var money = '£' + (Math.round(up.price * 100) / 100).toFixed(up.price % 1 ? 2 : 0);
+        var ok = window.laConfirm && await laConfirm({ title: 'Add more ' + w[1],
+            message: have + ' ' + up.name + ' includes ' + (more == null ? 'unlimited ' + w[1] : more + ' ' + w[1]) + ', for ' + money + ' a month. Upgrade now and carry on.',
+            confirmText: 'Upgrade now', cancelText: 'Not now' });
+        if (!ok) return;
+        try {
+            var r = await fetch('/api/billing', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() }, body: JSON.stringify({ action: 'changePlan', plan: up.plan }) });
+            var d = await r.json().catch(function() { return {}; });
+            // No subscription yet (the Trial Month): the card is taken at Stripe's checkout, then back here
+            if (d.url) { location.href = d.url; return; }
+            if (r.status === 402 && d.payUrl) { window.open(d.payUrl, '_blank', 'noopener'); return; }
+            if (!r.ok) throw new Error(d.error || r.status);
+            await load(true);
+            if (window.laToast) laToast('Upgraded to ' + (d.plan || up.name) + '. You can add more ' + w[1] + ' now');
+            // The option they picked, now that there's room
+            sel.value = value; sel.dispatchEvent(new Event('change', { bubbles: true }));
+        } catch (e) { if (window.laAlert) laAlert('Could not upgrade: ' + e.message, { tone: 'error' }); }
+    }
+    // What a menu showed before, to go back to when the plan is full
+    document.addEventListener('focusin', function(e) { if (e.target.tagName === 'SELECT') e.target.dataset.laPrev = e.target.value; }, true);
+    document.addEventListener('pointerdown', function(e) { var s = e.target.closest && e.target.closest('select'); if (s) { s.dataset.laPrev = s.value; load(); } }, true);
+    document.addEventListener('change', function(e) {
+        var sel = e.target; if (!sel || sel.tagName !== 'SELECT') return;
+        var kind = kindOf(sel);
+        if (!kind) { sel.dataset.laPrev = sel.value; return; }
+        if (!full(kind)) return;
+        e.stopImmediatePropagation();
+        var value = sel.value; sel.value = sel.dataset.laPrev && sel.dataset.laPrev !== value ? sel.dataset.laPrev : '';
+        offer(kind, sel, value);
+    }, true);
+    if (token()) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function() { load(); }); else load(); }
+})();
+
+// ── A Viewer seat: view only. Buttons and fields that change something are hidden on every page, and a press on one
+// that is still there is stopped with a word (the server refuses it anyway: viewerAllowed in api/_venues.js) ──
+(function() {
+    // Known here, as the script loads (the side menu, drawn later, marks the page too): the account this login is
+    // a Viewer on (la_viewer), the one it's signed in to now
+    try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); if (a.venueSlug && localStorage.getItem('la_viewer') === a.venueSlug) document.documentElement.classList.add('la-viewer'); } catch (_) {}
+    if (!document.documentElement.classList.contains('la-viewer')) return;
+    // Their own Profile (name and @username) is theirs to change
+    if (/^\/profile(\.html)?\/?$/.test(location.pathname)) return;
+    var st = document.createElement('style');
+    st.textContent = 'html.la-viewer [data-up],html.la-viewer [data-del],html.la-viewer [data-delete],html.la-viewer [data-photo],html.la-viewer [data-move],html.la-viewer [data-edit-owner],html.la-viewer [data-org],html.la-viewer .bk-org-edit,' +
+        'html.la-viewer #bk-add-owner,html.la-viewer #ct-edit,html.la-viewer [data-inv-new],html.la-viewer [data-inv-invite],html.la-viewer [data-inv-cancel],html.la-viewer [data-inv-resend],html.la-viewer [data-ct-invite],html.la-viewer [data-ct-feature],' +
+        'html.la-viewer [data-tm-new],html.la-viewer [data-tm-seats],html.la-viewer .bk-wm-rows,html.la-viewer .bk-wm-foot,html.la-viewer [data-use-wm],html.la-viewer .bk-owner-handle-go,html.la-viewer .tm-acts,' +
+        'html.la-viewer #bk-wm,html.la-viewer .se-edit,html.la-viewer .wm-restore,html.la-viewer .wm-apply,html.la-viewer .wm-master,html.la-viewer .wm-up,html.la-viewer .yt-dist-btn,html.la-viewer .sc-dist-btn,html.la-viewer .aud-del,html.la-viewer .tile-x,html.la-viewer [data-la-upload],' +
+        'html.la-viewer #hero-move,html.la-viewer #hero-pick,html.la-viewer #revenue-indicators,html.la-viewer #revenue-connect-prompt,html.la-viewer [data-set-thumb],html.la-viewer [data-wm-video],html.la-viewer .del{display:none !important}' +
+        'html.la-viewer .la-viewer-note{display:flex;align-items:center;gap:8px;margin:0 0 16px;padding:10px 14px;border:1px solid var(--la-line);border-radius:12px;font-size:12px;color:var(--la-sub)}';
+    document.head.appendChild(st);
+    // Words on a button that change something; download, open, play, look and close stay
+    var CHANGE = /^\s*(\+|upload|delete|remove|cancel (artist|record label|label)|invite|add|edit|change|save|apply|watermark|set |use as|rename|move|connect|disconnect|reconnect|record|start|stop|send|publish|post|schedule|create|new |reset|restore|replace|retry|pause|resume|link|unlink|switch on|switch off|turn)/i;
+    var SAFE = /download|open|play|view|watch|copy link|close|not now|keep|log out|see more|mark all/i;
+    document.addEventListener('click', function(e) {
+        var b = e.target.closest && e.target.closest('button, a.cam-btn, [role=button]');
+        if (!b || b.closest('#sidebar, #la-bell-drop, #la-bell, .lad-panel, [id^="la-acct"], .la-acct-menu')) return;
+        var t = (b.textContent || b.getAttribute('aria-label') || b.title || '').trim();
+        if (!t || SAFE.test(t) || !CHANGE.test(t)) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (window.laToast) laToast('You\'re a Viewer on this account: you can open and download, not change anything.');
+    }, true);
+    // ...and out of sight: every button that changes something is hidden as pages draw them (by its words, its
+    // title or label), and the on/off switches with them; menus, dialogs' Close and the account menu stay
+    var hideChanges = function(root) {
+        (root.querySelectorAll ? root : document).querySelectorAll('button, a.cam-btn, [role=button], label.la-switch, .wm-toggle, input[type=checkbox][role=switch]').forEach(function(b) {
+            if (b.dataset.laSeen || b.closest('#sidebar, #la-bell-drop, #la-bell, .lad-panel, [id^="la-acct"], .la-acct-menu, .la-dialog-actions, .cam-dialog-close, [data-close]')) return;
+            b.dataset.laSeen = '1';
+            var t = (b.textContent || '').trim(), label = (b.getAttribute('aria-label') || b.title || '').trim();
+            var sw = b.matches('label.la-switch, .wm-toggle, input[type=checkbox][role=switch]');
+            if (sw || (CHANGE.test(t) && !SAFE.test(t)) || (!t && CHANGE.test(label) && !SAFE.test(label))) b.style.setProperty('display', 'none', 'important');
+        });
+    };
+    var vScan = function() { hideChanges(document); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', vScan); else vScan();
+    new MutationObserver(function(list) { for (var i = 0; i < list.length; i++) if (list[i].addedNodes.length) { vScan(); return; } }).observe(document.documentElement, { childList: true, subtree: true });
+    // Switches and file pickers: read only (menus stay, for filters and going to a section)
+    document.addEventListener('change', function(e) {
+        var el = e.target; if (!el || el.closest('#sidebar, .lad-panel, .dc-search, [type=search]')) return;
+        if (el.matches('input[type=checkbox], input[type=radio], input[type=file]')) {
+            e.stopImmediatePropagation();
+            if (el.type === 'checkbox' || el.type === 'radio') el.checked = !el.checked;
+            if (window.laToast) laToast('You\'re a Viewer on this account: you can open and download, not change anything.');
+        }
+    }, true);
+})();
+
+// The page walkthrough (la-tour.js): opens the first time each page is seen, and from "Replay tour" in the menu
+(function() {
+    if (document.getElementById('la-tour-js')) return;
+    var s = document.createElement('script'); s.id = 'la-tour-js'; s.src = '/la-tour.js?v=5'; s.async = true;
+    document.head.appendChild(s);
 })();

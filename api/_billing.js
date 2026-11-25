@@ -140,7 +140,7 @@ async function readStandardRates(redis) {
 export const DEFAULT_PLANS = [
   { id: 'dj-trial', name: 'Free', price: 0, signupFee: 0, maxClips: 6, cameras: 0,
     included: { storedMinutes: 0, deliveredMinutes: 0, fileGB: 0 },
-    features: ['Free to join, then pay as you go', 'local / assets™ mark on your clips', '6 vertical social clips per session', 'Brand Kit and watermark', 'Connect your DJI, Sony Alpha and more', 'Distribution History', 'Usage charged to your card on the 1st'] },
+    features: ['Free to join, then pay as you go', 'local / assets™ mark on your clips', '6 vertical social clips per session', 'Brand Kit and watermark', 'Use your own camera: DJI, Sony Alpha and more', 'Distribution History', 'Usage charged to your card on the 1st'] },
   { id: 'starter-distribution', name: 'Starter', price: 2750, maxClips: 6, cameras: 0,
     included: { storedMinutes: 10000, deliveredMinutes: 25000, fileGB: 1000 },
     features: ['Camera available as an add-on', 'Content intake & quality control', 'Up to 8 events processed / month', '6 vertical clips per session', 'Brand Kit, thumbnails & watermark', '1 TB cloud storage'] },
@@ -220,6 +220,32 @@ async function upgradeVenueTrial(redis, list) {
     return out;
   } catch { return list; }
 }
+// The plans on the site (13 Nov 2026): Free (the Trial Month for a label or venue, £149 / £349 to join, see TRIAL_FEES),
+// Artist / Label (Starter), Venue (Pro) and Live-Set on request. The old stand-alone Pay as you go and the separate
+// DJ / Venue / Label Trial Month plans are removed once; an account on one of them moves to the Trial Month (dj-trial).
+const OLD_PLAN = p => p.id !== 'dj-trial' && (p.id === 'payg' || /trial\s*month|pay\s*as\s*you\s*go/i.test(String(p.name || '')));
+async function upgradeCurrentPlans(redis, list) {
+  try {
+    if (await redis.get('billing_plans_current_v8')) return list;
+    const old = new Set(list.filter(OLD_PLAN).map(p => p.id));
+    if (old.size) {
+      for await (const batch of redis.scanIterator({ MATCH: 'billing_assign:*', COUNT: 500 })) {
+        for (const key of [].concat(batch)) {
+          for (const [field, raw] of Object.entries(await redis.hGetAll(key) || {})) {
+            let a; try { a = JSON.parse(raw); } catch { continue; }
+            if (!a || !old.has(a.plan)) continue;
+            await redis.hSet(key, field, JSON.stringify({ ...a, plan: 'dj-trial', oldPlan: a.plan }));
+            console.log('[billing] plan moved to the Trial Month', key, field, a.plan);
+          }
+        }
+      }
+    }
+    const out = list.filter(p => !old.has(p.id));
+    await redis.set('billing_plans', JSON.stringify(out));
+    await redis.set('billing_plans_current_v8', new Date().toISOString());
+    return out;
+  } catch { return list; }
+}
 // Three plans (18 Oct 2026): Starter, Pro and Live-Set, without the Distribution / Creative & Production split.
 // Their old names are renamed once; Creative & Production · Starter stays for anyone already on it, no longer offered.
 const THREE_PLAN_NAMES = { 'starter-distribution': [/^distribution\s*·\s*starter$/i, 'Starter'], 'liveset-distribution': [/^distribution\s*·\s*pro$/i, 'Pro'], 'liveset-creative': [/^creative\s*&\s*production\s*·\s*live-set$/i, 'Live-Set'] };
@@ -263,8 +289,14 @@ export const TYPE_PRICE = {
   'liveset-creative': { artist: 895, label: 1995 },
 };
 // The plan each buyer is offered on the site, by its name for that buyer; the rest are on request
+// The Trial Month's join fee by account type: free for an artist (the Free plan), £149 record label, £349 venue
+export const TRIAL_FEES = { artist: 0, label: 149, management: 149, venue: 349 };
+// The trial is by invite. "Get invited" on the home page: id → { id, first, last, email, type, at, status: pending | accepted | declined, code }
+export const TRIAL_REQUESTS_KEY = 'la_trial_requests';
+// Accepted requests: each person's own trial link code → { id, email, name, type }
+export const TRIAL_INVITES_KEY = 'la_trial_invites';
 export const OFFERED = { artist: ['dj-trial', 'starter-distribution'], label: ['starter-distribution'], management: ['starter-distribution'], venue: ['liveset-distribution'] };
-export const TYPE_NAME = { 'dj-trial': { artist: 'Free' }, 'starter-distribution': { artist: 'Artist', label: 'Label', management: 'Label' }, 'liveset-distribution': { venue: 'Venue' } };
+export const TYPE_NAME = { 'dj-trial': { artist: 'Free', label: 'Label Trial Month', management: 'Label Trial Month', venue: 'Venue Trial Month' }, 'starter-distribution': { artist: 'Artist', label: 'Label', management: 'Label' }, 'liveset-distribution': { venue: 'Venue' } };
 // Free: an artist on the Trial Month who joined without a fee. Their clips carry the local / assets™ mark
 // (api/_watermark.js); any monthly plan, or a Trial Month paid for before Free existed, doesn't.
 export async function isFreePlan(redis, slug) {
@@ -283,59 +315,88 @@ const hours = min => Math.round(min / 60).toLocaleString('en-GB');
 // a record label is one label with up to N artists, on any venue; a venue is one venue with up to N artists
 // and M labels. Infinity = no limit. Management companies follow labels. Checked in api/brand.js.
 const LIMIT_PLAN = id => ({ 'starter-distribution': 'starter', 'liveset-distribution': 'pro', 'liveset-creative': 'liveset' }[id] || 'trial');
+// Team seats: people who sign in to the whole account (Team → Team members) besides the emails it was set up with.
+// The Trial Month has 2; every paid plan 5, and more at £5 a month each, a second item on the plan's subscription
+// (moving on from the Trial Month is how a trial account gets more)
+export const SEAT_PRICE = 5;
+export const SEATS_KEY = 'la_team_seats';   // slug → extra seats bought
+export const seatsIncluded = planId => LIMIT_PLAN(planId) === 'trial' ? 2 : 5;
+export const isSeatItem = i => i?.price?.metadata?.la === 'team-seat';
+// The subscription item that is the plan itself (not its extra seats)
+export const planItemOf = sub => (sub?.items?.data || []).find(i => !isSeatItem(i)) || null;
 export const OWNER_LIMITS = {
   artist: { artist: { trial: 0, starter: 0, pro: 0, liveset: 0 }, label: { trial: Infinity, starter: Infinity, pro: Infinity, liveset: Infinity }, venue: { trial: Infinity, starter: Infinity, pro: Infinity, liveset: Infinity } },
-  label: { artist: { trial: 3, starter: 5, pro: 15, liveset: 40 }, label: { trial: 0, starter: 0, pro: 0, liveset: 0 }, venue: { trial: Infinity, starter: Infinity, pro: Infinity, liveset: Infinity } },
-  venue: { artist: { trial: 10, starter: 15, pro: 30, liveset: Infinity }, label: { trial: 3, starter: 5, pro: 10, liveset: Infinity }, venue: { trial: 0, starter: 0, pro: 0, liveset: 0 } },
+  // The Label plan (4K PRO) invites as many as the Venue plan: 30 artists and 10 record labels
+  label: { artist: { trial: 5, starter: 30, pro: 30, liveset: 40 }, label: { trial: 0, starter: 10, pro: 10, liveset: 10 }, venue: { trial: Infinity, starter: Infinity, pro: Infinity, liveset: Infinity } },
+  venue: { artist: { trial: 5, starter: 15, pro: 30, liveset: Infinity }, label: { trial: 0, starter: 5, pro: 10, liveset: Infinity }, venue: { trial: 0, starter: 0, pro: 0, liveset: 0 } },
 };
 // How many artists, labels or venues (kind) this type of account can add on this plan
 export function ownerLimit(type, planId, kind) {
   const t = OWNER_LIMITS[type === 'management' ? 'label' : type] || OWNER_LIMITS.venue;
   return t[kind]?.[LIMIT_PLAN(planId)] ?? Infinity;
 }
+// Every line of a plan: a short title, then what it means underneath (the second line, smaller), as Free shows it
 function whoLine(type, planId) {
   const n = v => v === Infinity ? 'unlimited' : 'up to ' + v;
-  if (type === 'artist') return 'One artist, with any number of record labels and venues';
-  if (type === 'label' || type === 'management') return `One ${type === 'management' ? 'management company' : 'record label'}, ${n(ownerLimit(type, planId, 'artist'))} artists, on any venue`;
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  if (type === 'artist') return 'One artist\nWork with any number of venues and record labels';
+  if (type === 'label' || type === 'management') { const ll = ownerLimit(type, planId, 'label'); return `${type === 'management' ? 'One management company' : 'One record label'}\n${cap(n(ownerLimit(type, planId, 'artist')))} artists${ll ? ` and ${n(ll)} record labels` : ''}, filmed at any venue`; }
   const a = ownerLimit('venue', planId, 'artist'), l = ownerLimit('venue', planId, 'label');
-  return a === Infinity && l === Infinity ? 'One venue, with unlimited artists and record labels' : `One venue, ${n(a)} artists and ${n(l)} record labels`;
+  if (!l) return `One venue\n${cap(n(a))} artists`;   // the Trial Month: artists only; record labels come with the plan
+  if (a === Infinity && l === Infinity) return 'One venue\nUnlimited artists and record labels';
+  return `One venue\n${cap(n(a))} artists and ${n(l)} record labels`;
+}
+// 4K PRO: the plans sold with 4K full resolution (the Venue plan and the Label plan). Marketing only: 4K itself is
+// turned on per account in Accounts (api/_video-quality.js)
+export function isPro4K(planId, type) {
+  const ty = type === 'management' ? 'label' : type || 'venue';
+  return (planId === 'liveset-distribution' && ty === 'venue') || (planId === 'starter-distribution' && ty === 'label');
 }
 // What each plan gives, in plain words, for this kind of account. Artists add a camera separately on Pro and
 // get one camera on Live-Set; venues, labels and managements get the cameras the plan comes with.
 function planFeatures(planId, type, t, included, name) {
-  const artist = type === 'artist', word = type === 'venue' ? 'events' : 'sets';
-  const sets = !t ? '' : t.sets === 0 ? `Unlimited ${word} every month` : `Up to ${t.sets} ${word} a month, each checked and stored safely`;
-  const space = `Room for about ${hours(included.storedMinutes || 0)} hours of full sets; more is charged by the month`;
-  const brand = 'Brand Kit: your logo, animations and custom fonts for watermark and thumbnails';
+  const artist = type === 'artist', venue = type === 'venue';
+  const sets = !t ? '' : t.sets === 0
+    ? (venue ? 'Unlimited events\nEvery event on your calendar is recorded' : 'Unlimited sets\nEvery set is recorded in full and kept in your account')
+    : venue ? `Up to ${t.sets} events a month\nEach event on your calendar is recorded from start to finish`
+    : `Up to ${t.sets} sets a month\nEach set is recorded in full and kept in your account`;
+  const space = `Room for about ${hours(included.storedMinutes || 0)} hours of sets\nYour full sets are kept safe. If you go over, the extra is added to your monthly invoice`;
+  const brand = 'Your Brand Kit\nYour logo, animations and fonts on the watermark and thumbnail of every clip';
+  const clips = n => `${n} vertical clips from every set\nShort videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts`;
+  const k4 = isPro4K(planId, type) ? ['Recorded and delivered in 4K\nYour sets and clips in full 4K resolution, sharp on any screen'] : [];
+  const ownCam = 'Use your own camera\nConnect a DJI, a Sony Alpha and more';
+  const rentCam = 'Use your own camera, or rent ours\nConnect a DJI, a Sony Alpha and more, or rent one of ours for £149 a month (12-month minimum)';
   const who = whoLine(type, planId);
   // Every account: venues and labels (and managements) give their artists access, invited by email (api/brand.js) or
   // signing up themselves; one sign-in then reaches every account they're on (switch-venue.js)
-  const access = artist ? 'One account for every gig: when a venue or label invites you, their recordings of your sets show up in it'
-    : type === 'venue' ? 'Give your DJs access: invite them, or they sign up, and each sees their sets from your nights, with all their events and venues, in one place'
-    : 'Give your artists access: invite them, or they sign up, and each sees all their sets, events and venues in one place';
+  const access = artist ? 'One account for every gig\nWhen a venue or label invites you, their recordings of your sets show up here'
+    : venue ? 'Invite your DJs\nSend an invite by email. Each DJ sees the sets from your nights in their own account'
+    : 'Invite your artists\nSend an invite by email. Each artist sees all their sets in their own account';
+  const payg = 'Nothing to pay to join\nNo monthly fee. What you use in the month is charged to your card on the 1st of the next one';
   if (planId === 'dj-trial' && type === 'artist') return [
     who,
-    'Free to join: no monthly fee, you pay only for what you use, on the 1st',
-    access,
-    `${ARTIST_FREE_CLIPS} vertical clips from every set`,
+    payg,
+    'Your own @username\nVenues and labels find you by it. Accept their invite and every set they film of you lands in your account',
+    clips(ARTIST_FREE_CLIPS),
     brand,
-    'Connect your DJI, Sony Alpha and more',
+    ownCam,
   ];
   if (planId === 'dj-trial' || /venue\s*trial/i.test(String(name || ''))) return [
     who,
-    'No monthly fee: you pay only for what you use, on the 1st',
+    'No monthly fee\nAfter the joining fee, what you use in the month is charged to your card on the 1st of the next one',
     access,
-    '6 vertical clips from every set',
+    clips(6),
     brand,
-    'Connect your DJI, Sony Alpha and more',
+    ownCam,
   ];
-  if (planId === 'starter-distribution') return [who, sets, access, '6 vertical clips from every set', brand, space, 'Connect your DJI, Sony Alpha and more\nOr add one of our cameras for £149 a month, 12-month minimum.\nSet up for you, controlled from Camera Control.'];
+  if (planId === 'starter-distribution') return [who, sets, access, clips(6), ...k4, brand, space, artist ? rentCam + '. We set it up for you' : rentCam];
   // Pro: artists and venues add our PTZ camera for £149 a month; record labels get one included
-  if (planId === 'liveset-distribution') return [who, sets, access, '12 vertical clips from every set', brand, space,
-    artist ? 'Connect your DJI, Sony Alpha and more\nOr add one of our cameras for £149 a month, 12-month minimum.\nSet up for you, controlled from Camera Control.' : '1 PTZ camera included, set up for you (12-month minimum)'];
-  if (planId === 'liveset-creative') return [who, sets, access, 'Unlimited vertical clips from every set', 'Multi-camera auto-edit of the full set, in 4K with HQ audio', brand, space,
-    artist ? '1 PTZ camera, Starlink Mini and Mac mini, set up for you\nOr add a second camera for £149 a month, 12-month minimum.\nSet up for you, controlled from Camera Control.' : '2 PTZ cameras, Starlink Mini and Mac mini, set up for you',
-    '12-month minimum', 'Quarterly performance reports'];
+  if (planId === 'liveset-distribution') return [who, sets, access, clips(12), ...k4, brand, space, artist ? rentCam + '. We set it up for you' : rentCam];
+  if (planId === 'liveset-creative') return [who, sets, access, 'Unlimited vertical clips from every set\nShort videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts',
+    'Multi-camera auto-edit\nThe full set edited from every camera, in 4K with HQ audio', brand, space,
+    artist ? '1 PTZ camera, Starlink Mini and Mac mini\nSet up for you and controlled from Camera Control. Add a second camera for £149 a month (12-month minimum)'
+      : '2 PTZ cameras, Starlink Mini and Mac mini\nSet up for you and controlled from Camera Control. 12-month minimum on the monthly plan',
+    'Quarterly performance reports\nHow your sets and clips did, every three months'];
   return null;
 }
 export function priceForType(price, type, planId) {
@@ -346,23 +407,32 @@ export function priceForType(price, type, planId) {
   if (!(price > 0) || !f || f === 1) return price;
   return Math.round(price * f / 5) * 5;
 }
+// The plans as the site sells them: a plan for one kind of account (Free is the artist's Trial Month). Their prices,
+// join fees, usage and clips are edited on the Billing page (Plans) and kept on the plan as types[type], over the
+// built-in TYPE_PRICE, TYPE_PLAN and TRIAL_FEES. Every other plan is on request, at its own price.
+export const SITE_PLANS = [['dj-trial', 'artist'], ['starter-distribution', 'artist'], ['dj-trial', 'label'], ['starter-distribution', 'label'], ['dj-trial', 'venue'], ['liveset-distribution', 'venue']];
+const USAGE = ['storedMinutes', 'deliveredMinutes', 'fileGB'];
 export function planForType(plan, type) {
   if (!plan) return plan;
   type = type || 'venue';
-  const t = TYPE_PLAN[plan.id]?.[type === 'management' ? 'label' : type];
+  const ty = type === 'management' ? 'label' : type;
+  const o = plan.types?.[ty] || {};
+  const t = TYPE_PLAN[plan.id]?.[ty];
   const included = { ...(plan.included || {}) };
-  for (const k of ['storedMinutes', 'deliveredMinutes', 'fileGB']) if (t && t[k] != null) included[k] = t[k];
+  for (const k of USAGE) { if (t && t[k] != null) included[k] = t[k]; if (o[k] != null) included[k] = o[k]; }
   const features = planFeatures(plan.id, type, t, included, plan.name) || plan.features;
   const cameras = type === 'artist' ? ({ 'liveset-distribution': 0, 'liveset-creative': 1 }[plan.id] ?? plan.cameras)
     : type === 'venue' && plan.id === 'liveset-distribution' ? Math.max(1, plan.cameras || 0) : plan.cameras;
-  const name = TYPE_NAME[plan.id]?.[type] || plan.name;
-  if (!(plan.price > 0)) return { ...plan, name, features, ...(plan.id === 'dj-trial' && type === 'artist' ? { maxClips: ARTIST_FREE_CLIPS } : {}) };
-  return { ...plan, name, price: priceForType(plan.price, type, plan.id), included, features, cameras, setsPerMonth: t ? t.sets : undefined };
+  const name = o.name || TYPE_NAME[plan.id]?.[type] || plan.name;
+  const maxClips = o.maxClips != null ? o.maxClips : plan.id === 'dj-trial' && ty === 'artist' ? ARTIST_FREE_CLIPS : plan.maxClips;
+  const signupFee = o.signupFee != null ? o.signupFee : plan.id === 'dj-trial' && TRIAL_FEES[ty] != null ? TRIAL_FEES[ty] : (plan.signupFee || 0);
+  if (plan.id === 'dj-trial' || !(plan.price > 0 || o.price > 0)) return { ...plan, name, features, included, maxClips, signupFee, price: 0, pro4k: false };
+  return { ...plan, name, price: o.price != null ? o.price : priceForType(plan.price, type, plan.id), signupFee, included, features, cameras, maxClips, setsPerMonth: t ? t.sets : undefined, pro4k: isPro4K(plan.id, type) };
 }
 export async function readPlansRaw(redis) {
   // The Trial Month is always offered, even when the saved plan list predates it
   const withPayg = list => [...DEFAULT_PLANS.filter(d => d.id === 'dj-trial' && !list.some(p => p.id === d.id)), ...list];
-  try { let p = JSON.parse(await redis.get('billing_plans') || 'null'); if (Array.isArray(p) && p.length) p = await upgradeThreePlans(redis, await upgradeVenueTrial(redis, await upgradePlanWording(redis, await upgradeStarterCamera(redis, await upgradeSavedStorage(redis, p))))); return Array.isArray(p) && p.length ? withPayg(p.map(x => { const d = DEFAULT_PLANS.find(z => z.id === x.id) || {}; return { ...x, signupFee: x.signupFee != null ? x.signupFee : (d.signupFee || 0), features: (x.features && x.features.length ? x.features : d.features), cameras: x.cameras != null ? x.cameras : (d.cameras || 0), maxClips: x.maxClips != null ? x.maxClips : (d.maxClips != null ? d.maxClips : 5) }; })) : DEFAULT_PLANS; }
+  try { let p = JSON.parse(await redis.get('billing_plans') || 'null'); if (Array.isArray(p) && p.length) p = await upgradeCurrentPlans(redis, await upgradeThreePlans(redis, await upgradeVenueTrial(redis, await upgradePlanWording(redis, await upgradeStarterCamera(redis, await upgradeSavedStorage(redis, p)))))); return Array.isArray(p) && p.length ? withPayg(p.map(x => { const d = DEFAULT_PLANS.find(z => z.id === x.id) || {}; return { ...x, signupFee: x.signupFee != null ? x.signupFee : (d.signupFee || 0), features: (x.features && x.features.length ? x.features : d.features), cameras: x.cameras != null ? x.cameras : (d.cameras || 0), maxClips: x.maxClips != null ? x.maxClips : (d.maxClips != null ? d.maxClips : 5) }; })) : DEFAULT_PLANS; }
   catch { return DEFAULT_PLANS; }
 }
 export async function readPlans(redis) { return trialLikeStarter(await readPlansRaw(redis)); }
@@ -371,35 +441,33 @@ export function cleanPlans(list) {
     const name = String(p?.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 60);
     const num = v => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
     const id = String(p?.id || '').replace(/[^a-z0-9-]/g, '').slice(0, 40) || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `plan-${i + 1}`;
-    return name ? { id, name, price: num(p.price), signupFee: num(p.signupFee), maxClips: Math.min(60, Math.max(0, Math.round(num(p.maxClips)))), cameras: Math.round(num(p.cameras)), features: Array.isArray(p.features) ? p.features.map(f => String(f).replace(/[<>]/g, '').slice(0, 80)).filter(Boolean).slice(0, 14) : undefined, included: { storedMinutes: num(p.included?.storedMinutes), deliveredMinutes: num(p.included?.deliveredMinutes), fileGB: num(p.included?.fileGB) } } : null;
+    const types = {};
+    for (const ty of ['artist', 'label', 'venue']) { const o = p?.types?.[ty]; if (!o || typeof o !== 'object') continue; const c = {}; if (String(o.name || '').trim()) c.name = String(o.name).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 60); for (const k of ['price', 'signupFee', ...USAGE]) if (o[k] != null && o[k] !== '') c[k] = num(o[k]); if (o.maxClips != null && o.maxClips !== '') c.maxClips = Math.min(60, Math.max(0, Math.round(num(o.maxClips)))); if (Object.keys(c).length) types[ty] = c; }
+    return name ? { id, name, ...(Object.keys(types).length ? { types } : {}), price: num(p.price), signupFee: num(p.signupFee), maxClips: Math.min(60, Math.max(0, Math.round(num(p.maxClips)))), cameras: Math.round(num(p.cameras)), features: Array.isArray(p.features) ? p.features.map(f => String(f).replace(/[<>]/g, '').slice(0, 80)).filter(Boolean).slice(0, 14) : undefined, included: { storedMinutes: num(p.included?.storedMinutes), deliveredMinutes: num(p.included?.deliveredMinutes), fileGB: num(p.included?.fileGB) } } : null;
   }).filter(Boolean);
 }
 
-// Kit expenses (admin): the hardware we buy and ship in the rolling case for Pro and Live-Set, with what
-// each item costs us and how many of it each plan gets. Saved over in Redis (billing_kit) from the Billing page.
-// cost null = not entered yet.
-export const KIT_PLANS = ['liveset-distribution', 'liveset-creative'];
+// Kit expenses (admin): the hardware we supply to a client (cameras, cables, Starlink, a Mac…), one row per item
+// with the account it went to, what it cost us each and how many. Saved over in Redis (billing_kit) from the Billing page.
+// cost null = not entered yet; slug '' = not given to an account yet. Rows saved before 13 Nov 2026 had a quantity
+// per plan (Pro, Live-Set) instead of an account: they come back with no account and a quantity of 1.
 export const DEFAULT_KIT = [
-  { id: 'camera', name: 'OBSBOT Tail 2 camera', cost: null, qty: { 'liveset-distribution': 1, 'liveset-creative': 2 } },
-  { id: 'usb-cable', name: 'Fibre optic USB-C cable, 9 m (GeoHN.G)', cost: 65.99, qty: { 'liveset-distribution': 1, 'liveset-creative': 2 } },
-  { id: 'mac-mini', name: 'Mac mini', cost: null, qty: { 'liveset-distribution': 0, 'liveset-creative': 1 } },
-  { id: 'starlink-mini', name: 'Starlink Mini', cost: null, qty: { 'liveset-distribution': 0, 'liveset-creative': 1 } },
-  { id: 'starlink-cover', name: 'Starlink Mini cover, orange (Joinfworld)', cost: 20.99, qty: { 'liveset-distribution': 0, 'liveset-creative': 1 } },
-  { id: 'starlink-case', name: 'Starlink Mini hard case, orange (Joinfworld)', cost: 59.99, qty: { 'liveset-distribution': 0, 'liveset-creative': 1 } },
-  { id: 'rolling-case', name: 'Rolling hard case, pick-and-pluck foam (Reflex)', cost: 109.99, qty: { 'liveset-distribution': 1, 'liveset-creative': 1 } },
+  { id: 'camera', slug: '', name: 'OBSBOT Tail 2 camera', cost: null, qty: 1 },
+  { id: 'usb-cable', slug: '', name: 'Fibre optic USB-C cable, 9 m (GeoHN.G)', cost: 65.99, qty: 1 },
+  { id: 'rolling-case', slug: '', name: 'Rolling hard case, pick-and-pluck foam (Reflex)', cost: 109.99, qty: 1 },
 ];
 export async function readKit(redis) {
-  try { const saved = JSON.parse(await redis.get('billing_kit') || 'null'); if (Array.isArray(saved)) return saved; } catch {}
+  try { const saved = JSON.parse(await redis.get('billing_kit') || 'null'); if (Array.isArray(saved)) return cleanKit(saved); } catch {}
   return DEFAULT_KIT;
 }
 export function cleanKit(list) {
-  return (Array.isArray(list) ? list : []).slice(0, 40).map((k, i) => {
+  return (Array.isArray(list) ? list : []).slice(0, 200).map((k, i) => {
     const name = String(k?.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 80);
     const c = k?.cost === '' || k?.cost == null ? null : Number(k.cost);
-    const qty = {};
-    for (const p of KIT_PLANS) { const n = Number(k?.qty?.[p]); qty[p] = Number.isFinite(n) && n >= 0 ? Math.min(20, Math.round(n)) : 0; }
-    const id = String(k?.id || '').replace(/[^a-z0-9-]/g, '').slice(0, 40) || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `item-${i + 1}`;
-    return name ? { id, name, cost: Number.isFinite(c) && c >= 0 ? Math.round(c * 100) / 100 : null, qty } : null;
+    const n = typeof k?.qty === 'object' ? 1 : Number(k?.qty);
+    const slug = String(k?.slug || '').slice(0, 80);
+    const id = String(k?.id || '').replace(/[^a-z0-9-]/g, '').slice(0, 40) || `item-${Date.now().toString(36)}-${i + 1}`;
+    return name ? { id, slug, name, cost: Number.isFinite(c) && c >= 0 ? Math.round(c * 100) / 100 : null, qty: Number.isFinite(n) && n >= 1 ? Math.min(99, Math.round(n)) : 1 } : null;
   }).filter(Boolean);
 }
 
@@ -453,8 +521,8 @@ export const ARTIST_FREE_CLIPS = 3;
 export async function planMaxClips(redis, slug) {
   const plan = await readPlan(redis, slug, 'venue').catch(() => null);
   const def = DEFAULT_PLANS.find(d => d.id === plan?.id);
-  if (plan?.id === 'dj-trial' && await accountTypeOf(redis, slug) === 'artist') return ARTIST_FREE_CLIPS;
-  const n = plan && plan.maxClips != null ? Number(plan.maxClips) : def ? def.maxClips : 5;
+  const typed = plan ? planForType(plan, await accountTypeOf(redis, slug).catch(() => 'venue')) : null;
+  const n = typed && typed.maxClips != null ? Number(typed.maxClips) : def ? def.maxClips : 5;
   return n === 0 ? 60 : Math.min(60, Math.max(1, n || 5));   // 0 = unlimited (up to 60 a session)
 }
 // The multi-camera edit comes with Live-Set and Enterprise: Live-Set itself, any plan named Enterprise, or a plan

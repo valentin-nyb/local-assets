@@ -8,6 +8,7 @@ import { listAllAssets } from './_verticals.js';
 import { inSession, openSession, closeSession, isManaged, managedKey } from './_cam-sessions.js';
 import { viscaFor, privateHost } from './_visca.js';
 import { cmdsKey, seenKey } from './camera-relay.js';
+import { fillWaiting } from './_mux-pool.js';
 
 // Cameras and the venue calendar (Vercel cron, every minute).
 // A camera's Mux live stream is open while Camera Control is open somewhere (so it shows live; Mux bills
@@ -45,6 +46,8 @@ export default async function handler(req, res) {
   const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
   await redis.connect();
   const changes = [];
+  // Accounts waiting for video storage take any that's ready (and get their "account is ready" email)
+  await fillWaiting(redis).catch(e => console.error('[camera-schedule] ready storage', e.message));
   try {
     const now = Date.now();
     for (const [slug, cfg] of Object.entries(getVenuesConfig())) {

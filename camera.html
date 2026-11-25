@@ -34,16 +34,16 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=51">
+    <link rel="stylesheet" href="styles/theme.css?v=54">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=8"></script>
-    <script src="/la-media.js?v=4"></script>
+    <script src="/la-media.js?v=5"></script>
     <script src="/la-djframe.js?v=4"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=68"></script>
+    <script src="nav-component.js?v=103"></script>
     <script src="la-deckrec.js?v=2"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -53,6 +53,8 @@
         .nav-link.active { background-color: rgba(255, 255, 255, 0.05); border: 1px solid #27272a; color: white; }
         ::-webkit-scrollbar { display: none; }
         @media (max-width: 767px) { #sidebar { position: fixed; z-index: 50; height: 100vh; } }
+        /* The calendar is disconnected from a computer only: on a phone it's too easy to tap by mistake */
+        @media (max-width: 767px) { #cal-remove { display:none !important; } }
         .sleek-flap { writing-mode: vertical-rl; text-orientation: mixed; transform: rotate(180deg); font-family: 'JetBrains Mono', monospace; letter-spacing: 0.3em; font-size: 10px; font-weight: 800; }
         .cam-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:16px; }
         .cam-grid:empty { display:none; }
@@ -278,6 +280,9 @@
         :root body .cam-form input:not([type=checkbox]):not([type=radio]):focus { border-color:transparent !important; box-shadow:0 0 0 2px var(--la-text); }
         .cam-qr { display:grid; grid-template-columns:150px minmax(0,1fr); gap:18px; align-items:center; padding:16px; margin-bottom:16px; border:1px solid var(--la-line); border-radius:12px; }
         .cam-obs { padding:14px 16px; margin-bottom:16px; border:1px solid var(--la-line); border-radius:12px; }
+        .cam-keys { padding:14px 16px; margin-bottom:16px; border:1px solid var(--la-accent); border-radius:12px; }
+        .cam-keys-h { font-size:12px; line-height:1.5; color:var(--la-dim); margin:0 0 8px; }
+        .cam-keys-h b { color:var(--la-text); font-weight:600; }
         .cam-obs-steps { margin:0; padding:0; list-style:none; counter-reset:obs; display:flex; flex-direction:column; }
         .cam-obs-steps li { counter-increment:obs; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:10px 0; border-top:1px solid var(--la-line); font-size:13px; line-height:1.5; color:var(--la-sub); }
         .cam-obs-steps li:first-child { border-top:0; }
@@ -553,7 +558,7 @@
         .ord-rent { display:flex; flex-wrap:wrap; gap:12px; margin-top:16px; }
         .ord-rent[hidden] { display:none; }
         .ord-rent label { display:flex; flex-direction:column; gap:6px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--la-dim); }
-        .ord-rent input[type=date] { height:44px; padding:0 12px; border-radius:10px; border:1px solid var(--la-line); background:transparent; color:var(--la-text); font-size:14px; color-scheme:dark light; }
+        .ord-rent input[type=date], .ord-rent input.la-date-alt { height:44px; padding:0 12px; border-radius:10px; border:1px solid var(--la-line); background:transparent; color:var(--la-text); font-size:14px; color-scheme:dark light; }
         .ord-days span { min-width:64px; }
         .ord-note { font-size:12px; line-height:1.55; color:var(--la-dim); margin-top:8px; }
         .cam-acct { display:flex; flex-direction:column; gap:6px; margin-left:auto; }
@@ -566,6 +571,11 @@
         .cam-page > .cam-relay { margin-top:12px !important; }
         .cam-relay { display:flex; align-items:center; gap:10px; font:700 10px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--la-dim); margin-top:-8px; }
         .cam-relay.hidden { display:none; }
+        .cam-djl-recent { list-style:none; margin:6px 0 0 16px; padding:0; display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--la-text); }
+        .cam-djl-recent[hidden] { display:none; }
+        .cam-djl-recent li { display:flex; gap:10px; align-items:baseline; min-width:0; }
+        .cam-djl-recent li span { font:700 9px/1 'JetBrains Mono', monospace; letter-spacing:.08em; color:var(--la-dim); white-space:nowrap; }
+        .cam-djl-recent li span:last-child { margin-left:auto; }
         .cam-relay-dot { width:6px; height:6px; border-radius:50%; background:var(--la-dim); }
         .cam-relay[data-on="1"] { color:var(--la-ok); } .cam-relay[data-on="1"] .cam-relay-dot { background:var(--la-ok); }
         .cam-relay .cam-link { height:24px; font:inherit; letter-spacing:inherit; text-transform:inherit; color:var(--la-text); }
@@ -732,6 +742,8 @@
                 </div>
 
                 <div id="cam-relay" class="cam-relay hidden"><span class="cam-relay-dot"></span><span id="cam-relay-text">Remote control</span><button type="button" class="cam-link" onclick="openRelaySetup()">Set up</button></div>
+                <div id="cam-djlink" class="cam-relay hidden" title="Live Tracklist: the tracks played on the venue's decks, picked up by a™ on the venue's Mac. Each recorded set shows its tracklist."><span class="cam-relay-dot"></span><span id="cam-djlink-text">Live Tracklist</span></div>
+                <ol id="cam-djlink-recent" class="cam-djl-recent" hidden></ol>
                 <!-- A session recording now (Create a session), until Stop and save -->
                 <div id="rec-bar" class="rec-bar idle hidden" role="status">
                     <span class="rec-dot"></span>
@@ -844,7 +856,7 @@
 
         <div class="la-statusbar w-full h-10 bg-black border-t border-[#27272a] flex items-center justify-between px-4 md:px-6 shrink-0">
             <div class="flex items-center gap-2 md:gap-4 text-[7px] md:text-[9px] font-mono text-zinc-600 uppercase tracking-widest">
-                <span>LOCAL / ASSETS™ <span data-la-version>V1.0.1</span></span>
+                <span>LOCAL / ASSETS™ <span data-la-version></span></span>
             </div>
         </div>
     </main>
@@ -989,6 +1001,7 @@
         }
         document.getElementById('cal-form').addEventListener('submit', function(e) { e.preventDefault(); var v = document.getElementById('cal-url').value.trim(); if (v) saveCalendar(v); });
         document.getElementById('cal-remove').addEventListener('click', async function() {
+            if (matchMedia('(max-width: 767px)').matches) return;   // not on a phone (the button is hidden there too)
             if (await laConfirm({ title: 'Disconnect the calendar?', message: 'The cameras stop starting and stopping on their own. Recordings are split by the On stage name set on each camera instead.', confirmText: 'Disconnect', danger: true })) saveCalendar('');
         });
         async function loadCameras() {
@@ -1000,7 +1013,7 @@
                 var data = await res.json();
                 if (!res.ok) throw new Error(data.error || res.status);
                 if (data.admin) { renderAdminCameras(data.venues || []); return; }
-                _relay = data.relay || null; paintRelay();
+                _relay = data.relay || null; paintRelay(); paintDjLink();
                 _cams = data.cameras || []; _camsLoaded = true;
                 setTimeout(renderMac); paintRecBar();
                 _calSched = data.calendar && data.calendar.connected && !data.calendar.error ? data.calendar.schedule || null : null;
@@ -1049,7 +1062,7 @@
                 _relayBy[x.slug] = x.relay || null;
                 (x.cameras || []).forEach(function(c) { _camVenue[c.id] = x.slug; all.push(Object.assign({}, c, { _venue: x.slug, _venueName: x.name })); });
             });
-            _relay = null; paintRelay();
+            _relay = null; paintRelay(); paintDjLink();
             _cams = all; _camsLoaded = !venues.some(function(x) { return x.error; });   // an account that couldn't be read never unlinks its cameras
             setTimeout(renderMac); paintRecBar();
             var live = _cams.filter(function(c) { return c.status === 'active'; }).length;
@@ -1089,7 +1102,7 @@
                     try { var o = JSON.parse(pt); master = o && o.artist && ['AUDIO', 'SOCIAL', 'SOCIALRAW', 'THUMB'].indexOf(String(o.camera || '').toUpperCase()) < 0; } catch (_) {}
                     return master && a.status === 'ready' && (a.playback_ids || []).length && Number(a.duration) > 120;
                 }).sort(function(a, b) { return Number(b.created_at) - Number(a.created_at); })[0];
-                if (m) { var t = Math.round(Number(m.duration) * 0.4); cb(laMux('https://image.mux.com/' + m.playback_ids[0].id + '/animated.webp?start=' + t + '&end=' + (t + 5) + '&width=640&fps=12')); }
+                if (m) { var t = Math.round(Number(m.duration) * 0.4); laMux.whole('https://image.mux.com/' + m.playback_ids[0].id + '/animated.webp?start=' + t + '&end=' + (t + 5) + '&width=640&fps=30').then(cb); }
             }).catch(function() {});
         }
         // The intro's example card uses this venue's latest session, when there is one
@@ -1118,7 +1131,8 @@
                 // The account's own DJ on the example clips
                 document.querySelectorAll('.ci-name').forEach(function(n) { n.textContent = name; });
                 // Short silent loops from the session (animated WebP: plays like a GIF, smaller)
-                var loop = function(t, w) { var a = Math.round(t); return laMux('https://image.mux.com/' + pid + '/animated.webp?start=' + a + '&end=' + (a + 4) + '&width=' + w + '&fps=10'); };
+                // Each loop is downloaded whole before it shows (laMux.whole), so it plays at full speed from its first frame
+                var loop = function(t, w) { var a = Math.round(t); return 'https://image.mux.com/' + pid + '/animated.webp?start=' + a + '&end=' + (a + 4) + '&width=' + w + '&fps=30'; };
                 // One picture only: the account's saved DJ moment (la-djframe.js, as on the dashboard banner), so it
                 // doesn't start somewhere else and then jump. The middle of the set if none comes within 4 s.
                 var shown = false, show = function(d) {
@@ -1127,7 +1141,7 @@
                     var img = new Image(); img.alt = ''; img.className = 'ci-loop';
                     if (d && d.focus) img.style.objectPosition = d.focus.x + '% ' + d.focus.y + '%';
                     img.onload = function() { var stg = document.getElementById('ci-stage'); stg.innerHTML = ''; stg.appendChild(img); };
-                    img.src = loop(t, 480);
+                    laMux.whole(loop(t, 480)).then(function(u) { img.src = u; });
                 };
                 if (window.laDjSpot) { window.laDjSpot(m).then(show, function() { show(null); }); setTimeout(function() { show(null); }, 4000); }
                 else show(null);
@@ -1165,8 +1179,8 @@
                     img.alt = ''; img.className = 'ci-loop'; img.loading = 'lazy';
                     var c = clips[i];
                     t.classList.toggle('real', !!c);   // a real clip carries its own watermark: no example one on top
-                    if (c) { var cd = Number(c.duration) || 8, cs = Math.max(0, Math.round(cd * 0.35)); img.src = laMux('https://image.mux.com/' + c.playback_ids[0].id + '/animated.webp?start=' + cs + '&end=' + Math.min(cs + 4, Math.floor(cd)) + '&width=240&fps=10'); }
-                    else img.src = loop(dur * (0.12 + i * 0.25), 240);
+                    if (c) { var cd = Number(c.duration) || 8, cs = Math.max(0, Math.round(cd * 0.35)); laMux.whole('https://image.mux.com/' + c.playback_ids[0].id + '/animated.webp?start=' + cs + '&end=' + Math.min(cs + 4, Math.floor(cd)) + '&width=240&fps=30').then(function(u) { img.src = u; }); }
+                    else laMux.whole(loop(dur * (0.12 + i * 0.25), 240)).then(function(u) { img.src = u; });
                     t.insertBefore(img, t.firstChild);
                 });
             }).catch(function() {});
@@ -1281,7 +1295,7 @@
             // Decks into this iPad or computer (USB or the audio jack): recorded here (la-deckrec.js); a™ on a Mac links them in This Mac
             if (!c.external && c.kind === 'audio' && window.laDeckRec && !(window.laApp && window.laApp.mac)) actions += '<button type="button" class="cam-link" data-act="here">Record here</button>';
             if (!c.external) {
-                actions += '<button type="button" class="cam-link" data-act="setup">Stream setup</button>';
+                actions += '<button type="button" class="cam-link" data-act="setup">Stream URL &amp; key</button>';
                 actions += '<button type="button" class="cam-link" data-act="edit">Edit</button>';
                 actions += '<button type="button" class="cam-link danger" data-act="remove">Remove</button>';
             }
@@ -1743,6 +1757,29 @@
             btn.textContent = _relay && _relay.online ? 'Relay' : 'Set up';
             btn.hidden = !_adminAll;   // only local / assets (admin) sets up the venue relay
         }
+        // Live Tracklist (accounts that have it): the decks the venue relay hears on the DJ network
+        function paintDjLink() {
+            var box = document.getElementById('cam-djlink');
+            if (!box) return;
+            var dj = _relay && _relay.djlink;
+            box.classList.toggle('hidden', _adminAll || !dj);
+            if (!dj) return;
+            var n = (dj.players || []).length;
+            box.dataset.on = dj.live && n ? '1' : '';
+            document.getElementById('cam-djlink-text').textContent = !_relay.online ? 'Live Tracklist off · open a™ on the venue\'s Mac'
+                : !dj.live ? 'Live Tracklist · update a™ on the venue\'s Mac'
+                : n ? 'Live Tracklist · ' + n + ' deck' + (n === 1 ? '' : 's') + (dj.mixer ? ' + mixer' : '') + (dj.lastPlay ? ' · last track ' + new Date(dj.lastPlay).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
+                : 'Live Tracklist · no decks on the network' + (dj.error ? ' (' + dj.error + ')' : '');
+            // The last tracks it heard (the last 12 hours)
+            var list = document.getElementById('cam-djlink-recent'), recent = dj.recent || [];
+            if (list) {
+                list.hidden = _adminAll || !recent.length;
+                list.innerHTML = recent.map(function(p) {
+                    var t = new Date(p.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    return '<li><span>' + t + '</span>' + esc((p.artist ? p.artist + ' – ' : '') + (p.title || 'Unknown track')) + (p.deck ? '<span>Deck ' + p.deck + '</span>' : '') + '</li>';
+                }).join('');
+            }
+        }
         function adminVenueArg() { return _adminAll && _relayVenue ? { venue: _relayVenue } : {}; }
         function openRelaySetup() {
             if (window._ctlCleanup) window._ctlCleanup();
@@ -1767,7 +1804,7 @@
                 b.disabled = true;
                 try {
                     var d = await camApi(Object.assign({ action: 'relayKey' }, adminVenueArg()));
-                    var cmd = 'mkdir -p ~/la-relay && curl -fsSL https://local-assets.com/relay/la-camera-relay.mjs -o ~/la-relay/la-camera-relay.mjs && curl -fsSL https://local-assets.com/relay/la-multicam.mjs -o ~/la-relay/la-multicam.mjs && { [ -x /opt/homebrew/bin/ffmpeg ] || [ -x /usr/local/bin/ffmpeg ] || command -v ffmpeg >/dev/null || (command -v brew >/dev/null && brew install ffmpeg) || echo "For multi-camera edits install Homebrew (brew.sh), then run: brew install ffmpeg"; } ; cat > ~/Library/LaunchAgents/com.local-assets.relay.plist <<EOF\n' +
+                    var cmd = 'mkdir -p ~/la-relay && curl -fsSL https://local-assets.com/relay/la-camera-relay.mjs -o ~/la-relay/la-camera-relay.mjs && curl -fsSL https://local-assets.com/relay/la-multicam.mjs -o ~/la-relay/la-multicam.mjs && curl -fsSL https://local-assets.com/relay/la-djlink.mjs -o ~/la-relay/la-djlink.mjs && { [ -x /opt/homebrew/bin/ffmpeg ] || [ -x /usr/local/bin/ffmpeg ] || command -v ffmpeg >/dev/null || (command -v brew >/dev/null && brew install ffmpeg) || echo "For multi-camera edits install Homebrew (brew.sh), then run: brew install ffmpeg"; } ; cat > ~/Library/LaunchAgents/com.local-assets.relay.plist <<EOF\n' +
                         '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Label</key><string>com.local-assets.relay</string><key>ProgramArguments</key><array><string>$(which node)</string><string>$HOME/la-relay/la-camera-relay.mjs</string></array><key>EnvironmentVariables</key><dict><key>LA_RELAY_KEY</key><string>' + d.key + '</string></dict><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>StandardOutPath</key><string>$HOME/la-relay/relay.log</string><key>StandardErrorPath</key><string>$HOME/la-relay/relay.log</string></dict></plist>\n' +
                         'EOF\nlaunchctl unload ~/Library/LaunchAgents/com.local-assets.relay.plist 2>/dev/null; launchctl load ~/Library/LaunchAgents/com.local-assets.relay.plist';
                     document.getElementById('rl-key').innerHTML = '<p class="rl-label">Paste into Terminal on the venue computer. The key is shown only once.</p><pre class="rl-cmd" id="rl-cmd"></pre><button type="button" class="cam-btn ghost" id="rl-copy">Copy command</button>';
@@ -1939,7 +1976,7 @@
             var close = closeCamDialog;
             closeCamDialog = function() { cleanup(); panel.classList.remove('ctl', 'ctl-off'); closeCamDialog = close; close(); };
             // Check the relay now
-            if (!demo) camApi(Object.assign({ action: 'relayStatus' }, _camVenue[c.id] ? { venue: _camVenue[c.id] } : {})).then(function(d) { _relay = d.relay; paintRelay(); if (c.ip) relayState(d.relay && d.relay.online); }).catch(function() {});
+            if (!demo) camApi(Object.assign({ action: 'relayStatus' }, _camVenue[c.id] ? { venue: _camVenue[c.id] } : {})).then(function(d) { _relay = d.relay; paintRelay(); paintDjLink(); if (c.ip) relayState(d.relay && d.relay.online); }).catch(function() {});
         }
 
         // ── An event in the calendar: its times, place, and every file for it (artwork added from Brand Kit,
@@ -2224,6 +2261,17 @@
                 var larix = 'larix://set/v1?conn[][url]=' + encodeURIComponent(full) + '&conn[][name]=' + encodeURIComponent('local / assets™ · ' + c.name) + '&conn[][overwrite]=on';
                 var onPhone = /iPhone|iPad|Android/i.test(navigator.userAgent);
                 var guide = function(key, title, steps) { return '<details class="cam-guide"><summary>' + title + '</summary><ol>' + steps.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ol></details>'; };
+                // First thing in the dialog, named as the apps name them: two boxes (Stream URL + Stream key: OBS,
+                // DJM-REC, most apps) or one address (Larix, DJI Mimo). The URL with the key on the end in an app's
+                // URL box doubled the key and the stream was refused.
+                var keyBox = '<div class="cam-keys">' +
+                    '<p class="cam-qr-title">Your stream URL and key</p>' +
+                    '<p class="cam-keys-h"><b>Two boxes</b> · OBS, DJM-REC and most apps</p>' +
+                    row('Stream URL (or Server)', d.rtmpsUrl) +
+                    row('Stream key', d.streamKey, true) +
+                    '<p class="cam-keys-h" style="margin-top:14px"><b>One box</b> · Larix, DJI Mimo (the address already ends with the key)</p>' +
+                    row('Full address', full, true) +
+                    '</div>';
                 // One of the cameras people bring (not a PTZ camera, not the decks): the camera first, and inside each one
                 // its own steps with what it needs (the address, the QR code, the OBS profile)
                 if (other && !audio) {
@@ -2233,7 +2281,7 @@
                     var inMacApp = !!(window.laApp && window.laApp.mac);
                     var viaMac = function(what, plug) { return [plug].concat(inMacApp ? [] : ['Install <b>a™ for Mac</b> on that Mac and sign in.'], ['In a™, open <b>Camera Control</b>: under <b>THIS MAC</b>, choose ' + what + ' as the camera for <b>' + esc(c.name) + '</b>.', 'That\'s it: a™ streams it by itself during every set, as long as the Mac is on.']); };
                     var macBtn = inMacApp ? '' : '<div class="cam-guide-btns"><a class="cam-btn ghost" href="/download" target="_blank" rel="noopener">Download a™ for Mac</a></div>';
-                    document.getElementById('cam-dialog-body').innerHTML =
+                    document.getElementById('cam-dialog-body').innerHTML = keyBox +
                         '<p class="cam-dialog-text">Choose your camera. Once it streams here, it records with the calendar, saves each set for the DJ and makes the clips.</p>' +
                         '<div class="cam-guides cam-guides-first">' +
                         // Plugged into the venue Mac, a™ for Mac streams the camera to this slot by itself (THIS MAC, electron-app/this-mac.js): no OBS.
@@ -2252,7 +2300,7 @@
                         '</div><p class="cam-dialog-note">Pan, tilt, zoom and AI tracking from Camera Control are for OBSBOT cameras; everything else works the same.</p>' +
                         '<p class="cam-dialog-note">Keep the stream key private. Anyone with it can send video to this camera slot.</p>';
                 } else
-                document.getElementById('cam-dialog-body').innerHTML =
+                document.getElementById('cam-dialog-body').innerHTML = keyBox +
                     (other ? '<div class="cam-qr"><div id="cam-qr-code" class="cam-qr-code"></div><div><p class="cam-qr-title">Set up the phone in one tap</p>' +
                         '<ol class="cam-qr-steps"><li>Install <b>Larix Broadcaster</b> (free) on the phone.</li><li>' + (onPhone ? 'Tap <b>Open in Larix</b> below.' : 'Point the phone\'s camera at this code and tap the link.') + '</li><li>Turn the phone sideways and press record.</li></ol>' +
                         (onPhone ? '<a class="cam-btn primary" href="' + esc(larix) + '">Open in Larix</a>' : '') + '</div></div>' : '') +
@@ -2264,14 +2312,12 @@
                         '<li><span>Download our ready profile: address, key and settings included.</span><button type="button" class="cam-btn ghost" id="cam-obs-dl">Download OBS profile</button></li>' +
                         '<li><span>Unzip it. In OBS: <b>Profile → Import</b>, pick the folder, choose it in the <b>Profile</b> menu, add ' + (c.kind === 'audio' ? 'an <b>Audio Input Capture</b> with the mixer' : 'your camera as a <b>Video Capture Device</b>') + ' and press <b>Start Streaming</b>.</span></li>' +
                         '</ol></div>' +
-                    // Apps like Larix and DJI Mimo want one address that ends with the key: shown first
-                    row('Full address · paste this into Larix, DJI Mimo or any app that asks for one URL', full, true) +
-                    '<p class="cam-dialog-note" style="margin:-4px 0 12px">It must end with your stream key. Apps with separate boxes (OBS) use the two lines below.</p>' +
-                    row('Server', d.rtmpsUrl) +
-                    row('Server (if RTMPS isn\'t supported)', d.rtmpUrl) +
-                    row('Stream key', d.streamKey, true) +
-                    (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '') +
+                    // The address and key are at the top (keyBox); only the alternatives here
+                    '<details class="cam-guide"><summary>Other addresses (older devices)</summary>' +
+                    row('Stream URL if RTMPS isn\'t supported', d.rtmpUrl) +
+                    (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '') + '</details>' +
                     (audio ? '<div class="cam-guides">' +
+                        guide('DJM', 'Pioneer DJM-REC (iPhone or iPad)', ['Connect the mixer\'s <b>USB port on the back</b> to the phone or iPad with a data cable, until DJM-REC stops saying NO MIXER.', 'In DJM-REC: <b>Live</b> → settings. Paste the <b>Stream URL</b> and the <b>Stream key</b> from the top of this window into their own boxes (the URL ends with <b>/app</b>, without the key).', 'Sound format 48 kHz, then go live before the first set.']) +
                         guide('Decks', 'A phone and a USB audio adapter', ['Connect the mixer\'s <b>Rec Out</b> or <b>Booth Out</b> to a USB audio adapter on the phone.', 'In <b>Larix</b>: Settings → Video → turn video <b>off</b> (Audio only), Audio → <b>48 kHz, 320 kbps</b>.', 'Scan the QR code above, then press record before the first set.']) +
                         guide('Mac', 'The venue Mac with OBS (free)', ['Connect the mixer to the Mac by USB (most Pioneer, Allen &amp; Heath and Rane mixers are a USB sound card) or through an audio interface.', 'In <b>OBS</b>: add an <b>Audio Input Capture</b> with the mixer\'s master, Settings → Audio → 48 kHz, Output → Audio bitrate <b>320</b>.', 'Settings → Stream → Custom: paste the <b>Server</b> and <b>Stream key</b>, then Start streaming.']) +
                         guide('Box', 'A streaming box (ATEM Mini Pro, YoloBox)', ['Connect the mixer\'s Rec Out to the box\'s audio input.', 'Set its streaming to <b>custom RTMP</b> with the <b>Full address</b>.', 'Start streaming before the first set.']) +

@@ -34,12 +34,12 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=51">
+    <link rel="stylesheet" href="styles/theme.css?v=54">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=8"></script>
-    <script src="/la-media.js?v=4"></script>
-    <script src="nav-component.js?v=68"></script>
+    <script src="/la-media.js?v=5"></script>
+    <script src="nav-component.js?v=103"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -127,6 +127,10 @@
         @media (hover:hover) { .cam-icon-btn:hover { background:var(--la-chip); color:var(--la-text); } }
         .cam-form { display:flex; flex-direction:column; gap:14px; }
         .cam-form label { display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:500; color:var(--la-text-2); }
+        .cam-form [hidden] { display:none !important; }
+        /* A hidden button stays hidden (.cam-btn's own display would show it), and someone with access never invites */
+        .cam-btn[hidden], body.bk-member #bk-add-owner, body.bk-member [data-add-artist], body.bk-member [data-access] { display:none !important; }
+        html.dark .bk-user-input::placeholder { color:var(--la-accent); opacity:1; }
         .cam-form input { height:40px; border-radius:10px; border:1px solid var(--la-line); background:var(--la-input); color:var(--la-text); padding:0 12px; font-size:14px; outline:none; }
         .cam-form input:focus { border-color:var(--la-accent); }
         .cam-form small { font-size:11px; font-weight:400; color:var(--la-dim); }
@@ -155,7 +159,19 @@
         .bk-avatar { width:44px; height:44px; border-radius:12px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; color:var(--la-sub); background:var(--la-chip); border:1px solid var(--la-line); overflow:hidden; }
         .bk-avatar img { width:100%; height:100%; object-fit:contain; padding:6px; }
         .bk-owner-name { font-size:15px; font-weight:600; color:var(--la-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .bk-owner-handle { all:unset; cursor:pointer; margin-left:8px; font:500 13px var(--la-mono, ui-monospace, monospace); color:var(--la-dim); text-transform:none; letter-spacing:0; }
+        .bk-owner-handle.is-theirs { cursor:default; }
+        .bk-owner-handle-go { color:var(--la-accent); }
+        .bk-owner-handle:hover .bk-owner-handle-go { text-decoration:underline; }
+        .bk-owner-handle.is-theirs:hover { color:var(--la-dim); }
+        .bk-owner-handle:hover, .bk-owner-handle.is-empty { color:var(--la-accent); }
         .bk-owner-meta { font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--la-dim); margin-top:3px; }
+        /* Phones: the @username on its own line under the name, and the details kept to their width */
+        @media (max-width: 640px) {
+            .bk-owner-name { white-space:normal; overflow:visible; line-height:1.25; }
+            .bk-owner-handle { display:block; margin:3px 0 0; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+            .bk-owner-meta { line-height:1.6; overflow-wrap:anywhere; }
+        }
         .bk-owner-actions { margin-left:auto; display:flex; gap:6px; flex-shrink:0; }
         .bk-body { border-top:1px solid var(--la-line-soft); padding:6px 18px 18px; }
         /* Folders fold: tap the arrow or the name row; closed shows just the row */
@@ -220,11 +236,24 @@
         /* An artist with access: their folder only; nothing that changes the account */
         /* Folders that aren't theirs (the venue's, a record label's): to view and download only */
         body.bk-member .bk-owner:not([data-mine]) [data-up], body.bk-member .bk-owner:not([data-mine]) .del, body.bk-member .bk-owner:not([data-mine]) [data-photo],
-        body.bk-member [data-set-thumb], body.bk-member #bk-file-event, body.bk-member .bk-empty-owner button { display:none !important; }
+        body.bk-member .bk-owner:not([data-mine]) [data-set-thumb], body.bk-member #bk-file-event, body.bk-member .bk-empty-owner button { display:none !important; }
         body.bk-member .bk-owner:not([data-mine]) .bk-tag { pointer-events:none; }
+        /* A folder showing an artist's own kit: their files are theirs to change (the venue or label views and downloads
+           them); the venue or label adds its own files there, for that artist only. An invited artist sees those the
+           same way round: theirs to open, the venue's to change */
+        .bk-file.is-kit .del, .bk-file.is-kit [data-photo], .bk-file.is-kit [data-wm-video], .bk-file.is-kit [data-use-wm] { display:none !important; }
+        .bk-file.is-kit .bk-tag { pointer-events:none; }
+        /* The Brand Kits of the venues and labels an artist's account works with: to view and download */
+        .bk-owner[data-shared] [data-up], .bk-owner[data-shared] .del, .bk-owner[data-shared] [data-photo], .bk-owner[data-shared] [data-wm-video],
+        .bk-owner[data-shared] [data-use-wm], .bk-owner[data-shared] [data-set-thumb], .bk-owner[data-shared] .bk-empty-owner button, .bk-owner[data-shared] [data-edit-owner], .bk-owner[data-shared] [data-del-owner] { display:none !important; }
+        .bk-owner[data-shared] .bk-tag { pointer-events:none; }
+        /* An artist's own kit linked into this account: only the artist adds to it */
+        .bk-owner[data-kit] [data-up], .bk-owner[data-kit] .bk-empty-owner button { display:none !important; }
         /* An artist's own watermark: their name and sessions only (no typed text) */
-        body.bk-member #bk-wm-text-input, body.bk-member #bk-wm-sub-input { display:none !important; }
-        body.bk-member [data-org], body.bk-member [data-del-owner], body.bk-member [data-edit-owner], body.bk-member [data-use-lut], body.bk-member [data-use-wm] { display:none !important; }
+        body.bk-member .bk-wm-rows, body.bk-member .bk-wm-foot { display:none !important; }
+        body.bk-member [data-org], body.bk-member [data-del-owner], body.bk-member [data-edit-owner], body.bk-member [data-use-lut], body.bk-member [data-use-wm], body.bk-member #bk-tester-wm, body.bk-member #bk-file-wm { display:none !important; }
+        /* Their own logos can be their watermark, and their own videos watermarked; not other folders' */
+        body.bk-member .bk-owner:not([data-mine]) [data-wm-video] { display:none !important; }
         .bk-ev-list { display:flex; flex-direction:column; gap:6px; max-height:56vh; overflow:auto; margin-top:10px; }
         .bk-ev { display:flex; align-items:center; gap:12px; width:100%; padding:8px 12px 8px 8px; border:1px solid var(--la-line); border-radius:12px; background:var(--la-input); color:var(--la-text); text-align:left; cursor:pointer; }
         .bk-ev:hover:not(:disabled) { border-color:var(--la-accent); }
@@ -255,6 +284,7 @@
         .bk-font.failed .bk-font-sample { opacity:1; font-family:inherit; }
         .bk-tester-input { width:100%; height:40px; border-radius:10px; border:1px solid var(--la-line); background:var(--la-input); color:var(--la-text); padding:0 12px; font-size:14px; outline:none; }
         .bk-tester-input:focus { border-color:var(--la-accent); }
+        html.dark .bk-tester-input::placeholder { color:var(--la-accent); opacity:.85; }
         .bk-tester-bar { display:flex; gap:8px; align-items:center; }
         .bk-tester-bar .bk-tester-input { flex:1; min-width:0; }
         .bk-tester-out.on-light { background:#f4f4f5; color:#0a0a0a; border-radius:12px; padding:14px; }
@@ -290,6 +320,15 @@
         .bk-info { padding:10px 12px 4px; min-width:0; }
         .bk-name { font-size:12px; font-weight:500; color:var(--la-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .bk-meta { font-size:11px; color:var(--la-dim); margin-top:2px; }
+        .bk-handle { margin-top:10px; font-size:13px; color:var(--la-dim); }
+        .bk-handle span { color:var(--la-text); font-family:var(--la-mono, ui-monospace, monospace); }
+        .bk-handle-btn { all:unset; cursor:pointer; color:var(--la-accent); }
+        .bk-handle-btn:hover { text-decoration:underline; }
+        .bk-links { display:flex; flex-direction:column; gap:10px; margin:0 0 24px; }
+        .bk-link { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:14px 18px; border:1px solid var(--la-accent); border-radius:16px; font-size:14px; color:var(--la-text); }
+        .bk-link-acts { display:flex; gap:8px; }
+        .bk-cancel-list { margin:4px 0 8px; padding-left:18px; list-style:disc; display:flex; flex-direction:column; gap:6px; font-size:14px; line-height:1.45; color:var(--la-sub); }
+        .bk-cancel-list b { color:var(--la-text); font-weight:500; }
         .bk-file-actions { display:flex; gap:2px; padding:4px 6px 6px; }
         .bk-file-actions a, .bk-file-actions button { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; color:var(--la-sub); background:none; border:none; cursor:pointer; font-size:16px; text-decoration:none; }
         .bk-file-actions .del { margin-left:auto; }
@@ -300,6 +339,10 @@
         .bk-thumb-frame { display:block; border-radius:10px; overflow:hidden; border:1px solid var(--la-line); background:var(--la-chip); }
         .bk-thumb-frame.h { aspect-ratio:16/9; } .bk-thumb-frame.v { aspect-ratio:9/16; }
         .bk-thumb-frame canvas { width:100%; height:100%; display:block; }
+        /* A picture taller (or wider) than the frame: dragged up and down (or sideways) to choose the part kept */
+        .bk-thumb-frame.can-move { cursor:grab; touch-action:none; position:relative; } .bk-thumb-frame.can-move.moving { cursor:grabbing; }
+        .bk-thumb-frame.can-move::after { content:'Drag to move'; position:absolute; left:50%; bottom:10px; transform:translateX(-50%); padding:4px 10px; border-radius:999px; background:rgba(0,0,0,.55); color:#fff; font:500 11px/1.2 Inter,ui-sans-serif,system-ui,sans-serif; pointer-events:none; opacity:0; transition:opacity .2s; white-space:nowrap; }
+        .bk-thumb-frame.can-move:hover::after, .bk-thumb-frame.can-move.hint::after { opacity:1; } .bk-thumb-frame.can-move.moving::after { opacity:0; }
         .bk-thumb-opt input:not(:checked) ~ .bk-thumb-frame { opacity:.35; }
         .bk-thumb-note { margin-right:auto; align-self:center; flex:1 1 auto; min-width:0; font-size:12px; color:var(--la-dim); }
         .bk-thumb-cap { font-size:12px; color:var(--la-text); line-height:1.35; }
@@ -463,14 +506,19 @@
                         <p class="cam-eyebrow bk-kinds"><span class="k-logo">Logos</span> · <span class="k-anim">GIF animations</span> · <span class="k-cover">Covers</span> · <span class="k-art">Artwork</span> · <span class="k-photo">Photos</span> · <span class="k-guide">Guidelines</span> · <span class="k-font">Fonts</span> · <span class="k-colour">Colour LUTs</span></p>
                         <h2 class="cam-h">Brand kit</h2>
                         <p class="bk-lead">Keep your own, each venue's and each artist's brand files in one place, so the team always downloads the right logo and guidelines.</p>
+                        <p id="bk-handle" class="bk-handle" hidden></p>
                     </div>
                     <div class="cam-actions">
-                        <!-- New venues, artists and record labels are added from Upload files (For: + New …) -->
+                        <!-- Artists and record labels: Add (with access, if wanted); venues too from Upload files (For: + New …) -->
+                        <button type="button" class="cam-btn ghost" id="bk-add-owner" onclick="openAddOwner()" hidden>
+                            <span>Invite artist or label</span>
+                        </button>
                         <button type="button" class="cam-btn primary" onclick="openUpload()">
                             <span>Upload files</span>
                         </button>
                     </div>
                 </div>
+                <div id="bk-links" class="bk-links" hidden></div>
                 <section id="bk-wm" class="bk-wm hidden"></section>
                 <div id="bk-owners" class="bk-owners"><la-spin topic="brand"></la-spin></div>
                 <p id="bk-error" class="hidden text-center text-[10px] font-mono uppercase tracking-widest text-red-500"></p>
@@ -479,7 +527,7 @@
 
         <div class="la-statusbar w-full h-10 bg-black border-t border-[#27272a] flex items-center justify-between px-4 md:px-6 shrink-0">
             <div class="flex items-center gap-2 md:gap-4 text-[7px] md:text-[9px] font-mono text-zinc-600 uppercase tracking-widest">
-                <span>LOCAL / ASSETS™ <span data-la-version>V1.0.1</span></span>
+                <span>LOCAL / ASSETS™ <span data-la-version></span></span>
             </div>
         </div>
     </main>
@@ -538,7 +586,8 @@
         // Brand Kit files are shown from local-assets.com/files/... (a proxy of the storage), so a file opened
         // in a new tab never shows the storage address
         // Brand Kit files show through /api/media (the account's own, a signed link of a few minutes)
-        function fileSrc(u) { return laMux(String(u || '')); }
+        // p=2: a new address, so a browser never reuses a redirect it kept from before (to a link that has ended)
+        function fileSrc(u) { return laMux(String(u || '')).replace('/api/media?', '/api/media?p=2&'); }
         // A link to one Brand Kit file for anyone, for good (local-assets.com/asset/…?s=…)
         var _fileLinks = {};
         // A file's Download: through /api/media, which checks it's this account's and saves it under its own name
@@ -577,8 +626,8 @@
         var IMG_EXT = /\.(png|jpe?g|svg|webp|gif)$/i;
         var VID_EXT = /\.(mp4|mov|m4v|webm)$/i;
         var FONT_EXT = /\.(otf|ttf|woff2?)$/i;
-        var _access = {}, _member = null;
-        var _lut = '', _files = [], _owners = [], _uploading = false, _orgType = 'venue', _orgName = '', _ownerPhotos = {}, _photoPicked = {}, _ownerGenres = {}, _ownerLinks = {}, _labelArtists = {};
+        var _kits = {}, _shared = {}, _access = {}, _member = null, _username = '', _linkRequests = [], _linkSent = [], _invites = [], _places = null;
+        var _lut = '', _files = [], _owners = [], _uploading = false, _orgType = 'venue', _orgName = '', _ownerPhotos = {}, _photoPicked = {}, _ownerGenres = {}, _ownerLinks = {}, _labelArtists = {}, _artistLabels = {};
         var ORG_LABELS = { venue: 'Venue', artist: 'Artist', label: 'Record label', management: 'Management' };
 
         function slugify(name) {
@@ -611,7 +660,7 @@
         var WM_BOX = { s: [180, 120], m: [260, 180], l: [380, 270] };
         var WM_MARGIN_X = 60;   // side margin in px on a 1080-wide clip, same as the clip worker
         var WM_FRAMES = [['horizontal', 'Horizontal'], ['vertical', 'Vertical']];
-        var _wmFrame = 'vertical';   // the preview opens on the vertical frame (what the clips are)
+        var _wmFrame = 'horizontal';   // the preview opens on the horizontal frame
         function frameCaption() { return _wmFrame === 'horizontal' ? 'Horizontal · 1920 × 1080' : 'Vertical · 1080 × 1920'; }
         var WM_TEXT_POS = [['tl', 'Top left'], ['tr', 'Top right'], ['bl', 'Bottom left'], ['br', 'Bottom right'], ['cc', 'Middle']];
         // Session names (Edit session in Distribution History), for the subtitle: "ARTIST|date" → title
@@ -741,7 +790,7 @@
             if (!_wm) { box.classList.add('hidden'); return; }
             box.classList.remove('hidden');
             var logos = wmLogos();
-            if (_member) logos = logos.filter(function(f) { return f.owner === 'venue' || f.owner.indexOf('label-') === 0; });
+            if (_member) logos = logos.filter(function(f) { return f.owner === _member.owner || f.owner === 'venue' || f.owner.indexOf('label-') === 0; });
             var ownerName = function(k) { var o = _owners.filter(function(x) { return x.key === k; })[0]; return o ? o.name : k; };
             var seg = function(name, opts, val) {
                 return '<div class="bk-seg" role="group" data-n="' + opts.length + '">' + opts.map(function(o) {
@@ -766,7 +815,7 @@
             box.innerHTML =
                 '<div>' +
                     '<div class="bk-wm-head"><div><button type="button" class="bk-wm-fold" id="bk-wm-fold" aria-expanded="' + !box.classList.contains('folded') + '" aria-controls="bk-wm"><p class="bk-wm-title">Watermark</p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
-                    '<p class="bk-wm-sub">' + (_member ? 'Your watermark on the vertical clips and thumbnails of your sets: your name, your session names, and ' + esc(_orgName || 'the venue') + '\'s or a record label\'s logo. It starts from ' + esc(_orgName || 'the venue') + '\'s.' : 'Adds your logo, and text in one of your fonts, to every vertical clip and thumbnail, drawn sharp at each clip\'s full resolution. Applies to clips made from now on.') + '</p></div>' +
+                    '<p class="bk-wm-sub">' + (_member ? 'Set by ' + esc(_orgName || 'the venue') + ': it goes on the clips and thumbnails of your sets here, and on the photos you watermark. Only ' + esc(_orgName || 'the venue') + ' can change it.' : 'Adds your logo, and text in one of your fonts, to every vertical clip and thumbnail, drawn sharp at each clip\'s full resolution. Applies to clips made from now on.') + '</p></div>' +
                     '</div>' +
                     '<div class="bk-wm-rows' + (_wm.enabled ? '' : ' off') + '">' +
                         '<span class="bk-wm-label">Logo</span><select data-wm="logo"' + (noLogo ? ' disabled' : '') + '>' + logoOpts + '</select>' +
@@ -988,12 +1037,14 @@
             if (sharpNote) {
                 // A raster logo needs about twice the box width to stay sharp on 4K clips; SVG is always sharp
                 var need = (WM_BOX[_wm.size] || WM_BOX.m)[0] * 2;
-                var small = url && !/\.svg(\?|$)/i.test(url) && img.getAttribute('src') === url && img.naturalWidth && img.naturalWidth < need;
+                var small = url && !/\.svg(\?|$)/i.test(url) && img.getAttribute('src') === (/^(data|blob):/.test(url) ? url : laMux(url)) && img.naturalWidth && img.naturalWidth < need;
                 sharpNote.textContent = small ? 'This logo is ' + img.naturalWidth + ' px wide, so it can look soft. Upload an SVG, or a PNG at least ' + need + ' px wide, for a sharp watermark.' : '';
                 sharpNote.classList.toggle('hidden', !small);
             }
             if (!url) { img.style.display = 'none'; return; }
-            if (img.getAttribute('src') !== url) img.src = url;
+            // The file's own address only names it (Brand Kit files are private): opened through the media link
+            var src = /^(data|blob):/.test(url) ? url : laMux(url);
+            if (img.getAttribute('src') !== src) img.src = src;
             img.style.display = '';
             // Fit the logo inside the size's box, keeping its proportions
             var box = WM_BOX[_wm.size] || WM_BOX.m, ar = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 2;
@@ -1033,7 +1084,9 @@
         // Thumbnails have no captions or buttons over them, so the watermark sits near the edge
         // Thumbnails are seen small (search results, a grid), so the artist name (textK) and logo (logoK) are drawn bigger than on the clips
         var THUMB_LAYOUT = {
-            horizontal: { W: 1920, H: 1080, mx: 90, top: 120, bottom: 120, textK: 1.8, logoK: 1 },
+            // (horizontal: closer to the edges, so the name sits low like on a YouTube thumbnail; a logo in the middle
+            // drawn bigger, centreK, as it has the frame to itself)
+            horizontal: { W: 1920, H: 1080, mx: 80, top: 70, bottom: 70, textK: 1.8, logoK: 1, centreK: 1.8 },
             vertical:   { W: 1080, H: 1920, mx: 60, top: 80, bottom: 80, textK: 1.3, logoK: 1.3 },
         };
         function loadImage(url) {
@@ -1079,7 +1132,7 @@
                 g.save();
                 g.imageSmoothingQuality = 'high';
                 g.globalAlpha = _wm.opacity;
-                var box = (WM_BOX[_wm.size] || WM_BOX.m).map(function(v) { return v * (L.logoK || 1); }), tk = L.textK || 1, lh = 0, ar = 1, lw = 0;
+                var box = (WM_BOX[_wm.size] || WM_BOX.m).map(function(v) { return v * (L.logoK || 1) * (p === 'cc' && L.centreK ? L.centreK : 1); }), tk = L.textK || 1, lh = 0, ar = 1, lw = 0;
                 var tp = _wm.text ? _wm.text.position : '', besides = !!(logo && tf && family && p === 'cc' && tp === 'cc');
                 // The logo: in its corner, or in the middle (beside the text when that's in the middle too: placed below)
                 if (logo) {
@@ -1182,9 +1235,10 @@
             var t = new Date(d + 'T12:00:00Z');
             return isNaN(t) ? d : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
         }
-        // Image cropped to fill W×H (centre), then the watermark. scale 2 renders at 4K;
-        // everything is drawn in frame coordinates so the watermark keeps its place.
-        function renderThumb(img, L, scale, sess) {
+        // Image cropped to fill W×H, then the watermark. focus: which part of the picture is kept, 0 to 1 across and
+        // down (the centre unless moved in the dialog). scale 2 renders at 4K; everything is drawn in frame
+        // coordinates so the watermark keeps its place.
+        function renderThumb(img, L, scale, sess, focus) {
             scale = scale || 1;
             var c = document.createElement('canvas'); c.width = L.W * scale; c.height = L.H * scale;
             var g = c.getContext('2d');
@@ -1192,7 +1246,8 @@
             g.imageSmoothingQuality = 'high';
             var s = Math.max(L.W / img.naturalWidth, L.H / img.naturalHeight);
             var w = img.naturalWidth * s, h = img.naturalHeight * s;
-            g.drawImage(img, (L.W - w) / 2, (L.H - h) / 2, w, h);
+            var fx = focus ? focus.x : .5, fy = focus ? focus.y : .5;
+            g.drawImage(img, (L.W - w) * fx, (L.H - h) * fy, w, h);
             if (!(_wm && _wm.enabled)) return Promise.resolve(c);
             // The session's artist and name are read while the text is measured, before the logo and fonts load
             _wmSession = sess || null;
@@ -1207,7 +1262,7 @@
             var list = ownerArtist ? _sessions.filter(function(x) { return 'artist-' + slugify(x.artist) === ownerArtist; }) : _sessions;
             if (!list.length) list = _sessions;
             var opts = list.map(function(x, i) { return '<option value="' + i + '">' + esc(x.artist + ' · ' + fmtSessionDate(x.date)) + '</option>'; }).join('');
-            openCamDialog('Set as thumbnail',
+            openCamDialog(_member ? 'Your watermark on this photo' : 'Set as thumbnail',
                 '<form id="bk-thumb-form" class="cam-form">' +
                 (list.length
                     ? '<label>Session<select name="session">' + opts + '</select><small>Added to this session\'s thumbnails in Distribution History.</small></label>' +
@@ -1221,6 +1276,7 @@
                 '<p id="bk-thumb-error" class="cam-form-error"></p>' +
                 '<div class="cam-form-actions"><span class="bk-thumb-note">' + (_wm && _wm.enabled ? 'Your watermark is applied exactly as on the clips.' : 'The watermark is off, so the image is used as it is.') + '</span>' +
                     '<button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Cancel</button>' +
+                    (list.length ? '<button type="button" class="cam-btn ghost" id="bk-thumb-dl">Download</button>' : '') +
                     '<button type="submit" class="cam-btn primary">' + (list.length ? 'Set as thumbnail' : 'Download') + '</button></div>' +
                 '</form>');
             document.querySelector('#cam-dialog .cam-dialog-panel').classList.add('wide');
@@ -1230,10 +1286,13 @@
             var sessKey = function() { var x = list[Number(form.session && form.session.value)]; return x ? x.artist + '|' + x.date : ''; };
             var fillTitle = function() { if (form.title) form.title.value = _sessionTitles[sessKey()] || ''; };
             fillTitle();
-            var drawPreviews = function(img) {
+            // Where each format is cut: moved by dragging its preview
+            var focus = { horizontal: { x: .5, y: .5 }, vertical: { x: .5, y: .5 } };
+            var drawPreviews = function(img, only) {
                 var sess = list[Number(form.session && form.session.value)];
-                [['bk-thumb-h', THUMB_LAYOUT.horizontal], ['bk-thumb-v', THUMB_LAYOUT.vertical]].forEach(function(x) {
-                    renderThumb(img, x[1], 1, sess).then(function(full) {
+                [['bk-thumb-h', THUMB_LAYOUT.horizontal, 'horizontal'], ['bk-thumb-v', THUMB_LAYOUT.vertical, 'vertical']].forEach(function(x) {
+                    if (only && only !== x[2]) return;
+                    renderThumb(img, x[1], 1, sess, focus[x[2]]).then(function(full) {
                         var cv = document.getElementById(x[0]); if (!cv) return;
                         cv.width = x[1].W / 4; cv.height = x[1].H / 4;
                         var g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
@@ -1246,6 +1305,38 @@
                 var landscape = img.naturalWidth >= img.naturalHeight;
                 form.horizontal.checked = landscape; form.vertical.checked = !landscape;
                 drawPreviews(img);
+                // Drag a preview to move the picture in it (only along the side it overflows); a tap still ticks it
+                [['bk-thumb-h', 'horizontal'], ['bk-thumb-v', 'vertical']].forEach(function(x) {
+                    var cv = document.getElementById(x[0]), frame = cv && cv.parentNode, L = THUMB_LAYOUT[x[1]];
+                    if (!frame) return;
+                    var s = Math.max(L.W / img.naturalWidth, L.H / img.naturalHeight), overX = img.naturalWidth * s - L.W, overY = img.naturalHeight * s - L.H;
+                    if (overX < 2 && overY < 2) return;
+                    frame.classList.add('can-move', 'hint'); setTimeout(function() { frame.classList.remove('hint'); }, 2500);
+                    var start = null, moved = false;
+                    // While dragging only the picture is drawn (fast); the watermark comes back on release
+                    var quick = function() {
+                        var g = cv.getContext('2d'), k = cv.width / L.W;
+                        g.clearRect(0, 0, cv.width, cv.height);
+                        g.drawImage(img, -overX * focus[x[1]].x * k, -overY * focus[x[1]].y * k, img.naturalWidth * s * k, img.naturalHeight * s * k);
+                    };
+                    frame.addEventListener('pointerdown', function(e) {
+                        start = { x: e.clientX, y: e.clientY, fx: focus[x[1]].x, fy: focus[x[1]].y }; moved = false;
+                        frame.setPointerCapture(e.pointerId);
+                    });
+                    frame.addEventListener('pointermove', function(e) {
+                        if (!start) return;
+                        var r = frame.getBoundingClientRect(), k = r.width / L.W, dx = e.clientX - start.x, dy = e.clientY - start.y;
+                        if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+                        moved = true; frame.classList.add('moving');
+                        if (overX >= 2) focus[x[1]].x = Math.max(0, Math.min(1, start.fx - dx / (overX * k)));
+                        if (overY >= 2) focus[x[1]].y = Math.max(0, Math.min(1, start.fy - dy / (overY * k)));
+                        quick();
+                    });
+                    var end = function() { if (!start) return; start = null; frame.classList.remove('moving'); if (moved) drawPreviews(img, x[1]); };
+                    frame.addEventListener('pointerup', end); frame.addEventListener('pointercancel', end);
+                    // The click after a drag doesn't tick or untick the format
+                    frame.addEventListener('click', function(e) { if (moved) { e.preventDefault(); moved = false; } });
+                });
                 if (form.session) form.session.addEventListener('change', function() { fillTitle(); drawPreviews(img); });
                 // Typed name: the previews show it straight away (saved with the thumbnails)
                 if (form.title) form.title.addEventListener('input', function() {
@@ -1254,9 +1345,13 @@
                     drawPreviews(img);
                 });
             }).catch(function() { err.textContent = 'This image could not be loaded.'; });
+            // Download: the watermarked image as files, whether or not it goes on a set
+            var justDownload = false, dlBtn = document.getElementById('bk-thumb-dl');
+            if (dlBtn) dlBtn.addEventListener('click', function() { justDownload = true; form.requestSubmit(); });
             form.addEventListener('submit', async function(e) {
                 e.preventDefault();
-                var sess = list[Number(form.session && form.session.value)];
+                var sess = justDownload ? null : list[Number(form.session && form.session.value)];
+                justDownload = false;
                 var kinds = ['horizontal', 'vertical'].filter(function(k) { return form[k].checked; });
                 if (!kinds.length) { err.textContent = 'Choose at least one format.'; return; }
                 if (!sess) {
@@ -1266,12 +1361,12 @@
                         var im = await imgP, base = f.name.replace(/\.[^.]+$/, '');
                         for (var j = 0; j < kinds.length; j++) {
                             var LL = THUMB_LAYOUT[kinds[j]], cov = Math.min(im.naturalWidth / LL.W, im.naturalHeight / LL.H);
-                            var c2 = await renderThumb(im, LL, cov >= 2 ? 2 : cov >= 1.33 ? 1.5 : 1, null);
+                            var c2 = await renderThumb(im, LL, cov >= 2 ? 2 : cov >= 1.33 ? 1.5 : 1, null, focus[kinds[j]]);
                             var b2 = await new Promise(function(r) { c2.toBlob(r, 'image/jpeg', 0.95); });
                             saveBlob(b2, base + '-' + kinds[j] + '.jpg');
                         }
                         closeCamDialog();
-                    } catch (er) { err.textContent = 'Could not prepare the files: ' + er.message; dl.disabled = false; dl.textContent = 'Download'; }
+                    } catch (er) { err.textContent = 'Could not prepare the files: ' + er.message; dl.disabled = false; dl.textContent = list.length ? 'Set as thumbnail' : 'Download'; }
                     return;
                 }
                 var btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Saving…'; err.textContent = '';
@@ -1289,7 +1384,7 @@
                         var L = THUMB_LAYOUT[kinds[k]];
                         // Highest resolution the picture supports: 4K when it covers twice the frame
                         var cover = Math.min(img.naturalWidth / L.W, img.naturalHeight / L.H);
-                        var cv = await renderThumb(img, L, cover >= 2 ? 2 : cover >= 1.33 ? 1.5 : 1, sess);
+                        var cv = await renderThumb(img, L, cover >= 2 ? 2 : cover >= 1.33 ? 1.5 : 1, sess, focus[kinds[k]]);
                         // Best JPEG quality that fits the 4 MB upload limit
                         var blob = null;
                         for (var q = 0.97; q >= 0.6; q -= 0.07) {
@@ -1339,6 +1434,7 @@
             renderWatermark(); wmSyncButtons();
         } };
         function saveWatermark(now) {
+            if (_member) return Promise.resolve();   // the venue's or label's watermark: only they change it
             wmSyncButtons();
             if (now) return wmPost().catch(function() {});
             if (JSON.stringify(wmToSave()) === _wmSavedOut) laSaveBar.clean();
@@ -1361,18 +1457,18 @@
                 _ownerPhotos = res[0].ownerPhotos || {};
                 _photoPicked = {}; (res[0].ownerPhotosPicked || []).forEach(function(k) { _photoPicked[k] = true; });
                 _ownerGenres = res[0].ownerGenres || {}; _ownerLinks = res[0].ownerLinks || {};
-                _labelArtists = res[0].labelArtists || {};
+                _labelArtists = res[0].labelArtists || {}; _artistLabels = res[0].artistLabels || {};
+                _username = res[0].username || ''; _linkRequests = res[0].linkRequests || []; _linkSent = res[0].linkSent || [];
+                _invites = res[0].invites || []; _places = res[0].places || null;
+                _kits = {}; (res[0].kits || []).forEach(function(k) { _kits[k] = true; });   // folders showing an artist's own kit
+                _shared = {}; (res[0].sharedKits || []).forEach(function(k) { _shared[k] = true; });   // an artist's account: its venues' and labels' kits
                 // Who has access to each artist's folder; and whether the person signed in is one of those artists
-                _access = res[0].access || {}; _member = res[0].member || null;
+                _access = res[0].access || {}; _member = res[0].member || null; var addBtn = document.getElementById('bk-add-owner'); if (addBtn) { addBtn.hidden = !!_member || _orgType !== 'artist'; addBtn.querySelector('span').textContent = 'Add record label'; }
                 var titlesP = loadSessionTitles();
                 document.body.classList.toggle('bk-member', !!_member);
+                paintLinks();
                 var hidden = res[0].hiddenOwners || [];
                 _wm = res[0].watermark || { enabled: true, logo: 'auto', position: 'tr', size: 'm', opacity: 0.9 };
-                // An artist: their own name (not the venue's text), and a typed subtitle becomes each session's name
-                if (_member && _wm.text) {
-                    if (_wm.text.source !== 'artist') { _wm.text.source = 'custom'; _wm.text.pick = _member.owner; _wm.text.value = String(_member.name).toUpperCase(); }
-                    if (_wm.text.sub && _wm.text.sub.source !== 'session' && !_wm.text.sub.pick) { _wm.text.sub.source = 'session'; _wm.text.sub.value = ''; }
-                }
                 // One-time move to the current layout: logo bottom left, name bottom right
                 // (settings saved before it had the logo bottom right and the text bottom left)
                 try {
@@ -1408,6 +1504,8 @@
                 var labels = group('label-', 'Record label brand kit', 'Record labels');
                 var artists = [];
                 group('artist-', 'Artist brand kit', 'Artists').forEach(function(a) {
+                    var inL = _artistLabels[a.key] && names[_artistLabels[a.key]];
+                    if (inL) a.kind = 'Artist · ' + inL;
                     artists.push(a);
                     labels.filter(function(l) { return _labelArtists[l.key] === a.key; }).forEach(function(l) {
                         artists.push({ key: l.key, name: l.name, kind: 'Record label · ' + a.name, group: 'Artists', label: true, parent: a.key });
@@ -1451,6 +1549,11 @@
         var _bkOpen = (function() { try { return JSON.parse(localStorage.getItem('la_bk_open') || '{}') || {}; } catch (_) { return {}; } })();
         function bkIsOpen(o) { return Object.prototype.hasOwnProperty.call(_bkOpen, o.key) ? !!_bkOpen[o.key] : !!o.org; }
         function bkSetOpen(key, open) { _bkOpen[key] = !!open; try { localStorage.setItem('la_bk_open', JSON.stringify(_bkOpen)); } catch (_) {} }
+        // The @username of the person or account in an artist's or label's folder: linked, else whoever signed up first
+        function ownerHandle(key) {
+            var v = _invites.filter(function(x) { return x.owner === key; })[0]; if (!v) return '';
+            return v.linked || (v.people.filter(function(p) { return p.username; })[0] || {}).username || '';
+        }
         function render() {
             var wrap = document.getElementById('bk-owners');
             var bkFoot = document.getElementById('bk-foot'); if (bkFoot) bkFoot.textContent = _files.length + ' file' + (_files.length !== 1 ? 's' : '');
@@ -1465,9 +1568,12 @@
                 var usePhoto = photo && (o.key.indexOf('artist-') === 0 || !logo || _photoPicked[o.key]);
                 // A logo picked as the profile picture shows like a logo (contained, on a tile that suits its colour)
                 var photoIsLogo = usePhoto && files.some(function(f) { return f.url === photo && f.category === 'logos'; });
-                if (photoIsLogo) { logo = { url: themeLogo(photo, files) }; usePhoto = false; }
+                if (photoIsLogo) { logo = { url: photo }; usePhoto = false; }
+                // Any logo on the tile follows the theme: its white version in dark (black in light), or a one-colour
+                // logo flipped to suit, on the tile's own colour (no light square in dark mode)
+                if (logo && !usePhoto) logo = { url: themeLogo(logo.url, files) };
                 var avatar = usePhoto ? '<img class="bk-avatar-photo" src="' + esc(fileSrc(photo)) + '" alt="">'
-                    : logo ? '<img src="' + esc(fileSrc(logo.url)) + '" alt="" crossorigin="anonymous" onload="' + (photoIsLogo ? 'fitThemeLogo(this)' : 'fitPreviewBg(this)') + '" onerror="if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}">' : esc(o.name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2) || '?');
+                    : logo ? '<img src="' + esc(fileSrc(logo.url)) + '" alt="" crossorigin="anonymous" onload="fitThemeLogo(this)" onerror="if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}">' : esc(o.name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2) || '?');
                 var body = '';
                 if (!files.length) {
                     body = '<p class="bk-empty-owner">No brand files yet. <button type="button" data-up="' + esc(o.key) + '">Upload logos or guidelines</button></p>';
@@ -1485,13 +1591,18 @@
                     }).join('') + '</div>';
                 }
                 var open = bkIsOpen(o);
-                return heading + '<section class="bk-owner' + (o.parent ? ' bk-sub' : '') + (open ? '' : ' is-closed') + '" data-owner="' + esc(o.key) + '"' + (_member && _member.owner === o.key ? ' data-mine' : '') + '>' +
+                return heading + '<section class="bk-owner' + (o.parent ? ' bk-sub' : '') + (open ? '' : ' is-closed') + '" data-owner="' + esc(o.key) + '"' + (_member && _member.owner === o.key ? ' data-mine' : '') + (!_member && _kits[o.key] ? ' data-kit' : '') + (_shared[o.key] ? ' data-shared' : '') + '>' +
                     '<div class="bk-owner-head"><button type="button" class="bk-fold" aria-expanded="' + open + '" aria-label="' + (open ? 'Close ' : 'Open ') + esc(o.name) + '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button><div class="bk-avatar">' + avatar + '</div>' +
-                    '<div class="min-w-0"><p class="bk-owner-name">' + esc(o.name) + '</p><p class="bk-owner-meta"><span class="bk-kind-' + (/label/i.test(o.kind) ? 'label' : /artist/i.test(o.kind) ? 'artist' : 'venue') + '">' + esc(o.kind) + '</span> · ' + files.length + ' file' + (files.length !== 1 ? 's' : '') +
+                    '<div class="min-w-0"><p class="bk-owner-name">' + esc(o.name) +
+                        // The @username sits with the name it belongs to: the account's on its own folder, an invited artist's on theirs
+                        (_member && _member.viewing && _member.owner === o.key ? (_username ? ' <span class="bk-owner-handle is-theirs">@' + esc(_username) + '</span>' : '')
+                        : (_member ? _member.owner === o.key : o.org) ? ' <button type="button" class="bk-owner-handle' + (_username ? '' : ' is-empty') + '" onclick="openUsername()" title="' + (_username ? 'Change your @username' : 'Pick a @username') + '">' + (_username ? '@' + esc(_username) + ' <span class="bk-owner-handle-go">· Change @username</span>' : 'Pick a @username') + '</button>'
+                            // An artist's or label's own @username, once they've signed up or accepted (theirs to change)
+                            : ownerHandle(o.key) ? ' <span class="bk-owner-handle is-theirs">@' + esc(ownerHandle(o.key)) + '</span>' : '') + '</p><p class="bk-owner-meta"><span class="bk-kind-' + (/label/i.test(o.kind) ? 'label' : /artist/i.test(o.kind) ? 'artist' : 'venue') + '">' + esc(o.kind) + '</span> · ' + files.length + ' file' + (files.length !== 1 ? 's' : '') + (_shared[o.key] ? ' · <span title="Their Brand Kit, and anything they added for you. To open and download.">shared with you</span>'
+                            : !_member && _kits[o.key] ? ' · <span title="Their own Brand Kit (theirs to change) and the files you add here for them, which only they see.">their own kit + yours for them</span>' : '') +
                         ' · <button type="button" class="bk-org-edit" ' + (o.org ? 'data-org' : 'data-edit-owner="' + esc(o.key) + '"') + '>Edit</button></p></div>' +
                     '<div class="bk-owner-actions">' +
                         // A venue or label gives the artist access: they see only their sets, the calendar and this folder
-                        (!_member && _orgType !== 'artist' && o.key.indexOf('artist-') === 0 ? '<button type="button" class="cam-btn ghost" data-access="' + esc(o.key) + '"><span>' + ((_access[o.key] || []).length ? 'Access · ' + _access[o.key].length : 'Give access') + '</span></button>' : '') +
                         '<button type="button" class="cam-btn ghost" data-zip="' + esc(o.key) + '"' + (files.length ? '' : ' disabled title="No files yet"') + '><span>Download all</span></button>' +
                         '<button type="button" class="cam-btn ghost" data-up="' + esc(o.key) + '"><span>Upload</span></button>' +
                     '</div></div>' +
@@ -1515,6 +1626,7 @@
             wrap.querySelectorAll('.bk-font[data-font]').forEach(function(el) {
                 loadBrandFont(el.dataset.font).then(function(family) {
                     el.querySelector('.bk-font-sample').style.fontFamily = family;
+                    if (!fontHasDigits(family)) el.querySelector('.bk-font-sample .line').textContent = 'ABC abc';
                     el.classList.add('ready');
                 }).catch(function() { el.classList.add('failed'); });
             });
@@ -1552,6 +1664,7 @@
             wrap.querySelectorAll('[data-org]').forEach(function(b) { b.addEventListener('click', openOrgType); });
             wrap.querySelectorAll('[data-edit-owner]').forEach(function(b) { b.addEventListener('click', function() { openOwnerEdit(b.dataset.editOwner); }); });
             wrap.querySelectorAll('[data-access]').forEach(function(b) { b.addEventListener('click', function() { openAccess(b.dataset.access); }); });
+            wrap.querySelectorAll('[data-add-artist]').forEach(function(b) { b.addEventListener('click', function() { openAddOwner('artist', b.dataset.addArtist); }); });
             wrap.querySelectorAll('[data-del-owner]').forEach(function(b) { b.addEventListener('click', function() { deleteOwner(b.dataset.delOwner, b); }); });
             wrap.querySelectorAll('[data-zip]').forEach(function(b) { b.addEventListener('click', function() { downloadAll(b.dataset.zip, b); }); });
             wrap.querySelectorAll('[data-del]').forEach(function(b) { b.addEventListener('click', function() { removeFile(b.dataset.del, b); }); });
@@ -1811,7 +1924,7 @@
                 '<div class="bk-share"><input id="bk-share-link" readonly placeholder="Making a link…" value="' + esc(link) + '"><button type="button" class="cam-btn ghost" id="bk-share-copy">Copy link</button></div>' +
                 '<div class="cam-form-actions" style="margin-top:16px">' +
                     (thumbFile(f) ? '<button type="button" class="cam-btn ghost" id="bk-file-event">Add to event</button>' : '') +
-                    (wmLogoFile(f) ? '<button type="button" class="cam-btn ghost" id="bk-file-wm">' + (wmUsesLogo(f) ? 'Used as watermark' : 'Use as watermark') + '</button>' : '') +
+                    (wmLogoFile(f) && !_member ? '<button type="button" class="cam-btn ghost" id="bk-file-wm">' + (wmUsesLogo(f) ? 'Used as watermark' : 'Use as watermark') + '</button>' : '') +
                     '<a class="cam-btn primary" href="' + esc(fileDl(f)) + '">Download</a></div>');
             var useWm = document.getElementById('bk-file-wm');
             if (useWm) useWm.addEventListener('click', function() { useLogoAsWatermark(f.url); });
@@ -1839,6 +1952,19 @@
             }
             return _fontCache[url];
         }
+        // Demo fonts often swap every number for the maker's logo: if 0, 1 and 7 draw the same, the font has no real numbers
+        function fontHasDigits(family) {
+            try {
+                var c = document.createElement('canvas'); c.width = c.height = 64;
+                var g = c.getContext('2d'), draw = function(ch) { g.clearRect(0, 0, 64, 64); g.font = '40px ' + family; g.fillText(ch, 4, 48); return g.getImageData(0, 0, 64, 64).data.join(); };
+                var zero = draw('0');
+                return zero !== draw('1') || zero !== draw('7');
+            } catch (e) { return true; }
+        }
+        // "SpacieOpera-xR965" → "Spacie Opera": drop the download site's code and split joined words
+        function fontSampleName(name) {
+            return name.replace(/[-_ ][a-z]{0,3}\d[a-z\d]*$/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').trim() || name;
+        }
         function openFontPreview(url) {
             var f = _files.filter(function(x) { return x.url === url; })[0] || { name: 'Font' };
             var name = f.name.replace(/\.[^.]+$/, '');
@@ -1848,17 +1974,18 @@
                     '<div class="bk-seg" role="group" id="bk-tester-color"><button type="button" data-c="white" aria-pressed="' + (!_wm || !_wm.text || _wm.text.color !== 'black') + '">White</button><button type="button" data-c="black" aria-pressed="' + (!!(_wm && _wm.text && _wm.text.color === 'black')) + '">Black</button></div></div>' +
                 '<div id="bk-tester-out" class="bk-tester-out">' +
                     [56, 36, 22, 15].map(function(px) { return '<p data-sample style="font-size:' + px + 'px"></p>'; }).join('') +
-                    '<p class="bk-tester-chars" style="font-size:18px">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 &amp; ! ? @ £ € % ( ) . , : ;</p>' +
+                    '<p class="bk-tester-chars" style="font-size:18px">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br><span id="bk-tester-digits">0123456789 </span>&amp; ! ? @ £ € % ( ) . , : ;</p>' +
                 '</div>' +
                 '<p id="bk-tester-status" class="bk-meta">Loading font…</p>' +
-                '<div class="cam-form-actions" style="margin-top:14px"><a class="cam-btn ghost" href="' + esc(fileDl(f)) + '"><span>Download</span></a>' +
-                    (WM_TEXT_FONT.test(f.name) ? '<button type="button" class="cam-btn primary" id="bk-tester-wm">Use as watermark</button>' : '') + '</div>' +
+                '<div class="cam-form-actions" style="margin-top:14px"><a class="cam-btn ghost" href="' + esc(fileDl(f)) + '"><span>Download font</span></a>' +
+                    '<button type="button" class="cam-btn ghost" id="bk-tester-png" disabled title="Your text in this font, as a full-resolution PNG with a transparent background"><span>Download PNG</span></button>' +
+                    (WM_TEXT_FONT.test(f.name) && !_member ? '<button type="button" class="cam-btn primary" id="bk-tester-wm">Use as watermark</button>' : '') + '</div>' +
                 (WM_TEXT_FONT.test(f.name) ? '' : '<p class="bk-meta" style="margin-top:8px">To use this font for watermark text, upload it as TTF, OTF or WOFF.</p>') +
                 '</div>');
             document.querySelector('#cam-dialog .cam-dialog-panel').classList.add('wide');
             var input = document.getElementById('bk-tester-input'), out = document.getElementById('bk-tester-out');
             // Empty field, ready to type; the font's name shows until something is typed
-            var sample = name.replace(/[-_]+/g, ' ');
+            var sample = fontSampleName(name);
             var sync = function() { out.querySelectorAll('[data-sample]').forEach(function(p) { p.textContent = input.value || sample; }); };
             input.addEventListener('input', sync); sync();
             // Ready to type straight away (on a computer; phones open the keyboard on tap)
@@ -1883,11 +2010,203 @@
                 saveWatermark();
                 unfoldWm(); document.getElementById('bk-wm').scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
+            // Download PNG: the text typed (or the font's name) in this font and colour, drawn large on a transparent
+            // background and cropped to the letters, ready for a poster or a post
+            var fam = '';
+            document.getElementById('bk-tester-png').addEventListener('click', function() {
+                if (!fam) return;
+                var text = (input.value || sample).replace(/\s+/g, ' ').trim(); if (!text) { input.focus(); return; }
+                var px = 600, pad = Math.round(px * 0.12), c = document.createElement('canvas'), g = c.getContext('2d');
+                g.font = px + 'px ' + fam;
+                var m = g.measureText(text), w = Math.ceil((m.actualBoundingBoxLeft || 0) + (m.actualBoundingBoxRight || m.width)), asc = Math.ceil(m.actualBoundingBoxAscent || px * .8), desc = Math.ceil(m.actualBoundingBoxDescent || px * .2);
+                // Long text: smaller, so the picture stays within what browsers can draw (8000 px wide)
+                var k = Math.min(1, (8000 - pad * 2) / Math.max(1, w));
+                if (k < 1) { px = Math.floor(px * k); pad = Math.round(px * 0.12); g.font = px + 'px ' + fam; m = g.measureText(text); w = Math.ceil((m.actualBoundingBoxLeft || 0) + (m.actualBoundingBoxRight || m.width)); asc = Math.ceil(m.actualBoundingBoxAscent || px * .8); desc = Math.ceil(m.actualBoundingBoxDescent || px * .2); }
+                c.width = w + pad * 2; c.height = asc + desc + pad * 2;
+                g = c.getContext('2d'); g.font = px + 'px ' + fam; g.fillStyle = color === 'black' ? '#000000' : '#ffffff'; g.textBaseline = 'alphabetic';
+                g.fillText(text, pad + (m.actualBoundingBoxLeft || 0), pad + asc);
+                c.toBlob(function(blob) {
+                    if (!blob) return;
+                    var a = document.createElement('a'), u = URL.createObjectURL(blob);
+                    a.href = u; a.download = (text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'text') + '-' + fontSampleName(name).replace(/\s+/g, '') + '.png';
+                    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function() { URL.revokeObjectURL(u); }, 4000);
+                }, 'image/png');
+            });
             loadBrandFont(url).then(function(family) {
+                fam = family; document.getElementById('bk-tester-png').disabled = false;
                 out.style.fontFamily = family;
-                document.getElementById('bk-tester-status').textContent = f.size ? fmtSize(f.size) + ' · ' + f.name.split('.').pop().toUpperCase() : '';
+                var info = f.size ? fmtSize(f.size) + ' · ' + f.name.split('.').pop().toUpperCase() : '';
+                if (!fontHasDigits(family)) {
+                    document.getElementById('bk-tester-digits').remove();
+                    info += (info ? ' · ' : '') + 'This font has no numbers (often a demo version that swaps them for the maker’s logo). Get the full version to use numbers.';
+                }
+                document.getElementById('bk-tester-status').textContent = info;
             }).catch(function() {
                 document.getElementById('bk-tester-status').textContent = 'This font file could not be previewed in the browser.';
+            });
+        }
+
+        // ── Add an artist or record label to the Brand Kit, and give them access straight away if wanted ──
+        // Someone with access (an artist or record label) never adds or edits other folders. The sign-in is shared
+        // by every tab: switching to an artist's view in another tab makes this page that artist's too
+        function signedInAs() { try { var m = JSON.parse(localStorage.getItem('la_admin') || '{}').member; return m ? m.owner || m.name || '1' : ''; } catch (_) { return ''; } }
+        var _pageAs = signedInAs();
+        window.addEventListener('storage', function(e) { if (e.key === 'la_admin' && signedInAs() !== _pageAs) location.reload(); });
+        function openAddOwner(kind, inLabel, pre) {
+            if (_member || signedInAs() !== _pageAs) { location.reload(); return; }
+            var labels = _owners.filter(function(o) { return o.key.indexOf('label-') === 0; });
+            kind = kind === 'label' || _orgType === 'artist' ? 'label' : 'artist';
+            var invite = _orgType !== 'artist';   // an artist account only adds its own label's folder
+            openCamDialog(invite ? 'Invite an artist or label' : 'Add record label',
+                '<form id="bk-add-form" class="cam-form">' +
+                (invite ? '<div class="bk-seg" role="group" id="bk-add-kind" style="align-self:flex-start;width:max-content"><button type="button" data-k="artist" aria-pressed="' + (kind === 'artist') + '">Artist</button><button type="button" data-k="label" aria-pressed="' + (kind === 'label') + '">Record label</button></div>' : '') +
+                // Who: their email (a new invite), or the @username of someone already on local / assets™
+                (invite ? '<label>' + (pre ? 'Their email' : 'Email or @username') + '<input name="email" required placeholder="' + (pre ? 'name@example.com' : 'name@example.com or @username') + '" autocomplete="off" autocapitalize="off" spellcheck="false"></label><p id="bk-add-found" class="bk-meta" hidden></p>' : '') +
+                '<label id="bk-add-name-wrap"><span id="bk-add-name-l">Artist name</span><input name="name" maxlength="60" autocomplete="off" value="' + esc(pre ? pre.name : '') + '"' + (pre ? ' readonly' : '') + '></label>' +
+                '<label id="bk-add-label-wrap">Record label<select name="label"><option value="">No record label</option>' +
+                    labels.map(function(l) { return '<option value="' + esc(l.key) + '"' + (l.key === inLabel ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + '</select></label>' +
+                '<p id="bk-add-note" class="bk-meta"></p>' +
+                '<p id="bk-add-error" class="cam-form-error"></p>' +
+                '<div class="cam-form-actions"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Cancel</button><button type="submit" class="cam-btn primary">Add</button></div></form>');
+            var form = document.getElementById('bk-add-form');
+            var handleOf = function() { return form.email ? form.email.value.trim().replace(/^@+/, '').toLowerCase() : ''; };
+            var handleMode = function() { var v = form.email ? form.email.value.trim() : ''; return !pre && !!v && (v[0] === '@' || v.indexOf('@') < 0); };
+            var paint = function() {
+                var lab = kind === 'label';
+                document.getElementById('bk-add-name-l').textContent = lab ? 'Record label name' : 'Artist name';
+                form.name.placeholder = lab ? 'e.g. Example Records' : 'e.g. DJ Name';
+                document.getElementById('bk-add-label-wrap').hidden = lab || !labels.length;
+                document.getElementById('bk-add-note').textContent = !invite ? 'Your record label gets its own Brand Kit folder for its logos and guidelines.'
+                    : (handleMode() ? 'They\'re asked first, in their Brand Kit and by email, and added once they accept. ' : 'They get an email to sign up with Google and pick their own @username. Already on local / assets™? They\'re asked first and added once they accept. ') +
+                      (lab ? 'They see the sets and clips of all the label\'s artists (add them with Add artist on the label), the calendar and the label\'s Brand Kit folder.' : 'They see only their own sets and clips, the calendar and their Brand Kit folder.');
+                document.querySelectorAll('#bk-add-kind button').forEach(function(b) { b.setAttribute('aria-pressed', b.dataset.k === kind); });
+            };
+            var btnText = function() { form.querySelector('[type=submit]').textContent = invite ? (handleMode() ? 'Send request' : 'Send invite') : 'Add'; };
+            // An @username: found as they type; their name comes from their own account
+            var findT = 0, found = null;
+            form.email && form.email.addEventListener('input', function() {
+                var h = handleMode(), u = handleOf(), out = document.getElementById('bk-add-found');
+                document.getElementById('bk-add-name-wrap').hidden = h;
+                var seg = document.getElementById('bk-add-kind'); if (seg && !pre) seg.hidden = h;   // their account says what they are
+                if (h) document.getElementById('bk-add-label-wrap').hidden = !labels.length;
+                paint(); btnText();
+                clearTimeout(findT); found = null; out.hidden = !h || u.length < 3; out.style.color = ''; out.textContent = '';
+                if (!h || !/^[a-z0-9](?:[a-z0-9._]{1,28})[a-z0-9]$/.test(u)) return;
+                findT = setTimeout(async function() {
+                    var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'findUsername', username: u }) }).catch(function() { return null; });
+                    var d = r ? await r.json().catch(function() { return {}; }) : {};
+                    if (handleOf() !== u) return;
+                    out.hidden = false;
+                    // Found: green; no one with it: red; anything else (can't be added, offline): grey
+                    if (r && r.ok && d.found) { found = d.found; out.style.color = 'var(--la-ok)'; out.textContent = '@' + d.found.username + ' · ' + d.found.name + ' · ' + (d.found.kind === 'label' ? 'Record label' : 'Artist'); }
+                    else { out.style.color = r && r.status === 404 ? 'var(--la-bad)' : 'var(--la-dim)'; out.textContent = r && r.status === 404 ? 'No one has @' + u + ' yet. Invite them by email instead.' : (d.error || 'Could not look that up'); }
+                }, 300);
+            });
+            document.querySelectorAll('#bk-add-kind button').forEach(function(b) { b.addEventListener('click', function() { kind = b.dataset.k; paint(); form.name.focus(); }); });
+            if (pre) document.getElementById('bk-add-kind').hidden = true;
+            paint(); btnText();
+            setTimeout(function() { (form.email || form.name).focus(); }, 50);
+            form.addEventListener('submit', async function(e) {
+                e.preventDefault();
+                var errEl = document.getElementById('bk-add-error'); errEl.textContent = '';
+                var nm = form.name.value.trim(), email = form.email ? form.email.value.trim() : '';
+                if (invite && !email) { errEl.textContent = 'Enter their email or @username'; return; }
+                if (handleMode()) {
+                    if (!found || found.username !== handleOf()) { errEl.textContent = 'No one found with @' + handleOf(); return; }
+                    var hb = form.querySelector('[type=submit]'); hb.disabled = true; hb.textContent = 'Sending…';
+                    try {
+                        var hr = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'requestLink', username: found.username, label: (found.kind === 'artist' && form.label && form.label.value) || undefined }) });
+                        var hd = await hr.json().catch(function() { return {}; }); if (!hr.ok) throw new Error(hd.error || hr.status);
+                        closeCamDialog(); await loadBrand();
+                        laToast('Request sent to @' + found.username + ': ' + found.name + ' is added once they accept');
+                    } catch (er) { hb.disabled = false; btnText(); errEl.textContent = 'Could not send: ' + er.message; }
+                    return;
+                }
+                if (invite && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { errEl.textContent = 'Enter a full email, or an @username'; return; }
+                if (!slugify(nm)) { errEl.textContent = 'Enter the ' + (kind === 'label' ? 'record label' : 'artist') + ' name'; return; }
+                var owner = pre ? pre.owner : kind + '-' + slugify(nm);
+                var linked = kind === 'label' && _orgType === 'artist' ? 'venue' : '';
+                var inLab = kind === 'artist' && form.label ? form.label.value : '';
+                var btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = email ? 'Sending…' : 'Adding…';
+                try {
+                    var msg;
+                    if (email) {
+                        var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'inviteByEmail', owner: owner, name: nm, email: email, label: inLab || undefined }) });
+                        var d = await r.json().catch(function() { return {}; }); if (!r.ok) throw new Error(d.error || r.status);
+                        if (d.requested) msg = nm + ' is already on local / assets™ (@' + d.username + '): they\'re added once they accept';
+                        else { _access[owner] = d.access; msg = d.emailed ? nm + ' added. Invite sent to ' + email : nm + ' added. ' + email + ' can sign up with Google using that email'; }
+                    } else {
+                        var r1 = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setOwnerName', owner: owner, name: nm, artist: linked || undefined, label: inLab || undefined }) });
+                        var d1 = await r1.json().catch(function() { return {}; }); if (!r1.ok) throw new Error(d1.error || r1.status);
+                        msg = nm + ' added';
+                    }
+                    closeCamDialog();
+                    _bkOpen[owner] = true;
+                    await loadBrand();
+                    if (window.LA_REFRESH_ACCOUNTS) window.LA_REFRESH_ACCOUNTS();
+                    laToast(msg);
+                } catch (er) { btn.disabled = false; btnText(); errEl.textContent = 'Could not add: ' + er.message; }
+            });
+        }
+
+        // ── @username and link requests: a record label or venue finds an artist by @username and asks to add them;
+        // the artist accepts here (their sign-in then opens the label's account as that artist) ──
+        function paintLinks() {
+            var h = document.getElementById('bk-handle'), box = document.getElementById('bk-links');
+            if (!h || !box) return;
+            h.hidden = true;   // the @username now sits on the account's own folder (render)
+            h.innerHTML = _username
+                ? '<span>@' + esc(_username) + '</span> · <button type="button" class="bk-handle-btn" onclick="openUsername()">Change</button>'
+                : '<button type="button" class="bk-handle-btn" onclick="openUsername()">Pick a @username</button> so ' + (_orgType === 'artist' ? 'record labels and venues can find you and add you' : 'others can find you');
+            var rows = [].map(function(q) {   // requests to add you: answered in the popup on every page (nav-component.js)
+                return '<div class="bk-link"><span><b>' + esc(q.fromName) + '</b> wants to add you as ' + (q.kind === 'label' ? 'their record label' : 'one of their artists') + '</span>' +
+                    '<span class="bk-link-acts"><button type="button" class="cam-btn ghost" data-link-no="' + esc(q.id) + '"><span>Decline</span></button><button type="button" class="cam-btn primary" data-link-yes="' + esc(q.id) + '"><span>Accept</span></button></span></div>';
+            });
+            box.hidden = !rows.length; box.innerHTML = rows.join('');
+            var act = async function(b, body, done) {
+                b.disabled = true;
+                try {
+                    var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+                    var d = await r.json().catch(function() { return {}; }); if (!r.ok) throw new Error(d.error || r.status);
+                    await loadBrand(); if (window.LA_REFRESH_ACCOUNTS) window.LA_REFRESH_ACCOUNTS(); laToast(done(d));
+                } catch (e) { b.disabled = false; laToast('Could not do that: ' + e.message); }
+            };
+            box.querySelectorAll('[data-link-yes]').forEach(function(b) { b.addEventListener('click', function() { act(b, { action: 'answerLink', id: b.dataset.linkYes, accept: true }, function(d) { return 'Added to ' + d.fromName + '. Open it from the account menu'; }); }); });
+            box.querySelectorAll('[data-link-no]').forEach(function(b) { b.addEventListener('click', function() { act(b, { action: 'answerLink', id: b.dataset.linkNo, accept: false }, function() { return 'Declined'; }); }); });
+            box.querySelectorAll('[data-link-cancel]').forEach(function(b) { b.addEventListener('click', function() { act(b, { action: 'cancelLink', id: b.dataset.linkCancel }, function() { return 'Request taken back'; }); }); });
+        }
+        window.LA_LINKS_ANSWERED = function() { loadBrand(); };   // a request answered in the popup: the folders change
+        function openUsername() {
+            var guess = _username || slugify(_orgName || '').replace(/-/g, '');
+            openCamDialog('Your @username',
+                '<form id="bk-user-form" class="cam-form"><p class="cam-dialog-text">' + (_member ? 'Yours: record labels and venues find you by it to add you. You\'re always asked first.' : _orgType === 'artist' ? 'Record labels and venues find you by it to add you. You\'re always asked first.' : 'Others find this account by it. Find artists by theirs in Add artist.') + '</p>' +
+                '<label>@username<input name="username" maxlength="31" required value="' + esc(guess) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></label>' +
+                '<p class="bk-meta">3 to 30 letters, numbers, dots or underscores.</p>' +
+                '<p id="bk-user-error" class="cam-form-error"></p>' +
+                '<div class="cam-form-actions"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Cancel</button><button type="submit" class="cam-btn primary">Save</button></div></form>');
+            var form = document.getElementById('bk-user-form'), checkT = 0;
+            setTimeout(function() { var n = form.username.value.length; form.username.focus(); form.username.setSelectionRange(n, n); }, 50);
+            // As they type: whether the name is free
+            form.username.addEventListener('input', function() {
+                var u = form.username.value.trim().replace(/^@+/, '').toLowerCase(), err = document.getElementById('bk-user-error');
+                clearTimeout(checkT); err.style.color = ''; err.textContent = '';
+                if (!u || u === _username) return;
+                if (!/^[a-z0-9](?:[a-z0-9._]{1,28})[a-z0-9]$/.test(u)) { err.textContent = u.length < 3 ? '' : 'Use 3 to 30 letters, numbers, dots or underscores'; return; }
+                checkT = setTimeout(async function() {
+                    var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'checkUsername', username: u }) }).catch(function() { return null; });
+                    var d = r && r.ok ? await r.json().catch(function() { return null; }) : null;
+                    if (!d || form.username.value.trim().replace(/^@+/, '').toLowerCase() !== u) return;
+                    err.style.color = d.available ? 'var(--la-ok)' : 'var(--la-bad)'; err.textContent = d.available ? '@' + u + ' is available' : '@' + u + ' is already taken';
+                }, 300);
+            });
+            form.addEventListener('submit', async function(e) {
+                e.preventDefault();
+                var btn = form.querySelector('[type=submit]'), err = document.getElementById('bk-user-error'); err.textContent = ''; btn.disabled = true;
+                try {
+                    var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setUsername', username: form.username.value }) });
+                    var d = await r.json().catch(function() { return {}; }); if (!r.ok) throw new Error(d.error || r.status);
+                    _username = d.username; closeCamDialog(); paintLinks(); render(); laToast('Your @username is @' + d.username);
+                } catch (er) { btn.disabled = false; err.textContent = er.message; }
             });
         }
 
@@ -1898,15 +2217,17 @@
             var paint = function(msg) {
                 var list = _access[key] || [];
                 openCamDialog('Access for ' + o.name,
-                    '<p class="cam-dialog-text">They sign in with Google using this email and see only their own sets and clips, the calendar, and their Brand Kit folder, which they can keep up to date. Nothing else in your account.</p>' +
+                    '<p class="cam-dialog-text">' + (key.indexOf('label-') === 0
+                        ? 'They sign in with Google using this email and see the sets and clips of the artist this label is linked to, the calendar, and the label\'s Brand Kit folder, which they can keep up to date. Nothing else in your account.'
+                        : 'They sign in with Google using this email and see only their own sets and clips, the calendar, and their Brand Kit folder, which they can keep up to date. Nothing else in your account.') + '</p>' +
                     (list.length ? '<div class="bk-acc-list">' + list.map(function(e) { return '<div class="bk-acc"><span>' + esc(e) + '</span><button type="button" class="cam-btn ghost" data-rm="' + esc(e) + '">Remove</button></div>'; }).join('') + '</div>' : '') +
-                    '<form id="bk-acc-form" class="cam-form" style="margin-top:14px"><label>Their email<input name="email" type="email" required placeholder="artist@example.com" autocomplete="off"></label>' +
+                    '<form id="bk-acc-form" class="cam-form" style="margin-top:14px"><label>Their email<input name="email" type="email" required placeholder="' + (key.indexOf('label-') === 0 ? 'label@example.com' : 'artist@example.com') + '" autocomplete="off"></label>' +
                     '<p id="bk-acc-msg" class="cam-form-error" style="color:var(--la-sub)">' + esc(msg || '') + '</p>' +
                     '<div class="cam-form-actions"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Done</button><button type="submit" class="cam-btn primary">Give access</button></div></form>');
                 var send = async function(action, email) {
                     var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: action, owner: key, email: email }) });
                     var d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
-                    _access[key] = d.access; render(); return d;
+                    _access[key] = d.access; render(); loadBrand(); return d;   // the Invites list too
                 };
                 document.querySelectorAll('[data-rm]').forEach(function(b) { b.addEventListener('click', async function() {
                     b.disabled = true;
@@ -1975,7 +2296,7 @@
             var imgs = postImages(owner, post);
             if (!imgs.length) { closeCamDialog(); return; }
             idx = Math.max(0, Math.min(imgs.length - 1, idx || 0));
-            var many = imgs.length > 1;
+            var many = imgs.length > 1, theirs = (!_member && _kits[owner]) || _shared[owner];
             openCamDialog('Instagram post',
                 '<div class="bk-post-view"><img id="bk-post-img" alt="">' +
                     (many ? '<button type="button" class="bk-post-nav prev" id="bk-post-prev" aria-label="Previous image">‹</button><button type="button" class="bk-post-nav next" id="bk-post-next" aria-label="Next image">›</button>' : '') +
@@ -1987,8 +2308,8 @@
                 '<input id="bk-post-input" type="file" multiple accept=".png,.jpg,.jpeg,.webp" class="hidden">' +
                 '<p id="bk-post-msg" class="bk-meta"></p>' +
                 '<div class="cam-form-actions" style="margin-top:16px">' +
-                    '<button type="button" class="cam-btn ghost" id="bk-post-remove">' + (many ? 'Remove this image' : 'Delete post') + '</button>' +
-                    '<button type="button" class="cam-btn ghost" id="bk-post-add">Add images</button>' +
+                    '<button type="button" class="cam-btn ghost" id="bk-post-remove"' + (theirs ? ' hidden' : '') + '>' + (many ? 'Remove this image' : 'Delete post') + '</button>' +
+                    '<button type="button" class="cam-btn ghost" id="bk-post-add"' + (theirs ? ' hidden' : '') + '>Add images</button>' +
                     '<button type="button" class="cam-btn primary" id="bk-post-dl">' + (many ? 'Download all' : 'Download') + '</button></div>');
             // Share, at the top like the Social Pack verticals: on a phone or tablet every image goes to the share
             // sheet together (Instagram makes them one carousel post); on a computer the link is copied
@@ -2089,7 +2410,7 @@
                 if (progress) progress(i, list.length);
                 var safe = f.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+/, '').slice(-120) || 'image.jpg';
                 try {
-                    await window.blobUpload('brand/' + slug + '/' + owner + '/posts/' + post + '/' + safe, f, { access: window._privateStore ? 'private' : 'public', handleUploadUrl: '/api/brand', headers: { Authorization: 'Bearer ' + session().webToken }, multipart: f.size > 50 * 1024 * 1024 });
+                    await window.blobUpload(kitBase(slug, owner) + 'posts/' + post + '/' + safe, f, { access: window._privateStore ? 'private' : 'public', handleUploadUrl: '/api/brand', headers: { Authorization: 'Bearer ' + session().webToken }, multipart: f.size > 50 * 1024 * 1024 });
                 } catch (e) { failed++; }
             }
             _uploading = false;
@@ -2170,7 +2491,7 @@
             var preview = IMG_EXT.test(f.name)
                 ? '<div class="bk-preview' + (isPhoto ? ' photo' : '') + '">' + tag + '<img src="' + esc(fileSrc(f.url)) + '" alt="" data-name="' + esc(f.name) + '" loading="lazy" crossorigin="anonymous" onload="fitPreviewBg(this)" onerror="if(this.crossOrigin){this.removeAttribute(\'crossorigin\');this.src=this.src}">' +
                     '' +
-                    (thumbFile(f) ? '<button type="button" class="bk-use-wm" data-set-thumb="' + esc(f.url) + '" title="Use this image as a session thumbnail, with your watermark">Set as thumbnail</button>' : '') +
+                    (thumbFile(f) ? '<button type="button" class="bk-use-wm" data-set-thumb="' + esc(f.url) + '" title="Your watermark on this image: as a set\'s thumbnail, or to download">' + (_member ? 'Watermark it' : 'Set as thumbnail') + '</button>' : '') +
                     (wmLogoFile(f) ? '<button type="button" class="bk-use-wm' + (wmUsesLogo(f) ? ' is-on' : '') + '" data-use-wm="' + esc(f.url) + '" title="Stamp this logo bottom left on every vertical clip">' + (wmUsesLogo(f) ? 'Watermark' : 'Use as watermark') + '</button>' : '') + '</div>'
                 : VID_EXT.test(f.name)
                 ? '<div class="bk-preview photo bk-video">' + tag + '<video src="' + esc(fileSrc(f.url)) + '#t=0.5" muted playsinline preload="metadata"></video>' +
@@ -2184,18 +2505,23 @@
                 ? '<div class="bk-preview bk-font" data-font="' + esc(f.url) + '">' + tag +
                     '<div class="bk-font-sample"><span class="aa">Aa</span><span class="line">ABC abc 123</span></div></div>'
                 : '<div class="bk-preview doc">' + tag + '<div class="bk-ext"><span>' + esc(ext) + '</span></div></div>';
-            return '<div class="bk-file"' + (_member ? '' : ' draggable="true" data-drag-url="' + esc(f.url) + '" data-drag-owner="' + esc(f.owner) + '"') + '>' + preview +
+            // Not this viewer's to change: the artist's own kit seen by the venue, or the venue's files seen by the artist
+            var locked = (!_member && f.kit) || (_member && f.owner === _member.owner && !f.kit && !!_member.home) || (_member && _member.viewing && f.kit) || !!_shared[f.owner];
+            return '<div class="bk-file' + (locked ? ' is-kit' : '') + '"' + (_member || locked ? '' : ' draggable="true" data-drag-url="' + esc(f.url) + '" data-drag-owner="' + esc(f.owner) + '"') + '>' + preview +
                 '<div class="bk-info"><p class="bk-name" title="' + esc(f.name) + '">' + esc(f.name) + '</p><p class="bk-meta">' + fmtSize(f.size) + ' · ' + fmtDate(f.uploadedAt) + '</p></div>' +
                 '<div class="bk-file-actions">' +
                     '<a href="' + esc(fileDl(f)) + '" title="Download"><iconify-icon icon="solar:download-minimalistic-linear"></iconify-icon></a>' +
                     (FONT_EXT.test(f.name) ? '' : '<button type="button" data-file-preview="' + esc(f.url) + '" title="Open"><iconify-icon icon="solar:eye-linear"></iconify-icon></button>') +
-                    (f.category === 'photos' || (f.category === 'logos' && /\.(png|jpe?g|webp|gif|svg)$/i.test(f.name)) ? '<button type="button" data-photo="' + esc(f.url) + '" title="' + (f.owner.indexOf('artist-') === 0 ? 'Use as artist photo' : 'Use as profile photo') + '" class="' + (_ownerPhotos[f.owner] === f.url ? 'is-on' : '') + '"><iconify-icon icon="solar:user-circle-' + (_ownerPhotos[f.owner] === f.url ? 'bold' : 'linear') + '"></iconify-icon></button>' : '') +
+                    (!/\.gif$/i.test(f.name) && (f.category === 'photos' || (f.category === 'logos' && /\.(png|jpe?g|webp|svg)$/i.test(f.name))) ? '<button type="button" data-photo="' + esc(f.url) + '" title="' + (f.owner.indexOf('artist-') === 0 ? 'Use as artist photo' : 'Use as profile photo') + '" class="' + (_ownerPhotos[f.owner] === f.url ? 'is-on' : '') + '"><iconify-icon icon="solar:user-circle-' + (_ownerPhotos[f.owner] === f.url ? 'bold' : 'linear') + '"></iconify-icon></button>' : '') +
                     (FONT_EXT.test(f.name) ? '<button type="button" data-font-preview="' + esc(f.url) + '" title="Preview font"><iconify-icon icon="solar:eye-linear"></iconify-icon></button>' : '') +
                     '<button type="button" data-copy="' + esc(f.url) + '" title="Copy a link to share"><iconify-icon icon="solar:link-round-linear"></iconify-icon></button>' +
                     '<button type="button" class="del" data-del="' + esc(f.url) + '" title="Delete"><iconify-icon icon="solar:trash-bin-minimalistic-linear"></iconify-icon></button>' +
                 '</div></div>';
         }
 
+        // Where a folder's files go: an invited artist's own kit (shown in every venue and label they belong to), else
+        // this account's folder
+        function kitBase(slug, owner) { return _member && _member.home && owner === _member.owner ? _member.home : 'brand/' + slug + '/' + owner + '/'; }
         var _uploadAsk = 0;
         function openUpload(ownerKey) {
             // Pressed before the brand kits are in: the dialog says so and fills in once they are
@@ -2214,9 +2540,11 @@
             // "__newLabel:artist-x" opens it for a new record label under that artist
             var labelFor = /^__newLabel:/.test(ownerKey || '') ? ownerKey.slice(11) : '';
             if (labelFor) ownerKey = '__newLabel';
+            // Not the folders of an artist's own kit linked here, nor kits shared with this account: only their owner adds to those
+            var mine = _owners.filter(function(o) { return !_kits[o.key] && !_shared[o.key]; });
             var artistOpts = _owners.filter(function(o) { return o.key.indexOf('artist-') === 0 || (o.org && _orgType === 'artist'); })
                 .map(function(o) { return '<option value="' + esc(o.key) + '"' + (o.key === labelFor ? ' selected' : '') + '>' + esc(o.name) + '</option>'; }).join('');
-            var opts = (_member ? _owners.filter(function(o) { return o.key === _member.owner; }) : _owners).map(function(o) { return '<option value="' + esc(o.key) + '"' + (o.key === ownerKey ? ' selected' : '') + '>' + esc(o.name) + (o.key === 'venue' ? ' (' + ORG_LABELS[_orgType].toLowerCase() + ')' : '') + '</option>'; }).join('') +
+            var opts = (_member ? _owners.filter(function(o) { return o.key === _member.owner; }) : mine).map(function(o) { return '<option value="' + esc(o.key) + '"' + (o.key === ownerKey ? ' selected' : '') + '>' + esc(o.name) + (o.key === 'venue' ? ' (' + ORG_LABELS[_orgType].toLowerCase() + ')' : '') + '</option>'; }).join('') +
                 (_member ? '' : '<option value="__newVenue"' + (ownerKey === '__newVenue' ? ' selected' : '') + '>+ New venue…</option>' +
                 '<option value="__newArtist"' + (ownerKey === '__newArtist' ? ' selected' : '') + '>+ New artist…</option>' +
                 (artistOpts ? '<option value="__newLabel"' + (ownerKey === '__newLabel' ? ' selected' : '') + '>+ New record label…</option>' : ''));
@@ -2270,7 +2598,7 @@
                 document.getElementById('bk-new-wrap').classList.toggle('hidden', !isNew);
                 document.getElementById('bk-label-artist-wrap').classList.toggle('hidden', v !== '__newLabel');
                 document.getElementById('bk-new-label').textContent = v === '__newVenue' ? 'Venue name' : v === '__newLabel' ? 'Record label name' : 'Artist name';
-                form.newName.placeholder = v === '__newVenue' ? 'e.g. Café 1001' : v === '__newLabel' ? 'e.g. Life and Death' : 'Artist name';
+                form.newName.placeholder = v === '__newVenue' ? 'e.g. Example Venue' : v === '__newLabel' ? 'e.g. Example Records' : 'Artist name';
                 if (isNew) setTimeout(function() { form.newName.focus(); }, 0);
             };
             form.owner.addEventListener('change', syncNew);
@@ -2289,7 +2617,7 @@
                     var nm = form.newName.value.trim(), kindNew = owner === '__newVenue' ? 'venue' : owner === '__newLabel' ? 'label' : 'artist';
                     if (!slugify(nm)) { errEl.textContent = 'Enter the ' + (kindNew === 'label' ? 'record label' : kindNew) + ' name'; return; }
                     owner = kindNew + '-' + slugify(nm);
-                    // Save the name as typed, so the brand kit shows "Café 1001" rather than "CAFE 1001"
+                    // Save the name as typed, so the brand kit shows "Example Venue" rather than "EXAMPLE VENUE"
                     // A new artist, label or venue counts against the plan: stop here if it's over what the plan allows
                     var made = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setOwnerName', owner: owner, name: nm, artist: kindNew === 'label' ? form.labelArtist.value : undefined }) }).catch(function() { return null; });
                     if (made && made.status === 403) { errEl.textContent = (await made.json().catch(function() { return {}; })).error || 'Your plan doesn\'t include another one'; return; }
@@ -2298,14 +2626,14 @@
                 if (!slug) { errEl.textContent = 'Sign in again to upload'; return; }
                 var btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Uploading…';
                 _uploading = true;
-                var failed = 0;
+                var failed = 0, uploadedUrls = [];
                 // Instagram post: everything picked becomes one post
                 var postId = form.category.value === 'posts' ? newPostId() : '';
                 for (var i = 0; i < picked.length; i++) {
                     var f = picked[i], row = document.getElementById('bkq-' + i);
                     var safe = f.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+/, '').slice(-120) || 'file';
                     try {
-                        var up = await window.blobUpload('brand/' + slug + '/' + owner + '/' + form.category.value + '/' + (postId ? postId + '/' : '') + safe, f, {
+                        var up = await window.blobUpload(kitBase(slug, owner) + form.category.value + '/' + (postId ? postId + '/' : '') + safe, f, {
                             access: window._privateStore ? 'private' : 'public',   // the private store once Brand Kit files are private
                             handleUploadUrl: '/api/brand',
                             headers: { Authorization: 'Bearer ' + session().webToken },
@@ -2330,6 +2658,7 @@
                             row.querySelector('.st').textContent = 'Watermarking…';
                             await watermarkVideo(up.url).catch(function(er) { errEl.textContent = 'Uploaded, but the watermark failed: ' + er.message; });
                         }
+                        if (up && up.url) uploadedUrls.push(up.url);
                         row.querySelector('i').style.width = '100%'; row.querySelector('.st').textContent = 'Done';
                     } catch (er) {
                         failed++;
@@ -2339,6 +2668,8 @@
                     }
                 }
                 _uploading = false;
+                // The others with this folder hear of it (the bell): the account, or the artist or label it belongs to
+                if (picked.length - failed > 0) laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'brandAdded', owner: owner, category: form.category.value, count: picked.length - failed, urls: uploadedUrls }) }).catch(function() {});
                 await loadBrand();
                 if (!failed) closeCamDialog();
                 else { btn.textContent = 'Close'; btn.disabled = false; btn.type = 'button'; btn.onclick = closeCamDialog; }
@@ -2396,11 +2727,18 @@
             var o = _owners.filter(function(x) { return x.key === key; })[0];
             if (!o) return;
             var isVenue = key.indexOf('venue-') === 0, isLabel = key.indexOf('label-') === 0, kindName = isVenue ? 'venue' : isLabel ? 'record label' : 'artist';
+            // The account's own record labels (not one filed under another artist)
+            var accLabels = _owners.filter(function(x) { return x.key.indexOf('label-') === 0 && (!_labelArtists[x.key] || _labelArtists[x.key] === 'venue'); });
             openCamDialog(isVenue ? 'Edit venue' : isLabel ? 'Edit record label' : 'Edit artist',
                 '<form id="bk-owner-form" class="cam-form">' +
                 '<label>Name<input name="ownerName" maxlength="60" required value="' + esc(o.name) + '"><small>Shown on the brand kit, exactly as typed.</small></label>' +
                 (isVenue || isLabel ? '' : '<label>Genres<input name="ownerGenres" maxlength="120" placeholder="e.g. Disco, Jazz-funk, Soulful House" value="' + esc(_ownerGenres[key] || '') + '"><small>Used for the tags and genre when a set is posted to YouTube and SoundCloud.</small></label>') +
                 '<label>Links<textarea name="ownerLinks" rows="3" placeholder="https://instagram.com/…&#10;https://soundcloud.com/…" style="min-height:76px;padding:10px 12px;border-radius:10px;border:1px solid var(--la-line);background:var(--la-input);color:var(--la-text);font:inherit;resize:vertical">' + esc(_ownerLinks[key] || '') + '</textarea><small>Instagram, SoundCloud, website: one per line. Added to the description of every set posted.</small></label>' +
+                // A venue's (or label's) artist: which of the account's record labels they're on (whoever has that label's
+                // access, or opens the account as it, sees and uploads their sets)
+                (!isVenue && !isLabel && _orgType !== 'artist' && accLabels.length ? '<label>Record label<select name="ownerLabel"><option value="">No record label</option>' +
+                    accLabels.map(function(l) { return '<option value="' + esc(l.key) + '"' + (l.key === _artistLabels[key] ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') +
+                    '</select><small>The label sees this artist\'s sets, and uploads new ones for them.</small></label>' : '') +
                 (isVenue || isLabel ? '' : '<div class="bk-edit-more"><span>Record label</span><button type="button" class="cam-btn ghost bk-owner-addlabel"><span>Add record label</span></button></div>') +
                 '<p id="bk-owner-error" class="cam-form-error"></p>' +
                 '<div class="cam-form-actions">' +
@@ -2418,10 +2756,11 @@
                 if (!nm) return;
                 var btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Saving…';
                 try {
-                    var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setOwnerName', owner: key, name: nm }) });
+                    var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setOwnerName', owner: key, name: nm, ...(form.ownerLabel ? { label: form.ownerLabel.value } : {}) }) });
                     var d = await r.json();
                     if (!r.ok) throw new Error(d.error || r.status);
                     o.name = d.name;
+                    if (form.ownerLabel) { if (form.ownerLabel.value) _artistLabels[key] = form.ownerLabel.value; else delete _artistLabels[key]; }
                     var r2 = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setOwnerDetails', owner: key, genres: form.ownerGenres ? form.ownerGenres.value : '', links: form.ownerLinks.value }) });
                     var d2 = await r2.json(); if (!r2.ok) throw new Error(d2.error || r2.status);
                     if (d2.genres) _ownerGenres[key] = d2.genres; else delete _ownerGenres[key];
@@ -2480,6 +2819,7 @@
                 var r = await laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'deleteOwner', owner: key }) });
                 var d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
                 await loadBrand();
+                if (window.LA_REFRESH_ACCOUNTS) window.LA_REFRESH_ACCOUNTS();   // out of the account menu at once
                 laToast(what.charAt(0).toUpperCase() + what.slice(1) + ' deleted');
             } catch (e) { btn.disabled = false; alert('Could not delete the ' + what + ': ' + e.message); }
         }

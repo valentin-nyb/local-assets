@@ -92,3 +92,39 @@ export async function activateFromPool(redis, slug, key = null) {
 }
 
 export const poolSize = redis => redis.lLen(POOL_KEY);
+
+// Accounts waiting for video storage (opened or signed up while none was ready) take the ready storage as soon as
+// there is some, the oldest first, and each login gets the "your account is ready" email, once.
+// Run every minute (api/camera-schedule.js) and when storage is added (Billing → Ready video storage).
+export async function fillWaiting(redis) {
+  const given = [];
+  if (!(await poolSize(redis))) return given;
+  const reg = await readRegistryRaw(redis), deleted = new Set(await redis.sMembers('la_deleted').catch(() => []));
+  const waiting = Object.entries(reg).filter(([slug, v]) => v.status === 'pending' && !deleted.has(slug))
+    .sort((a, b) => String(a[1].createdAt || '').localeCompare(String(b[1].createdAt || '')));
+  for (const [slug, v] of waiting) {
+    const label = await activateFromPool(redis, slug);
+    if (!label) break;   // nothing usable left
+    console.log('[mux-pool] waiting account activated', slug, label);
+    given.push({ slug, name: v.name || slug, label });
+    await mailStorageReady(redis, slug).catch(e => console.error('[mux-pool] ready email', slug, e.message));
+  }
+  return given;
+}
+export async function mailStorageReady(redis, slug) {
+  const key = (process.env.LA_RESEND_API_KEY || process.env.RESEND_API_KEY || '').trim();
+  if (!key) return 0;
+  const e = (await redis.set(`ready_mailed:${slug}`, '1', { NX: true })) ? (await readRegistryRaw(redis))[slug] : null;
+  if (!e) return 0;
+  const { Resend } = await import('resend');
+  const { storageReadyEmail, sendFromInbox } = await import('./_emails.js');
+  const resend = new Resend(key);
+  let n = 0;
+  for (const email of [...new Set(e.emails || [])]) {
+    const m = storageReadyEmail({ name: e.name || slug, email, type: e.type });
+    const sent = await sendFromInbox(resend, { to: email, subject: m.subject, html: m.html, text: m.text });
+    if (sent?.error) console.error('[mux-pool] ready email', slug, sent.error?.message || sent.error); else n++;
+  }
+  console.log('[mux-pool] ready email', slug, n, 'sent');
+  return n;
+}

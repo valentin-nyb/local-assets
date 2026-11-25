@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
-import { getWebSessionAuth } from './_venues.js';
+import { getWebSessionAuth, platformSlug } from './_venues.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', 'https://local-assets.com');
@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   const session = getWebSessionAuth(req);
   if (!session?.email) return res.status(401).json({ error: 'Not authenticated' });
 
-  const venueSlug = session.venueSlug;
+  const venueSlug = platformSlug(session);
   if (!venueSlug) return res.status(400).json({ error: 'No venue found for this account' });
 
   const platform = req.query.platform;

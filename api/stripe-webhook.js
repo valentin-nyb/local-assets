@@ -2,6 +2,7 @@ import './_report.js';   // errors go to Rollbar
 import Stripe from 'stripe';
 import { kv } from '@vercel/kv';
 import { Resend } from 'resend';
+import { adoptKit } from './_orphans.js';
 import crypto from 'crypto';
 import { createClient } from 'redis';
 import { readRegistryRaw, saveRegistryEntry, getVenuesConfig } from './_venues.js';
@@ -308,6 +309,13 @@ async function createClientAccount(session, stripe) {
       const trial = m.tier === 'dj-trial' ? { trialFee: Math.round(Number(session.amount_subtotal || 0)) / 100, trialAt: Date.now() } : {};
       await redis.hSet(`billing_assign:${slug}`, 'venue', JSON.stringify({ plan: m.tier || '', email, name, monthly: true, subscription: session.mode === 'subscription', subscriptionId: session.subscription || '', autoCharge: !!card, details, ...trial }));
       if (session.customer) await redis.set(`billing_customer:${slug}`, session.customer);
+      // An invited artist or label signing up for a plan of their own: their Brand Kit and @username come with them
+      await adoptKit(redis, email, slug).catch(e => console.error('[Stripe Webhook] adopt kit', e.message));
+      // Paid from "Get invited" (a record label or a venue): kept with the requests in Accounts, as paid
+      if (m.viaInvite === "1") {
+        const id = crypto.randomBytes(6).toString("hex");
+        await redis.hSet("la_trial_requests", id, JSON.stringify({ id, first: m.first || "", last: m.last || "", email, type, org: name, at: Date.now(), status: "paid", decidedAt: Date.now(), slug })).catch(e => console.error("[Stripe Webhook] invite request", e.message));
+      }
       storage = await activateFromPool(redis, slug).catch(e => { console.error('[Stripe Webhook] ready storage', e.message); return null; });
       left = await poolSize(redis).catch(() => 0);
     }

@@ -44,6 +44,16 @@
     }
     laMux.ready = share || (key && exp - Date.now() > 2 * 3600e3) ? Promise.resolve() : renew().catch(function() {});
     if (!share) setInterval(function() { if (exp - Date.now() < 2 * 3600e3) renew().catch(function() {}); }, 30 * 60e3);
+    // A preview loop (Mux animated image) downloaded whole before it's shown: played while it was still arriving,
+    // its frames trickled in and it looked slow. Resolves to an address to put in <img src> (the file in memory,
+    // or the plain address if the download fails)
+    laMux.whole = function(muxUrl) {
+        return Promise.resolve(laMux.ready).then(function() {
+            var src = laMux(muxUrl);
+            return fetch(src).then(function(r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
+                .then(function(b) { return URL.createObjectURL(b); }, function() { return src; });
+        });
+    };
     // A link to one video for anyone, for good (days: until it ends, when given)
     laMux.share = function(pid, title, days) { return post({ action: 'share', pid: pid, title: title || '', days: days || 0 }); };
     laMux.shared = !!share;

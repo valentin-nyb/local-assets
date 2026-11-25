@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
 import crypto from 'crypto';
-import { findVenueByEmail, venueChoices, freshVenues } from './_venues.js';
+import { findVenueByEmail, venueChoices, freshVenues, loginRole } from './_venues.js';
 import { signWebToken } from './_venues.js';
 
 export default async function handler(req, res) {
@@ -109,7 +109,9 @@ export default async function handler(req, res) {
       venue:    venue?.member ? venue.member.name : (venue?.name || 'Admin'),
       venueSlug,
       venues:   venueChoices(email),
-      role:     venue?.role     || 'admin',
+      // Their role on this account (Team), as every request decides it: owner, admin or viewer ('' for an artist)
+      role:     venue?.member ? '' : loginRole(venue, email) || 'owner',
+      viewer:   !venue?.member && loginRole(venue, email) === 'viewer',
       // An artist with access to a venue's or label's account (only their own sets, Calendar, Brand Kit)
       member:   venue?.member   || null,
       ts:       Date.now(),
@@ -139,6 +141,8 @@ export default async function handler(req, res) {
     return res.send(`<!DOCTYPE html><html><body><script>
       try { history.replaceState(null, '', '/login'); } catch (e) {}
       localStorage.setItem('la_admin', ${JSON.stringify(sessionData)});
+      // A Viewer seat on the account it opens, from the first page (nav-component.js)
+      ${JSON.parse(sessionData).viewer ? `localStorage.setItem('la_viewer', ${JSON.stringify(venueSlug)});` : `localStorage.removeItem('la_viewer');`}
       ${venue?.name
         ? `localStorage.setItem('la_venue_name', ${JSON.stringify(venue.name.toUpperCase())});`
         : `localStorage.removeItem('la_venue_name');`}
@@ -170,14 +174,14 @@ const FAVICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vc
 
 // The browser page after signing in for the Mac app, in the login page's style: the wordmark top left,
 // the message in the middle, a quiet footer. It opens the app straight away.
-function appHandoffPage(link) {
+export function appHandoffPage(link, t = {}) {
   return `<!DOCTYPE html><html lang="en" style="color-scheme:dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>local / assets™ — Signed in</title><link rel="icon" type="image/svg+xml" href="${FAVICON}"><link rel="apple-touch-icon" href="/favicon/apple-touch-icon.png?v=2">
+<title>local / assets™ — ${t.title || 'Signed in'}</title><link rel="icon" type="image/svg+xml" href="${FAVICON}"><link rel="apple-touch-icon" href="/favicon/apple-touch-icon.png?v=2">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{--green:#39FF14;--bg:#070905;--fg:#fafafa;--mono:'JetBrains Mono',ui-monospace,monospace;--display:'Helvetica Neue',Helvetica,Arial,sans-serif;--col:min(100vw - 48px,420px);--gut:24px}
+:root{--green:#39FF14;--bg:#050505;--fg:#fafafa;--mono:'JetBrains Mono',ui-monospace,monospace;--display:'Helvetica Neue',Helvetica,Arial,sans-serif;--col:min(100vw - 48px,420px);--gut:24px}
 html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--display);-webkit-font-smoothing:antialiased}
 body{min-height:100dvh;display:flex;align-items:center;justify-content:center;overflow:hidden}
 /* Dot grid that lights up around the pointer, as on the sign-in page */
@@ -201,7 +205,7 @@ h1 span{display:inline-block;white-space:nowrap;transition:color .3s,transform .
 .btn i{width:17px;aspect-ratio:420/467;margin-left:-4px;background:#0a0a0a;-webkit-mask:url(/logos/a-white-large.png) center/contain no-repeat;mask:url(/logos/a-white-large.png) center/contain no-repeat}
 .btn sup{font-size:10px;font-weight:700;margin-left:-10px;align-self:flex-start;margin-top:14px}
 .note{margin-top:16px;font-size:12px;line-height:1.5;color:#71717a}
-.foot{position:fixed;left:0;right:0;bottom:calc(max(env(safe-area-inset-bottom),12px) + 18px);text-align:center;font:400 10px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#52564f}
+.foot{position:fixed;left:0;right:0;bottom:calc(max(env(safe-area-inset-bottom),12px) + 18px);text-align:center;font:400 10px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#52525b}
 @media (min-width:980px){
   h1{font-size:50px}
   .foot{bottom:32px}
@@ -211,9 +215,9 @@ h1 span{display:inline-block;white-space:nowrap;transition:color .3s,transform .
 <canvas class="dot-grid-canvas" aria-hidden="true"></canvas>
 <span class="wordmark" role="img" aria-label="local / assets™"></span>
 <main class="wrap">
-  <p class="eyebrow">Signed in</p>
+  <p class="eyebrow">${t.eyebrow || 'Signed in'}</p>
   <h1><span>Back to</span><br><span>the app</span></h1>
-  <p class="lead">a™ is opening your workspace. You can close this tab.</p>
+  <p class="lead">${t.lead || 'a™ is opening your workspace. You can close this tab.'}</p>
   <a class="btn" href="${link}" aria-label="Open a™">Open<i aria-hidden="true"></i><sup aria-hidden="true">™</sup></a>
   <p class="note">Nothing happened? Press Open a™.</p>
 </main>
@@ -234,7 +238,7 @@ h1 span{display:inline-block;white-space:nowrap;transition:color .3s,transform .
                     for (var y = SPACING / 2; y < canvas.height; y += SPACING) dots.push({ x: x, y: y });
             }
             function draw() {
-                var idle = '#141a11';
+                var idle = '#161616';
                 ctx.clearRect(0, 0, canvas.width, canvas.height);
                 for (var i = 0; i < dots.length; i++) {
                     var d = dots[i], dx = mouse.x - d.x, dy = mouse.y - d.y, dist = Math.sqrt(dx * dx + dy * dy);

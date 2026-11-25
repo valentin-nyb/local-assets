@@ -56,8 +56,8 @@
         .bg-scanlines { background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.2) 50%, rgba(0, 0, 0, 0.2)); background-size: 100% 4px; }
         /* The hero's ticker: the platform's loop, one event to the next, as numbered pills (like the cameras flow) */
         .lt-ticker { position:relative; overflow:hidden; padding:10px 0; background:#0a0a0a; -webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent); mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent); }
-        .lt-track { display:flex; width:max-content; animation:ltMove 40s linear infinite; }
-        @keyframes ltMove { to { transform:translateX(-50%); } }
+        .lt-track { display:flex; width:max-content; animation:ltMove 40s linear infinite; will-change:transform; backface-visibility:hidden; }
+        @keyframes ltMove { from { transform:translate3d(0,0,0); } to { transform:translate3d(-50%,0,0); } }
         .lt-group { display:flex; align-items:center; gap:8px; margin:0; padding:0 8px 0 0; list-style:none; }
         .lt-group li { display:flex; align-items:center; gap:7px; white-space:nowrap; padding:8px 14px; border-radius:999px; background:#18181b; color:#fff; font:700 11px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing:.04em; text-transform:uppercase; }
         .lt-group li b { font:500 9.5px/1 'JetBrains Mono', monospace; letter-spacing:.08em; color:#39FF14; }
@@ -77,10 +77,10 @@
           height: 42px; padding: 0 18px 0 20px; border-radius: 9999px;
           font: 600 14px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: -.005em; text-transform: none;
           text-decoration: none; color: #000; background: #39FF14; border: 1px solid #39FF14;
-          transition: color .3s cubic-bezier(.65,0,.35,1), transform .15s ease;
+          transition: color .12s cubic-bezier(.2, 0, 0, 1), transform .15s ease;
           white-space: nowrap; -webkit-user-select: none; user-select: none;
         }
-        .la-dashboard-btn::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: #0a0a0a; transform: scaleX(0); transform-origin: right center; transition: transform .42s cubic-bezier(.65,0,.35,1); }
+        .la-dashboard-btn::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: #0a0a0a; transform: scaleX(0); transform-origin: left center; transition: transform .16s cubic-bezier(.2, 0, 0, 1); }
         .la-dashboard-btn svg { width: 16px; height: 16px; transition: transform .25s ease; }
         @media (hover:hover) {
           .la-dashboard-btn:hover { color: #39FF14; }
@@ -103,10 +103,11 @@
         .ord-rent { display:flex; flex-wrap:wrap; gap:12px; margin-top:16px; }
         .ord-rent[hidden] { display:none; }
         .ord-rent label { display:flex; flex-direction:column; gap:6px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#a1a1aa; }
-        .ord-rent input[type=date] { height:44px; padding:0 12px; border-radius:10px; border:1px solid #27272a; background:transparent; color:#fff; font-size:14px; color-scheme:dark light; }
+        .ord-rent input[type=date], .ord-rent input.la-date-alt { height:44px; padding:0 12px; border-radius:10px; border:1px solid #27272a; background:transparent; color:#fff; font-size:14px; color-scheme:dark light; }
         .ord-days span { min-width:64px; }
         .ord-note { font-size:12px; line-height:1.55; color:#a1a1aa; margin-top:8px; }
         .tr-feat-add { display:block; margin-top:3px; color:#39FF14; }
+        .tr-feat-add.tr-feat-sub { color:#a1a1aa; font-size:.92em; line-height:1.45; }
     </style>
     <style>
         .ord-wrap { position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.75); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
@@ -137,8 +138,8 @@
         .ord-qty { display:flex; align-items:center; border:1px solid #27272a; border-radius:10px; height:44px; flex-shrink:0; }
         .ord-qty button { width:38px; height:100%; background:none; border:0; color:#fff; font-size:18px; cursor:pointer; }
         .ord-qty span { min-width:22px; text-align:center; font-family:'JetBrains Mono',monospace; font-size:14px; }
-        .ord-go { position:relative; overflow:hidden; isolation:isolate; flex:1; height:44px; border:1px solid #39FF14; border-radius:999px; background:#39FF14; color:#000; font:500 14px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; cursor:pointer; transition:color .3s cubic-bezier(.65,0,.35,1); }
-        .ord-go::before { content:""; position:absolute; inset:-1px; z-index:-1; border-radius:inherit; background:#0e0e10; transform:scaleX(0); transform-origin:right center; transition:transform .42s cubic-bezier(.65,0,.35,1); }
+        .ord-go { position:relative; overflow:hidden; isolation:isolate; flex:1; height:44px; border:1px solid #39FF14; border-radius:999px; background:#39FF14; color:#000; font:500 14px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; cursor:pointer; transition:color .12s cubic-bezier(.2, 0, 0, 1); }
+        .ord-go::before { content:""; position:absolute; inset:-1px; z-index:-1; border-radius:inherit; background:#0e0e10; transform:scaleX(0); transform-origin:left center; transition:transform .16s cubic-bezier(.2, 0, 0, 1); }
         @media (hover:hover) { .ord-go:hover:not(:disabled) { color:#39FF14; } .ord-go:hover:not(:disabled)::before { transform:scaleX(1); transform-origin:left center; } }
         .ord-go:disabled { opacity:.6; cursor:default; }
         .ord-error { font-size:12px; color:#f87171; margin-top:10px; } .ord-error:empty { display:none; } .ord-error a { color:#fff; text-decoration:underline; }
@@ -196,8 +197,44 @@
         @media (max-width:420px) { .su-types { grid-template-columns:minmax(0,1fr); } .su-type { flex-direction:row; align-items:center; } }
         .su-field { display:flex; flex-direction:column; gap:8px; font-size:13px; color:#a1a1aa; }
         .su-field input { height:46px; border-radius:4px; border:1px solid rgba(250,250,250,.26); background:#0e0e10; color:#fff; padding:0 16px; font-size:15px; outline:none; }
+        .inv-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+        @media (max-width:480px) { .inv-row { grid-template-columns:1fr; } }
         .su-field input:focus { border-color:transparent; box-shadow:0 0 0 2px #fafafa; }
         
+        /* "Get invited": the moving a™ on top, then one card with the form, then the small print */
+        .ord-wrap.inv-on { background:rgba(8,8,9,.96); }
+        .ord-panel.inv-mode { max-width:460px; padding:0; background:none; border:0; box-shadow:none; overflow-y:auto; scrollbar-width:none; }
+        .ord-panel.inv-mode > .ord-x { display:none; }
+        .inv-brand { display:flex; justify-content:center; padding-top:20px; margin:0 0 28px; }
+        .inv-logo { position:relative; display:block; width:100px; height:80px; animation:invFloat 4.5s ease-in-out infinite; }
+        .inv-logo .inv-a { position:absolute; left:0; bottom:0; height:80px; aspect-ratio:630 / 698; background:url(/logos/a-white-anim.gif) center bottom / contain no-repeat; }
+        .inv-logo .inv-tm { position:absolute; right:0; top:0; font:700 15px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; color:#fff; }
+        @keyframes invFloat { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(-6px); } }
+        @media (prefers-reduced-motion: reduce) { .inv-logo { animation:none; } }
+        .inv-card { position:relative; background:#19191a; border:1px solid #2e2e30; border-radius:20px; padding:40px 40px 32px; }
+        .inv-card .ord-x { top:16px; right:16px; }
+        .inv-title { margin:0; padding-right:32px; text-transform:none !important; font:700 28px/1.15 'Helvetica Neue', Helvetica, Arial, sans-serif !important; letter-spacing:-.02em !important; color:#fff; }
+        .inv-lead { margin:8px 0 0; font-size:15px; line-height:1.5; color:#a1a1aa; }
+        .inv-form { display:flex; flex-direction:column; gap:20px; margin-top:32px; }
+        .inv-form .inv-row { gap:16px; }
+        .inv-field { display:flex; flex-direction:column; gap:8px; min-width:0; }
+        .inv-field span { font:600 14px/1.2 'Helvetica Neue', Helvetica, Arial, sans-serif; color:#fff; }
+        .inv-field input { width:100%; min-width:0; box-sizing:border-box; height:48px; padding:0 16px; border-radius:10px; border:1px solid #3a3a3d; background:#141415; color:#fff; font-size:15px; outline:none; transition:border-color .15s ease, box-shadow .15s ease; }
+        .inv-field input::placeholder { color:#71717a; }
+        .inv-field.bad input { border-color:#f87171; }
+        .inv-field.bad input:focus { border-color:#f87171; box-shadow:0 0 0 1px #f87171; }
+        .inv-note { font-style:normal; font-size:12.5px; line-height:1.3; color:#f87171; }
+        .inv-field input:focus { border-color:#fafafa; box-shadow:0 0 0 1px #fafafa; }
+        .inv-go { height:52px; margin-top:12px; border:0; border-radius:999px; background:#e4e4e7; color:#000; font:500 16px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor:pointer; transition:background .15s ease; }
+        .inv-go:hover:not(:disabled) { background:#fff; }
+        .inv-go:disabled { opacity:.6; cursor:default; }
+        .inv-form .ord-error { margin:-8px 0 0; text-align:center; }
+        .inv-alt { margin:24px 0 0; text-align:center; font-size:15px; color:#a1a1aa; }
+        .inv-alt a { color:#fff; font-weight:600; text-decoration:none; }
+        .inv-alt a:hover { text-decoration:underline; }
+        .inv-fine { margin:24px 0 0; text-align:center; font-size:13px; line-height:1.5; color:#a1a1aa; }
+        .inv-fine a { color:#d4d4d8; text-decoration:underline; text-underline-offset:4px; }
+        @media (max-width:480px) { .inv-card { padding:32px 20px 24px; } .inv-title { font-size:24px !important; } .inv-brand { padding-top:16px; margin-bottom:24px; } }
         .ord-done { font-size:14px; line-height:1.6; color:#a1a1aa; margin-top:10px; }
         @media (max-width:480px) { .ord-feats { grid-template-columns:1fr; } .ord-panel { padding:18px; } .ord-hero { height:170px; } }
             </style>
@@ -205,7 +242,7 @@
         /* Titles: Helvetica Neue Black, all caps (same rule as styles/theme.css) */
         h1:not(header h1), h2, h3 { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important; font-weight: 900 !important; text-transform: uppercase !important; letter-spacing: 0 !important; font-style: normal !important; }
     </style>
-    <link rel="stylesheet" href="styles/home-light.css?v=8">
+    <link rel="stylesheet" href="styles/home-light.css?v=10">
 </head>
 
 <body class="font-sans antialiased bg-background text-foreground overflow-x-hidden selection:bg-primary selection:text-black">
@@ -223,7 +260,8 @@
         // A plan line with a second line (an add-on, after a line break): the second goes under the first, in green
         function laFeatHtml(f) {
             var esc = function(v) { return String(v).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-            var l = String(f).split('\n'); return esc(l[0]) + (l[1] ? '<span class="tr-feat-add">' + esc(l[1]) + '</span>' : '');
+            // A second line: an add-on to buy ("Or add…", in the accent colour), else what the line means (grey)
+            var l = String(f).split('\n'); return esc(l[0]) + (l[1] ? '<span class="tr-feat-add' + (/^(Or |\()/.test(l[1]) ? '' : ' tr-feat-sub') + '">' + esc(l[1]) + '</span>' : '');
         }
     </script>
     <script>(function(){ try { var a = JSON.parse(localStorage.getItem("la_admin") || "null"); if (!a || !a.ts || Date.now() - a.ts > 6e5) { var b = document.getElementById("la-dashboard-btn"); b.querySelector("span").textContent = "Sign in"; b.href = "/login"; } } catch (_) {} })();</script>
@@ -255,7 +293,7 @@
                 </div>
             </div>
 
-            <div class="absolute bottom-0 left-0 right-0 bg-background/80 backdrop-blur-sm z-20">
+            <div class="absolute bottom-0 left-0 right-0 bg-background z-20">
                 <div class="lt-ticker" aria-label="How it works: record the set, cut the clips, add your brand, post everywhere, get paid, then the next event">
                     <div class="lt-track">
                         <ul class="lt-group"><li class="lt-rec"><i></i>Rec</li><li><b>01</b>Record the set</li><li class="lt-arrow" aria-hidden="true">→</li><li><b>02</b>Cut the clips</li><li class="lt-arrow" aria-hidden="true">→</li><li><b>03</b>Add your brand</li><li class="lt-arrow" aria-hidden="true">→</li><li><b>04</b>Post everywhere</li><li class="lt-arrow" aria-hidden="true">→</li><li><b>05</b>Get paid</li><li class="lt-arrow" aria-hidden="true">→</li><li class="lt-loop"><i aria-hidden="true">↻</i>Next event</li></ul>
@@ -284,8 +322,8 @@
                 @keyframes bxBlink { 50% { opacity:0; } }
                 .bx-intro h2 { margin:26px 0 12px; padding:0 20px; font:600 clamp(30px,3.6vw,44px)/1 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:-.03em; color:#fff; }
                 .bx-intro p { max-width:380px; margin:0 auto; padding:0 20px; font:400 14px/1.6 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif; color:#a1a1aa; }
-                .bx-cta { position:relative; overflow:hidden; isolation:isolate; display:inline-flex; align-items:center; justify-content:center; min-width:200px; margin-top:24px; padding:13px 26px; border:1px solid #39FF14; border-radius:999px; background:#39FF14; color:#000; font:600 13px/1 'JetBrains Mono', monospace; letter-spacing:.14em; text-transform:uppercase; text-decoration:none; transition:color .3s cubic-bezier(.65,0,.35,1), transform .15s ease; }
-                .bx-cta::before { content:""; position:absolute; inset:-1px; z-index:-1; border-radius:inherit; background:#0a0a0a; transform:scaleX(0); transform-origin:right center; transition:transform .42s cubic-bezier(.65,0,.35,1); }
+                .bx-cta { position:relative; overflow:hidden; isolation:isolate; display:inline-flex; align-items:center; justify-content:center; min-width:200px; margin-top:24px; padding:13px 26px; border:1px solid #39FF14; border-radius:999px; background:#39FF14; color:#000; font:600 13px/1 'JetBrains Mono', monospace; letter-spacing:.14em; text-transform:uppercase; text-decoration:none; transition:color .12s cubic-bezier(.2, 0, 0, 1), transform .15s ease; }
+                .bx-cta::before { content:""; position:absolute; inset:-1px; z-index:-1; border-radius:inherit; background:#0a0a0a; transform:scaleX(0); transform-origin:left center; transition:transform .16s cubic-bezier(.2, 0, 0, 1); }
                 @media (hover:hover) { .bx-cta:hover { color:#39FF14; } .bx-cta:hover::before { transform:scaleX(1); transform-origin:left center; } }
                 .bx-cta:active { transform:scale(.97); } .bx-cta:focus-visible { outline:2px solid #39FF14; outline-offset:3px; }
                 .bx-card { position:relative; display:flex; flex-direction:column; align-items:center; padding:20px 18px 16px; border:1px solid #1f1f22; border-radius:22px; background:#111113; overflow:hidden; }
@@ -382,7 +420,7 @@
                                 <span class="bx-badge"><i></i>REC <span data-bx-clock>01:42:15</span></span>
                                 <video class="on" muted playsinline loop preload="none" poster="/img/af/stage-poster.jpg" data-src="/img/af/stage.mp4"></video>
                                 <video muted playsinline loop preload="none" poster="/img/af/live-poster.jpg" data-src="/img/af/live.mp4"></video>
-                                <video muted playsinline loop preload="none" poster="/img/af/feed-poster.jpg" data-src="/img/af/feed.mp4?v=2"></video>
+                                <video muted playsinline loop preload="none" poster="/img/af/crowd-poster.jpg" data-src="/img/af/crowd.mp4"></video>
                             </div>
                         </div>
                         <div class="bx-pills" role="group" aria-label="Camera">
@@ -440,7 +478,7 @@
                                 <span class="bx-badge" data-bx-set>22:00 · ARTIST NAME</span>
                                 <video class="on" muted playsinline loop preload="none" poster="/img/af/live-poster.jpg" data-src="/img/af/live.mp4"></video>
                                 <video muted playsinline loop preload="none" poster="/img/af/stage-poster.jpg" data-src="/img/af/stage.mp4"></video>
-                                <video muted playsinline loop preload="none" poster="/img/af/feed-poster.jpg" data-src="/img/af/feed.mp4?v=2"></video>
+                                <video muted playsinline loop preload="none" poster="/img/af/crowd-poster.jpg" data-src="/img/af/crowd.mp4"></video>
                             </div>
                             <div class="bx-sets" role="group" aria-label="Sets">
                                 <button type="button" aria-pressed="true" data-i="0"><time>22:00</time><b>ARTIST NAME</b><small>WARM-UP · 1H 00M</small><i></i></button>
@@ -704,7 +742,7 @@
     });
     </script>
     <style>
-        .tr-top { text-align:center; margin-bottom:40px; }
+        .tr-top { text-align:center; margin-bottom:40px; scroll-margin-top:96px; }
         .tr-eyebrow { font:500 11px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing:.32em; text-transform:uppercase; color:#85FA4F; margin:0 0 18px; }
         .tr-top h2 { font:700 clamp(30px,3.6vw,44px)/.95 'Helvetica Neue', Helvetica, Arial, sans-serif; text-transform:uppercase; letter-spacing:-.005em; color:#fafafa; margin:0 0 14px; }
         .tr-lede { font:400 15px/1.5 'Helvetica Neue', Helvetica, Arial, sans-serif !important; color:#a1a1aa !important; margin:0 0 26px !important; }
@@ -765,6 +803,7 @@
         .tr-price { display:flex; align-items:baseline; gap:8px; margin-top:10px; }
         .tr-price b { font-size:44px; font-weight:800; letter-spacing:-.02em; color:#fff; line-height:1; }
         .tr-price span { font-size:14px; color:#71717a; }
+        .tr-4k { margin-left:auto; align-self:center; padding:5px 10px; border:1px solid #39FF14; border-radius:999px; color:#39FF14; font:700 11px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; font-style:normal; letter-spacing:.08em; white-space:nowrap; }
         .tr-for { margin:12px 0 4px; font-size:14px; line-height:1.5; color:#a1a1aa; }
         .tr-h { margin:20px 0 10px; padding-top:16px; border-top:1px solid #1f1f22; font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:#71717a; }
         .tr-card ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:9px; }
@@ -785,12 +824,12 @@
         .tr-stats div { padding:10px; border:1px solid #1f1f22; border-radius:10px; }
         .tr-stats b { display:block; font-size:16px; font-weight:700; color:#fff; }
         .tr-stats span { display:block; margin-top:3px; font-size:11px; line-height:1.3; color:#71717a; }
-        .tr-btn { position:relative; overflow:hidden; isolation:isolate; margin-top:26px; height:46px; display:flex; align-items:center; justify-content:center; border-radius:999px; border:1px solid rgba(250,250,250,.3); background:transparent; color:#fff; font:500 14px 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor:pointer; text-decoration:none; transition:color .3s cubic-bezier(.65,0,.35,1), border-color .3s; }
+        .tr-btn { position:relative; overflow:hidden; isolation:isolate; margin-top:26px; height:46px; display:flex; align-items:center; justify-content:center; border-radius:999px; border:1px solid rgba(250,250,250,.3); background:transparent; color:#fff; font:500 14px 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor:pointer; text-decoration:none; transition:color .12s cubic-bezier(.2, 0, 0, 1), border-color .3s; }
         .tr-card > .tr-btn { margin-top:auto; }
         .tr-card .tr-btn { margin-top:26px; }
-        .tr-btn::before { content:""; position:absolute; inset:-1px; z-index:-1; border-radius:inherit; background:#fafafa; transform:scaleX(0); transform-origin:right center; transition:transform .42s cubic-bezier(.65,0,.35,1); }
+        .tr-btn::before { content:""; position:absolute; inset:-1px; z-index:-1; border-radius:inherit; background:#fafafa; transform:scaleX(0); transform-origin:left center; transition:transform .16s cubic-bezier(.2, 0, 0, 1); }
         .tr-btn-off { cursor:default; pointer-events:none; opacity:.6; text-transform:uppercase; letter-spacing:.08em; font-size:13px; }
-        .tr-btn-invite { opacity:1; color:#39FF14; }
+        .tr-btn-invite { color:#39FF14; text-transform:uppercase; letter-spacing:.08em; font-size:13px; }
         .tr-btn-main { background:#39FF14; border-color:#39FF14; color:#000; }
         .tr-btn-main::before { background:#0a0a0a; }
         @media (hover:hover) { .tr-btn:hover { color:#000; border-color:#fafafa; } .tr-btn:hover::before { transform:scaleX(1); transform-origin:left center; } .tr-btn-main:hover { color:#39FF14; border-color:#39FF14; } }
@@ -823,43 +862,43 @@
                 <p class="tr-name">Free</p>
                 <div class="tr-price"><b>£0</b><span>to join</span></div>
                 <p class="tr-for">For DJs starting out: pay only for what you use.</p>
-                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>3 vertical clips from every set</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Brand Kit: your logo and fonts on every clip</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Connect your DJI, Sony Alpha and more</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>What you use is charged to your card on the 1st</span></li></ul>
-                <span class="tr-spacer"></span><span class="tr-btn tr-btn-off tr-btn-invite" aria-disabled="true">Only by invite</span>
+                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Nothing to pay to join<span class="tr-feat-add tr-feat-sub">No monthly fee. What you use in the month is charged to your card on the 1st of the next one</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Your own @username<span class="tr-feat-add tr-feat-sub">Venues and labels find you by it. Accept their invite and every set they film of you lands in your account</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>3 vertical clips from every set<span class="tr-feat-add tr-feat-sub">Short videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Your Brand Kit<span class="tr-feat-add tr-feat-sub">Your logo, animations and fonts on the watermark and thumbnail of every clip</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Use your own camera<span class="tr-feat-add tr-feat-sub">Connect a DJI, a Sony Alpha and more</span></span></li></ul>
+                <span class="tr-spacer"></span><button type="button" class="tr-btn tr-btn-invite" onclick="askInvite(this)">Get invited</button>
             </div>
             <div class="tr-card tr-feat" data-for="artist" data-plan="starter-distribution">
                 <span class="tr-badge">Coming soon</span>
                 <p class="tr-name">Artist</p>
                 <div class="tr-price"><b>£29</b><span>/ month</span></div>
-                <p class="tr-for">Your brand only, no local / assets™ mark.</p>
-                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Up to 4 sets a month, each checked and stored safely</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>6 vertical clips from every set</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Brand Kit: your logo, animations and custom fonts</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Connect your DJI, Sony Alpha and more</span></li></ul>
-                <span class="tr-spacer"></span><span class="tr-btn tr-btn-off tr-btn-invite" aria-disabled="true">Only by invite</span>
+                <p class="tr-for">For working DJs: every gig in one account, under your name.</p>
+                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Up to 4 sets a month<span class="tr-feat-add tr-feat-sub">Each set is recorded in full and kept in your account</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>One account for every gig<span class="tr-feat-add tr-feat-sub">When a venue or label invites you, their recordings of your sets show up here</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>6 vertical clips from every set<span class="tr-feat-add tr-feat-sub">Short videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Your Brand Kit<span class="tr-feat-add tr-feat-sub">Your logo, animations and fonts on the watermark and thumbnail of every clip</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Room for about 33 hours of sets<span class="tr-feat-add tr-feat-sub">Your full sets are kept safe. If you go over, the extra is added to your monthly invoice</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Use your own camera, or rent ours<span class="tr-feat-add tr-feat-sub">Connect a DJI, a Sony Alpha and more, or rent one of ours for £149 a month (12-month minimum). We set it up for you</span></span></li></ul>
+                <span class="tr-spacer"></span><span class="tr-btn tr-btn-off" aria-disabled="true">Coming soon</span>
             </div>
             <div class="tr-card" data-for="label" data-plan="dj-trial">
                 <p class="tr-name">Trial Month</p>
                 <div class="tr-price"><b>£149</b><span>to join</span></div>
                 <p class="tr-for">Try everything for a month: £149 once, then pay only for what you use.</p>
-                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>No monthly fee: you pay only for what you use, on the 1st</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>6 vertical clips from every set</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Connect your DJI, Sony Alpha and more</span></li></ul>
-                <span class="tr-spacer"></span><button type="button" onclick="selectTier('dj-trial')" class="tr-btn">Start the Trial Month</button>
+                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>No monthly fee<span class="tr-feat-add tr-feat-sub">After the joining fee, what you use in the month is charged to your card on the 1st of the next one</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Invite your artists<span class="tr-feat-add tr-feat-sub">Send an invite by email. Each artist sees all their sets in their own account</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>6 vertical clips from every set<span class="tr-feat-add tr-feat-sub">Short videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Your Brand Kit<span class="tr-feat-add tr-feat-sub">Your logo, animations and fonts on the watermark and thumbnail of every clip</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Use your own camera<span class="tr-feat-add tr-feat-sub">Connect a DJI, a Sony Alpha and more</span></span></li></ul>
+                <span class="tr-spacer"></span><button type="button" class="tr-btn tr-btn-invite" onclick="askInvite(this)">Get invited</button>
             </div>
             <div class="tr-card tr-feat" data-for="label" data-plan="starter-distribution">
                 <p class="tr-name">Label</p>
-                <div class="tr-price"><b>£499</b><span>/ month</span></div>
-                <p class="tr-for">For labels filming their artists, at any venue.</p>
-                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Up to 12 sets a month, for up to 5 artists</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>6 vertical clips from every set</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Brand Kit: the label's logo, animations and fonts</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Connect your DJI, Sony Alpha and more</span></li></ul>
+                <div class="tr-price"><b>£499</b><span>/ month</span><em class="tr-4k">4K PRO</em></div>
+                <p class="tr-for">For record labels: all your artists’ sets in one account, from any venue.</p>
+                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Up to 12 sets a month<span class="tr-feat-add tr-feat-sub">Each set is recorded in full and kept in your account</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Invite your artists<span class="tr-feat-add tr-feat-sub">Send an invite by email. Each artist sees all their sets in their own account</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>6 vertical clips from every set<span class="tr-feat-add tr-feat-sub">Short videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Recorded and delivered in 4K<span class="tr-feat-add tr-feat-sub">Your sets and clips in full 4K resolution, sharp on any screen</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Your Brand Kit<span class="tr-feat-add tr-feat-sub">Your logo, animations and fonts on the watermark and thumbnail of every clip</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Room for about 100 hours of sets<span class="tr-feat-add tr-feat-sub">Your full sets are kept safe. If you go over, the extra is added to your monthly invoice</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Use your own camera, or rent ours<span class="tr-feat-add tr-feat-sub">Connect a DJI, a Sony Alpha and more, or rent one of ours for £149 a month (12-month minimum)</span></span></li></ul>
                 <span class="tr-spacer"></span><button type="button" onclick="selectTier('starter-distribution')" class="tr-btn tr-btn-main">Choose Label</button>
             </div>
             <div class="tr-card" data-for="venue" data-plan="dj-trial">
                 <p class="tr-name">Trial Month</p>
                 <div class="tr-price"><b>£349</b><span>to join</span></div>
                 <p class="tr-for">Try everything for a month: £349 once, then pay only for what you use.</p>
-                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>No monthly fee: you pay only for what you use, on the 1st</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>6 vertical clips from every set</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Connect your DJI, Sony Alpha and more</span></li></ul>
-                <span class="tr-spacer"></span><button type="button" onclick="selectTier('dj-trial')" class="tr-btn">Start the Trial Month</button>
+                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>No monthly fee<span class="tr-feat-add tr-feat-sub">After the joining fee, what you use in the month is charged to your card on the 1st of the next one</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Invite your DJs<span class="tr-feat-add tr-feat-sub">Send an invite by email. Each DJ sees the sets from your nights in their own account</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>6 vertical clips from every set<span class="tr-feat-add tr-feat-sub">Short videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Your Brand Kit<span class="tr-feat-add tr-feat-sub">Your logo, animations and fonts on the watermark and thumbnail of every clip</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Use your own camera<span class="tr-feat-add tr-feat-sub">Connect a DJI, a Sony Alpha and more</span></span></li></ul>
+                <span class="tr-spacer"></span><button type="button" class="tr-btn tr-btn-invite" onclick="askInvite(this)">Get invited</button>
             </div>
             <div class="tr-card tr-feat" data-for="venue" data-plan="liveset-distribution">
                 <p class="tr-name">Venue</p>
-                <div class="tr-price"><b>£995</b><span>/ month</span></div>
-                <p class="tr-for">Every night filmed, clipped and posted.</p>
-                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>1 PTZ camera included, set up for you</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Starts and stops with your calendar</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Up to 16 events a month</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>12 vertical clips from every set</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>12-month minimum</span></li></ul>
+                <div class="tr-price"><b>£995</b><span>/ month</span><em class="tr-4k">4K PRO</em></div>
+                <p class="tr-for">For clubs and bars: every night recorded, clipped and ready to post.</p>
+                <ul class="tr-feats"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Up to 16 events a month<span class="tr-feat-add tr-feat-sub">Each event on your calendar is recorded from start to finish</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Invite your DJs<span class="tr-feat-add tr-feat-sub">Send an invite by email. Each DJ sees the sets from your nights in their own account</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>12 vertical clips from every set<span class="tr-feat-add tr-feat-sub">Short videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Recorded and delivered in 4K<span class="tr-feat-add tr-feat-sub">Your sets and clips in full 4K resolution, sharp on any screen</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Your Brand Kit<span class="tr-feat-add tr-feat-sub">Your logo, animations and fonts on the watermark and thumbnail of every clip</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Room for about 333 hours of sets<span class="tr-feat-add tr-feat-sub">Your full sets are kept safe. If you go over, the extra is added to your monthly invoice</span></span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Use your own camera, or rent ours<span class="tr-feat-add tr-feat-sub">Connect a DJI, a Sony Alpha and more, or rent one of ours for £149 a month (12-month minimum)</span></span></li></ul>
                 <span class="tr-spacer"></span><button type="button" onclick="selectTier('liveset-distribution')" class="tr-btn tr-btn-main">Choose Venue</button>
             </div>
         </div>
@@ -871,7 +910,7 @@
 </section>
 
         <div id="la-footer-placeholder"></div>
-        <script src="/footer-component.js?v=8"></script>
+        <script src="/footer-component.js?v=11"></script>
 
     </main>
 
@@ -921,65 +960,61 @@
             });
         }
 
+        // Drawn only when something changes (the pointer moves over it, a resize, the theme), never in a loop,
+        // so the hero leaves the page free to animate (the ticker under it)
+        let queued = false;
         function draw() {
+            queued = false;
+            const light = isLight();
+            const base = light ? '#d4d4d8' : '#1a1a1a', glow = light ? '255, 122, 0' : '57, 255, 20';
             dotsConfigs.forEach(config => {
                 const { ctx, dots, canvas } = config;
                 const rect = canvas.getBoundingClientRect();
-
                 ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-                // Scale from CSS pixel space into canvas pixel space — fixes the
-                // "only half works" bug where initCanvases ran before layout settled
-                // and canvas.width/height differ from the rendered CSS dimensions.
+                // CSS pixels → canvas pixels (initCanvases may have run before layout settled)
                 const scaleX = rect.width  > 0 ? canvas.width  / rect.width  : 1;
                 const scaleY = rect.height > 0 ? canvas.height / rect.height : 1;
-                const localMouseX = (mouse.x - rect.left) * scaleX;
-                const localMouseY = (mouse.y - rect.top)  * scaleY;
-
-                dots.forEach(dot => {
-                    const dx = localMouseX - dot.x;
-                    const dy = localMouseY - dot.y;
-                    const distance = Math.sqrt(dx * dx + dy * dy);
-
-                    if (distance < GLOW_RADIUS) {
-                        const opacity = 1 - (distance / GLOW_RADIUS);
-                        ctx.fillStyle = `rgba(${isLight() ? '255, 122, 0' : '57, 255, 20'}, ${opacity})`;
-                        ctx.beginPath();
-                        ctx.arc(dot.x, dot.y, DOT_SIZE + 0.5, 0, Math.PI * 2);
-                        ctx.fill();
-                    } else {
-                        ctx.fillStyle = isLight() ? '#d4d4d8' : '#1a1a1a';
-                        ctx.beginPath();
-                        ctx.arc(dot.x, dot.y, DOT_SIZE, 0, Math.PI * 2);
-                        ctx.fill();
-                    }
-                });
+                const mx = (mouse.x - rect.left) * scaleX, my = (mouse.y - rect.top) * scaleY;
+                // Every dot in one path, then the ones near the pointer on top
+                ctx.fillStyle = base;
+                ctx.beginPath();
+                const near = [];
+                for (const dot of dots) {
+                    const dx = mx - dot.x, dy = my - dot.y, d2 = dx * dx + dy * dy;
+                    if (d2 < GLOW_RADIUS * GLOW_RADIUS) { near.push([dot, Math.sqrt(d2)]); continue; }
+                    ctx.moveTo(dot.x + DOT_SIZE, dot.y);
+                    ctx.arc(dot.x, dot.y, DOT_SIZE, 0, Math.PI * 2);
+                }
+                ctx.fill();
+                for (const [dot, distance] of near) {
+                    ctx.fillStyle = `rgba(${glow}, ${1 - distance / GLOW_RADIUS})`;
+                    ctx.beginPath();
+                    ctx.arc(dot.x, dot.y, DOT_SIZE + 0.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
             });
-            requestAnimationFrame(draw);
+        }
+        function redraw() { if (!queued) { queued = true; requestAnimationFrame(draw); } }
+        // Only while the pointer is over a dot grid, or just left it (to clear the glow)
+        let wasOver = false;
+        function pointerAt(x, y) {
+            mouse.x = x; mouse.y = y;
+            const over = dotsConfigs.some(c => { const r = c.canvas.getBoundingClientRect(); return x > r.left - GLOW_RADIUS && x < r.right + GLOW_RADIUS && y > r.top - GLOW_RADIUS && y < r.bottom + GLOW_RADIUS; });
+            if (over || wasOver) redraw();
+            wasOver = over;
         }
 
-        window.addEventListener('mousemove', (e) => {
-            mouse.x = e.clientX;
-            mouse.y = e.clientY;
-        });
-
-        window.addEventListener('touchmove', (e) => {
-            const touch = e.touches[0];
-            mouse.x = touch.clientX;
-            mouse.y = touch.clientY;
-        }, { passive: true });
-
-        window.addEventListener('touchend', () => {
-            mouse.x = -1000;
-            mouse.y = -1000;
-        });
-
-        window.addEventListener('resize', initCanvases);
+        window.addEventListener('mousemove', (e) => pointerAt(e.clientX, e.clientY), { passive: true });
+        window.addEventListener('touchmove', (e) => { const t = e.touches[0]; pointerAt(t.clientX, t.clientY); }, { passive: true });
+        window.addEventListener('touchend', () => pointerAt(-1000, -1000));
+        window.addEventListener('resize', () => { initCanvases(); redraw(); });
         // Re-init after fonts/images load so getBoundingClientRect reflects final layout
-        window.addEventListener('load', initCanvases);
+        window.addEventListener('load', () => { initCanvases(); redraw(); });
+        // Light / dark theme switched: the dots take its colours
+        new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
         initCanvases();
-        draw();
+        redraw();
     </script>
 
     <script>
@@ -1076,7 +1111,7 @@
                             '<label class="su-field"><span id="su-name-label">Venue name</span><input name="name" maxlength="60" required autocomplete="organization" placeholder="e.g. Venue Name"></label>' +
                             // Pay as you go: usage above the plan charged to the card on the 1st. Optional on monthly plans, part of the trial.
                             '<label class="su-payg' + (T.payg ? ' locked' : '') + '"><input type="checkbox" name="payg"' + (T.payg ? ' checked disabled' : '') + '><span class="su-sw" aria-hidden="true"></span>' +
-                                '<span class="su-payg-t"><b>Pay as you go</b><small>' + (T.payg ? (trial ? 'Included with the Trial Month. Today you pay only the joining fee; what you use is charged to your card on the 1st.' : 'Included with Free. What you use is charged to your card on the 1st; nothing to pay today.') : 'Keep going past your plan. Extra usage is charged to your card on the 1st, instead of an emailed invoice.') + '</small></span></label>' +
+                                '<span class="su-payg-t"><b>Pay as you go</b><small>' + (T.payg ? (trial ? 'Included with the Trial Month. Today you pay only the joining fee; what you use is charged to your card on the 1st.' : 'Included with Free. You only pay for what you use, on the 1st; nothing to pay today.') : 'Keep going past your plan. Extra usage is charged to your card on the 1st, instead of an emailed invoice.') + '</small></span></label>' +
                             '<button type="submit" class="ord-go su-go">' + esc(T.go || 'Continue to payment') + '</button>' +
                             '<p id="su-error" class="ord-error"></p>' +
                             '<p class="su-secure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Secure checkout with Stripe · Cancel at any time</p>' +
@@ -1090,10 +1125,107 @@
                 e.preventDefault();
                 var btn = form.querySelector('button'), err = document.getElementById('su-error');
                 btn.disabled = true; btn.textContent = 'Opening checkout…'; err.textContent = '';
-                fetch('/api/create-checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tier: tierId, accountType: form.type.value, accountName: form.name.value.trim(), payg: !!(T.payg || form.payg.checked) }) })
+                fetch('/api/create-checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tier: tierId, accountType: form.type.value, accountName: form.name.value.trim(), payg: !!(T.payg || form.payg.checked), trialCode: _trialCode }) })
                     .then(function(r) { return r.json().then(function(d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
                     .then(function(d) { location.href = d.url; })
                     .catch(function(er) { btn.disabled = false; btn.textContent = T.go || 'Continue to payment'; err.innerHTML = er.message === 'payments_not_configured' ? 'Online sign-up isn\'t open yet. Email <a href="mailto:info@local-assets.com">info@local-assets.com</a>.' : 'Could not open checkout: ' + esc(er.message); });
+            });
+        }
+        // The trial is by invite: an accepted request's email links here with ?trial=<code>, which turns "Get invited"
+        // into the sign-up for the Free plan (artist) or the Trial Month (label, venue). Kept for this visit.
+        var _trialCode = '';
+        (function() {
+            var code = new URLSearchParams(location.search).get('trial'), fresh = !!code;
+            if (code) history.replaceState({}, '', '/' + location.hash);
+            else { try { code = sessionStorage.getItem('la_trial') || ''; } catch (e) {} }
+            if (!code) return;
+            fetch('/api/create-checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'checkTrial', trialCode: code }) })
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    var lede = document.getElementById('tr-lede');
+                    if (!d.ok) { try { sessionStorage.removeItem('la_trial'); } catch (e) {} if (lede) lede.textContent = 'This invite link no longer works. Use Get invited to ask again.'; return; }
+                    _trialCode = code;
+                    try { sessionStorage.setItem('la_trial', code); } catch (e) {}
+                    if (lede) lede.textContent = d.name ? 'You\u2019re invited, ' + d.name.split(' ')[0] + '. Start your trial below.' : 'You\u2019re invited. Pick artist, record label or venue, and start your trial.';
+                    // A person's own link: on the kind of account they asked to join as
+                    if (d.type && WHO_TEXT[d.type]) { _whoType = d.type; paintWho(); }
+                    document.querySelectorAll('.tr-card[data-plan="dj-trial"] .tr-btn-invite').forEach(function(b) {
+                        var go = document.createElement('button');
+                        go.type = 'button'; go.className = 'tr-btn tr-btn-main';
+                        go.textContent = b.closest('.tr-card').dataset.for === 'artist' ? 'Join free' : 'Start the trial';
+                        go.onclick = function() { selectTier('dj-trial'); };
+                        b.replaceWith(go);
+                    });
+                    var top = document.querySelector('.tr-top');
+                    if (top && fresh) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                })
+                .catch(function() {});
+        })();
+        // "Get invited": name, surname and email. local / assets accepts or declines it in Accounts, and an accepted
+        // request is emailed its own link to sign up for the trial.
+        // The form's own check: an empty or wrong field gets a red border and a short line under it (not the browser's bubble)
+        function invCheck(form) {
+            var first = null;
+            Array.prototype.forEach.call(form.querySelectorAll('input'), function(inp) {
+                var v = inp.value.trim(), lab = inp.closest('.inv-field'), name = ((lab && lab.querySelector('span')) || {}).textContent || 'this';
+                var msg = !v ? 'Enter your ' + name.toLowerCase() : inp.type === 'email' && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v) ? 'Enter a valid email' : '';
+                var note = lab && lab.querySelector('.inv-note');
+                if (msg) {
+                    if (lab) lab.classList.add('bad');
+                    if (lab && !note) { note = document.createElement('em'); note.className = 'inv-note'; lab.appendChild(note); }
+                    if (note) note.textContent = msg;
+                    inp.setAttribute('aria-invalid', 'true');
+                    if (!first) first = inp;
+                } else { if (lab) lab.classList.remove('bad'); if (note) note.remove(); inp.removeAttribute('aria-invalid'); }
+                if (!inp._invWatch) {
+                    inp._invWatch = true;
+                    inp.addEventListener('input', function() {
+                        var l = inp.closest('.inv-field');
+                        if (l && l.classList.contains('bad') && inp.value.trim()) { l.classList.remove('bad'); var n = l.querySelector('.inv-note'); if (n) n.remove(); inp.removeAttribute('aria-invalid'); }
+                    });
+                }
+            });
+            if (first) first.focus();
+            return !first;
+        }
+        function askInvite(b) {
+            var card = b.closest('.tr-card'), type = card ? card.dataset.for : _whoType;
+            var as = { artist: 'an artist', label: 'a record label', venue: 'a venue' }[type] || 'an artist';
+            // A record label or a venue: their details, then the Trial Month's joining fee on Stripe; the invite is
+            // emailed once it's paid. An artist asks, and local / assets accepts in Accounts
+            var pay = type === 'label' || type === 'venue';
+            var fee = pay && card ? ((card.querySelector('.tr-price b') || {}).textContent || '').trim() : '';
+            var org = type === 'venue' ? 'Venue name' : 'Label name';
+            showCameraOrder(invShell('<h3 class="inv-title" id="ord-title">Join as ' + as + '</h3>' +
+                '<p class="inv-lead">' + (pay ? 'Start your Trial Month' + (fee ? ' for ' + fee : '') + '. Your invite is emailed to you as soon as the payment goes through.' : 'Leave your details. Once we accept, we email you a link to start.') + '</p>' +
+                '<form id="inv-form" class="inv-form" novalidate>' +
+                    (pay ? '<label class="inv-field"><span>' + org + '</span><input name="org" maxlength="60" required autocomplete="organization" placeholder="' + (type === 'venue' ? 'Example Club' : 'Example Records') + '"></label>' : '') +
+                    '<div class="inv-row"><label class="inv-field"><span>Name</span><input name="first" maxlength="60" required autocomplete="given-name" placeholder="Alex"></label>' +
+                    '<label class="inv-field"><span>Surname</span><input name="last" maxlength="60" required autocomplete="family-name" placeholder="Taylor"></label></div>' +
+                    '<label class="inv-field"><span>Email</span><input name="email" type="email" maxlength="120" required autocomplete="email" placeholder="alex@example.com"></label>' +
+                    '<button type="submit" class="inv-go">' + (pay ? 'Continue to payment' : 'Request invite') + '</button>' +
+                    '<p id="inv-error" class="ord-error"></p>' +
+                '</form>' +
+                '<p class="inv-alt">Already have an account? <a href="/login.html">Sign in</a></p>',
+                pay ? 'Payments are processed securely by Stripe. By continuing you agree to our <a href="/terms.html">Terms</a> and <a href="/privacy.html">Privacy Policy</a>.'
+                    : 'By requesting an invite you agree to our <a href="/terms.html">Terms</a> and <a href="/privacy.html">Privacy Policy</a>.'));
+            var form = document.getElementById('inv-form');
+            (pay ? form.org : form.first).focus();
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                if (!invCheck(form)) return;
+                var btn = form.querySelector('button'), err = document.getElementById('inv-error'), label = btn.textContent;
+                btn.disabled = true; btn.textContent = pay ? 'Opening secure payment…' : 'Sending…'; err.textContent = '';
+                var body = pay ? { action: 'payInvite', type: type, accountName: form.org.value, first: form.first.value, last: form.last.value, email: form.email.value }
+                    : { action: 'requestInvite', type: type, first: form.first.value, last: form.last.value, email: form.email.value };
+                fetch('/api/create-checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+                    .then(function(r) { return r.json().then(function(d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); })
+                    .then(function(d) {
+                        if (pay) { if (!d.url) throw new Error('Payment could not start. Try again in a moment.'); location.href = d.url; return; }
+                        showCameraOrder(invShell('<h3 class="inv-title" id="ord-title">Request sent</h3><p class="inv-lead">Thanks. We’ll look at it and email you. If we accept, the email has your link to start.</p>' +
+                            '<div class="inv-form"><button type="button" class="inv-go" onclick="closeCameraOrder()">Done</button></div>'));
+                    })
+                    .catch(function(er) { btn.disabled = false; btn.textContent = label; err.textContent = er.message === 'payments_not_configured' ? (pay ? 'Payments aren’t open yet. Email info@local-assets.com.' : 'Requests aren’t open yet. Email info@local-assets.com.') : er.message; });
             });
         }
         (function() {
@@ -1101,7 +1233,8 @@
             if (su !== 'success') return;
             history.replaceState({}, '', '/');
             document.addEventListener('DOMContentLoaded', function() {
-                showCameraOrder('<p class="ord-eyebrow">Welcome to local / assets™</p><h3 class="ord-title" id="ord-title">You\'re in</h3><p class="ord-done">Your account is being created. We\'ve emailed the address you used at checkout: sign in with Google using it to set up your Brand Kit and connect a camera.</p><a href="/login.html" class="ord-go" style="display:flex;align-items:center;justify-content:center;margin-top:16px;text-decoration:none">Sign in</a>');
+                showCameraOrder(invShell('<h3 class="inv-title" id="ord-title">Payment received</h3><p class="inv-lead">Thank you. Your account is being set up, and your invite is on its way to the email you paid with. Sign in with Google using that email to set up your Brand Kit and connect a camera.</p>' +
+                    '<div class="inv-form"><a href="/login.html" class="inv-go" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Sign in</a></div>'));
             });
         })();
 
@@ -1171,7 +1304,13 @@
     }
 
     function closeCameraOrder() { document.getElementById('ord-wrap').classList.remove('open'); document.body.style.overflow = ''; }
-    function showCameraOrder(html) { document.getElementById('ord-body').innerHTML = html; var pnl = document.querySelector('.ord-panel'); if (pnl) pnl.classList.toggle('su-wide', html.indexOf('su-layout') >= 0); document.getElementById('ord-wrap').classList.add('open'); document.body.style.overflow = 'hidden'; }
+    // The "Get invited" look: the moving a™ and the wordmark, the card (with its own close button), then the small print
+    function invShell(card, fine) {
+        return '<div class="inv-brand"><span class="inv-logo" role="img" aria-label="a™"><span class="inv-a"></span><span class="inv-tm" aria-hidden="true">™</span></span></div>' +
+            '<div class="inv-card"><button type="button" class="ord-x" aria-label="Close" onclick="closeCameraOrder()">×</button>' + card + '</div>' +
+            (fine ? '<p class="inv-fine">' + fine + '</p>' : '');
+    }
+    function showCameraOrder(html) { document.getElementById('ord-body').innerHTML = html; var pnl = document.querySelector('.ord-panel'), inv = html.indexOf('inv-card') >= 0; if (pnl) { pnl.classList.toggle('su-wide', html.indexOf('su-layout') >= 0); pnl.classList.toggle('inv-mode', inv); } document.getElementById('ord-wrap').classList.toggle('inv-on', inv); document.getElementById('ord-wrap').classList.add('open'); document.body.style.overflow = 'hidden'; }
     document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeCameraOrder(); });
     function openCameraOrder() {
         var feats = [
@@ -1236,7 +1375,7 @@
         .la-tt button { position:relative; display:flex; align-items:center; justify-content:space-between; width:64px; height:32px; padding:4px; border:1px solid #27272a; border-radius:999px; background:rgba(9,9,11,.85); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); box-shadow:0 12px 32px -12px rgba(0,0,0,.7); cursor:pointer; transition:background-color .3s ease, border-color .3s ease, box-shadow .3s ease, transform .15s ease; }
         .la-tt button:active { transform:scale(.95); }
         .la-tt button:focus { outline:none; } .la-tt button:focus-visible { outline:2px solid #39FF14; outline-offset:3px; }
-        .la-tt-knob { position:absolute; left:4px; top:3px; width:24px; height:24px; border-radius:999px; background:#27272a; transition:transform .3s cubic-bezier(.65,0,.35,1), background-color .3s ease; }
+        .la-tt-knob { position:absolute; left:4px; top:3px; width:24px; height:24px; border-radius:999px; background:#27272a; transition:transform .12s cubic-bezier(.2, 0, 0, 1), background-color .3s ease; }
         .la-tt svg { position:relative; z-index:1; width:16px; height:16px; margin:0 4px; fill:none; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; transition:stroke .3s ease; }
         .la-tt-moon { stroke:#fff; } .la-tt-sun { stroke:#71717a; }
         html:not(.dark) .la-tt button { border-color:#e4e4e7; background:rgba(255,255,255,.9); box-shadow:0 12px 32px -14px rgba(0,0,0,.25); }
@@ -1265,5 +1404,6 @@
         });
     })();
     </script>
+    <script src="/la-datepick.js?v=1" defer></script>
 </body>
 </html>

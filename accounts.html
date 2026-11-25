@@ -33,12 +33,12 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=51">
+    <link rel="stylesheet" href="styles/theme.css?v=54">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=8"></script>
-    <script src="/la-media.js?v=4"></script>
-    <script src="nav-component.js?v=68"></script>
+    <script src="/la-media.js?v=5"></script>
+    <script src="nav-component.js?v=103"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -73,6 +73,14 @@
         .ac-on-recent summary::before { content:'+ '; } .ac-on-recent[open] summary::before { content:'− '; }
         .ac-on-recent[open] summary { margin-bottom:6px; }
         @media (max-width: 600px) { .ac-on-p { grid-template-columns:minmax(0, 1fr) 104px; } .ac-on-p .w2 { display:none; } }
+.ac-rq { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:14px; align-items:center; padding:10px 0; border-top:1px solid var(--la-line); font-size:13px; color:var(--la-text); }
+        .ac-rq .w { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .ac-rq small { display:block; margin-top:3px; font:500 9.5px/1.4 'JetBrains Mono', monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--la-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .ac-rq .a { display:flex; gap:8px; align-items:center; }
+        .ac-rq .s { font:500 10px/1 'JetBrains Mono', monospace; letter-spacing:.1em; text-transform:uppercase; color:var(--la-sub); }
+        .ac-rq .s.ok { color:var(--la-accent); }
+        .ac-btn.acc { background:var(--la-accent); border-color:var(--la-accent); color:var(--la-accent-ink); }
+        @media (max-width: 600px) { .ac-rq { grid-template-columns:1fr; } }
         .ac-row { display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(0, 1fr) auto; gap:16px; align-items:center; border:1px solid var(--la-line); background:var(--la-surface); border-radius:16px; padding:16px 20px; }
         .ac-btn.is-premium { color:var(--la-accent); border-color:color-mix(in srgb, var(--la-accent) 50%, transparent); }
         .ac-row.is-gone { opacity:.45; pointer-events:none; }
@@ -168,6 +176,8 @@
                 <!-- Who is on the platform: online now, and everyone seen in the last 30 days -->
                 <section class="ac-on" id="ac-online" aria-live="polite"><p class="ac-on-h"><span class="ac-on-dot"></span>Online now <b id="ac-on-n">…</b></p><div id="ac-on-list" class="ac-on-list"></div>
                     <details class="ac-on-recent"><summary>Seen recently <span id="ac-on-rn"></span></summary><div id="ac-on-recent" class="ac-on-list"></div></details></section>
+                <section class="ac-on" id="ac-req" hidden><p class="ac-on-h"><span class="ac-on-dot"></span>Invite requests <b id="ac-req-n"></b></p><div id="ac-req-list" class="ac-on-list"></div>
+                    <details class="ac-on-recent" id="ac-req-old" hidden><summary>Answered <span id="ac-req-on"></span></summary><div id="ac-req-done" class="ac-on-list"></div></details></section>
                 <div class="ac-tools"><input id="ac-q" type="search" placeholder="Search accounts" aria-label="Search accounts"><span class="ac-sub" id="ac-count" style="margin:0"></span><button type="button" class="cam-btn primary" id="ac-new" style="margin-left:auto">New account</button></div>
                 <div class="ac-list" id="ac-list"><la-spin topic="accounts"></la-spin></div>
                 <!-- Video protection: each account's Mux storage can sign its videos (signed playback) -->
@@ -423,14 +433,51 @@
         // A new client account, set up in one go: its login emails sign in with Google, it gets the next ready
         // video storage (Billing → Ready video storage), an optional plan billed monthly, and the welcome email
         document.getElementById('ac-new').addEventListener('click', openNew);
+        // "Get invited" requests from the home page: Accept emails the person their own link to sign up for the trial
+        var TYPE_WORD = { artist: 'Artist', label: 'Record label', venue: 'Venue' };
+        function paintRequests(rows) {
+            var box = document.getElementById('ac-req'); box.hidden = !rows.length;
+            var open = rows.filter(function(x) { return x.status === 'pending'; }), done = rows.filter(function(x) { return x.status !== 'pending'; });
+            var when = function(t) { return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+            var row = function(x) {
+                return '<div class="ac-rq" data-rq="' + esc(x.id) + '"><div class="w">' + esc(x.first + ' ' + x.last) + ' · ' + esc(x.email) + '<small>' + esc((TYPE_WORD[x.type] || x.type) + ' · ' + when(x.at)) + '</small></div><div class="a">' +
+                    (x.status === 'pending' ? '<button type="button" class="ac-btn" data-rq-act="trialDecline">Decline</button><button type="button" class="ac-btn acc" data-rq-act="trialAccept">Accept</button>'
+                        : x.status === 'paid' ? '<span class="s ok">Paid, account made ' + when(x.decidedAt || x.at) + (x.org ? ' · ' + esc(x.org) : '') + '</span>'
+                        : x.status === 'accepted' ? '<span class="s ok">Invited ' + when(x.decidedAt || x.at) + '</span><button type="button" class="ac-btn" data-rq-act="trialAccept" title="Email their link again">Resend</button><button type="button" class="ac-btn" data-rq-act="trialDecline" title="Their link stops working">Withdraw</button>'
+                        : '<span class="s">Declined</span><button type="button" class="ac-btn" data-rq-act="trialAccept">Accept</button>') + '</div></div>';
+            };
+            document.getElementById('ac-req-n').textContent = open.length;
+            document.getElementById('ac-req-list').innerHTML = open.length ? open.map(row).join('') : '<p class="ac-on-none">No requests waiting.</p>';
+            document.getElementById('ac-req-old').hidden = !done.length;
+            document.getElementById('ac-req-on').textContent = done.length;
+            document.getElementById('ac-req-done').innerHTML = done.map(row).join('');
+        }
+        function loadRequests() { post({ action: 'trialRequests' }).then(function(d) { paintRequests(d.requests || []); }).catch(function() {}); }
+        document.getElementById('ac-req').addEventListener('click', async function(e) {
+            var b = e.target.closest('[data-rq-act]'); if (!b) return;
+            var id = b.closest('[data-rq]').dataset.rq, act = b.dataset.rqAct;
+            if (b.textContent === 'Withdraw' && !(await laConfirm({ title: 'Withdraw this invite?', message: 'Their link stops working. If they already signed up, their account stays.', confirmText: 'Withdraw', danger: true }))) return;
+            var t = b.textContent; b.disabled = true; b.textContent = act === 'trialAccept' ? 'Sending…' : '…';
+            try { paintRequests((await post({ action: act, id: id })).requests || []); }
+            catch (er) { b.disabled = false; b.textContent = t; laAlert(er.message, { title: 'Could not do that' }); }
+        });
+        loadRequests();
         var _plans = null;
+        // The plans the site sells to this kind of account (Billing → Plans), named and priced as it sells them;
+        // a plan the account is already on stays in the list even if the site doesn't sell it to this kind
+        function planOptions(t, cur) {
+            return ((_plans.byType || {})[t] || []).filter(function(p) { return p.site || p.id === cur; }).map(function(p) {
+                var what = p.price > 0 ? '£' + p.price.toLocaleString('en-GB') + ' a month' : p.signupFee > 0 ? '£' + p.signupFee.toLocaleString('en-GB') + ' to join' : 'free';
+                return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name || p.id) + ' · ' + what + '</option>';
+            }).join('');
+        }
         function openNew() {
             var m = document.createElement('div');
             m.className = 'ac-back';
             m.innerHTML = '<form class="ac-panel ac-new" role="dialog" aria-modal="true" aria-labelledby="ac-nt" autocomplete="off">' +
                 '<h3 id="ac-nt">New account</h3>' +
                 '<p>Opens the account straight away on the next ready video storage. Everyone listed signs in with Google.</p>' +
-                '<label class="ac-f">Account name<input name="name" maxlength="60" required placeholder="Cafe 1001"></label>' +
+                '<label class="ac-f">Account name<input name="name" maxlength="60" required placeholder="Example Venue"></label>' +
                 '<label class="ac-f">Type<select name="type"><option value="venue">Venue</option><option value="artist">Artist</option><option value="label">Record label</option><option value="management">Management</option></select></label>' +
                 '<label class="ac-f">Login emails<input name="emails" required placeholder="owner@venue.com, manager@venue.com"></label>' +
                 '<label class="ac-f">Plan<select name="plan"><option value="">No plan yet (free until one is given)</option></select></label>' +
@@ -450,11 +497,7 @@
             var paintPlans = function() {
                 if (!_plans) return;
                 var t = f.type.value === 'management' ? 'label' : f.type.value, cur = f.plan.value;
-                var price = {}; ((_plans.byType || {})[t] || []).forEach(function(p) { price[p.id] = p.price; });
-                f.plan.innerHTML = '<option value="">No plan yet (free until one is given)</option>' + (_plans.plans || []).map(function(p) {
-                    var pr = price[p.id] != null ? price[p.id] : p.price;
-                    return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name) + ' · ' + (pr > 0 ? '£' + pr.toLocaleString('en-GB') + ' a month' : 'pay as you go') + '</option>';
-                }).join('');
+                f.plan.innerHTML = '<option value="">No plan yet (free until one is given)</option>' + planOptions(t, cur);
             };
             (_plans ? Promise.resolve(_plans) : fetch('/api/plans').then(function(r) { return r.json(); })).then(function(d) { _plans = d; paintPlans(); }).catch(function() {});
             f.type.addEventListener('change', paintPlans);
@@ -503,11 +546,7 @@
                 if (!_plans) return;
                 var t = f.type.value === 'management' ? 'label' : f.type.value, cur = f.plan.dataset.v != null ? f.plan.value : (a.planId || '');
                 f.plan.dataset.v = '1';
-                var price = {}; ((_plans.byType || {})[t] || []).forEach(function(p) { price[p.id] = p.price; });
-                f.plan.innerHTML = '<option value="">No plan (free until one is given)</option>' + (_plans.plans || []).map(function(p) {
-                    var pr = price[p.id] != null ? price[p.id] : p.price;
-                    return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name) + ' · ' + (pr > 0 ? '£' + pr.toLocaleString('en-GB') + ' a month' : 'pay as you go') + '</option>';
-                }).join('');
+                f.plan.innerHTML = '<option value="">No plan (free until one is given)</option>' + planOptions(t, cur);
             };
             (_plans ? Promise.resolve(_plans) : fetch('/api/plans').then(function(r) { return r.json(); })).then(function(d) { _plans = d; paintPlans(); }).catch(function() {});
             f.type.addEventListener('change', paintPlans);

@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { getWebSessionAuth, getVenuesConfig, getMuxAuthForVenue, isAdminVenue, platformAdmins, artistOf, sameArtist } from './_venues.js';
+import { getWebSessionAuth, getVenuesConfig, getMuxAuthForVenue, isAdminVenue, platformAdmins, artistOf, sameArtist, memberSees, findVenuesByEmail, venueChoicesTyped } from './_venues.js';
 import { listThumbnailAssets } from './_thumbnails.js';
 import crypto from 'crypto';
 
@@ -19,6 +19,26 @@ async function muxAllAssets(auth) {
     if (batch.some(b => b.length < 100)) break;
   }
   return all;
+}
+
+async function sharedSets(session) {
+  const choices = await venueChoicesTyped(session.email);
+  const me = choices.find(c => c.slug === session.venueSlug && !c.member);
+  if (!me || !['artist', 'label'].includes(me.type)) return [];
+  const names = Object.fromEntries(choices.filter(c => c.invited).map(c => [c.slug + '|' + c.as, c.name]));
+  const there = findVenuesByEmail(session.email).filter(v => v.member && v.slug !== session.venueSlug && names[v.slug + '|' + v.member.owner]);
+  const bySlug = {};
+  for (const v of there) (bySlug[v.slug] = bySlug[v.slug] || []).push(v);
+  const lists = await Promise.all(Object.entries(bySlug).map(async ([slug, vs]) => {
+    const auth = getMuxAuthForVenue(vs[0]);
+    if (!auth) return [];
+    const [videos, thumbs] = await Promise.all([muxAllAssets(auth), listThumbnailAssets(slug).catch(() => [])]);
+    const name = names[slug + '|' + vs[0].member.owner];
+    return videos.concat(thumbs).filter(a => vs.some(v => memberSees(v.member, artistOf(a)))).map(a => ({ ...a, _venue: slug, _venueName: name, _shared: true }));
+  }));
+  const out = lists.flat();
+  if (out.length) console.log('[list-assets] shared sets', session.venueSlug, Object.keys(bySlug).length, 'accounts', out.length, 'assets');
+  return out;
 }
 
 export default async function handler(req, res) {
@@ -90,7 +110,10 @@ export default async function handler(req, res) {
       throw e;
     }
     // An artist with access sees only their own sets, clips and thumbnails
-    if (session.member) allAssets = allAssets.filter(a => sameArtist(artistOf(a), session.member.name));
+    if (session.member) allAssets = allAssets.filter(a => memberSees(session.member, artistOf(a)));   // a record label: its artists'
+    // An artist's or label's own account: also their sets in every venue and label that invited them, uploaded
+    // there or by them, each marked with that account (actions on it are done there, as that artist: X-LA-Venue)
+    else if (!req.headers['x-la-venue']) allAssets = allAssets.concat(await sharedSets(session).catch(e => { console.error('[list-assets] shared', e.message); return []; }));
     console.log('[list-assets] total assets returned:', allAssets.length);
     return res.status(200).json(allAssets);
   } catch (e) {

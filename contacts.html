@@ -33,12 +33,12 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=51">
+    <link rel="stylesheet" href="styles/theme.css?v=54">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=8"></script>
-    <script src="/la-media.js?v=4"></script>
-    <script src="nav-component.js?v=68"></script>
+    <script src="/la-media.js?v=5"></script>
+    <script src="nav-component.js?v=103"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -50,21 +50,54 @@
         .ct-eyebrow { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); }
         .ct-h { font-size:26px; line-height:1.2; color:var(--la-text); margin-top:6px; }
         .ct-sub { font-size:13px; line-height:1.6; color:var(--la-sub); margin-top:6px; max-width:640px; }
-        .ct-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:16px; }
-        .ct-card { border:1px solid var(--la-line); background:var(--la-surface); border-radius:16px; padding:20px; min-width:0; display:flex; flex-direction:column; gap:6px; }
-        .ct-role { font:500 10px/1.3 'JetBrains Mono', monospace; letter-spacing:.16em; text-transform:uppercase; color:var(--la-dim); }
-        .ct-name { font-size:20px; font-weight:500; color:var(--la-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-        .ct-actions { display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-top:10px; }   /* Call, then email under it, on every card */
-        .ct-btn { display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--la-line); color:var(--la-text); font-size:13px; text-decoration:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-        .ct-btn.call { border-color:var(--la-accent); color:var(--la-accent); }
-        @media (hover:hover) { .ct-btn:hover { border-color:var(--la-accent); color:var(--la-accent); } .ct-btn.call:hover { background:var(--la-accent); color:var(--la-accent-ink); } }
-        .ct-empty { border:1px dashed var(--la-line); border-radius:16px; padding:28px 20px; font-size:13px; line-height:1.6; color:var(--la-sub); }
-        .cam-btn { display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px; border-radius:10px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; border:1px solid transparent; }
+        .ct-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:56px 16px; padding-top:60px; }
+        /* A person: their round picture over the card's top edge, name, phone and email, a line, then one figure */
+        .tm-card { position:relative; border:1px solid var(--la-line); background:var(--la-surface); border-radius:12px; padding:48px 16px 18px; min-width:0; display:flex; flex-direction:column; align-items:center; text-align:center; }
+        .tm-av { position:absolute; top:-36px; left:50%; transform:translateX(-50%); width:72px; height:72px; box-sizing:border-box; border-radius:50%; border:7px solid var(--la-bg, #0a0a0a); background:var(--la-chip, #27272a); overflow:hidden; display:flex; align-items:center; justify-content:center; font:600 18px/1 Inter,ui-sans-serif,system-ui,sans-serif; color:var(--la-text); }
+        /* Light theme: a soft grey circle with dark letters in a white ring and a fine outline, as the dark theme's
+           circle is a step lighter than its card */
+        html:not(.dark) .tm-av { background:#ececef; color:#18181b; border-color:var(--la-surface, #fff); box-shadow:0 0 0 1px var(--la-line, #e4e4e7); }
+        .tm-av img { width:100%; height:100%; object-fit:cover; }
+        /* A photo: a thin ring, so the picture fills the circle (initials and logos keep the wide one) */
+        .tm-av:has(> img:not(.logo)) { border-width:3px; }
+        /* A logo: on a dark circle the colour of its own background, so it reads as one badge in either theme */
+        .tm-av:has(> img.logo), html:not(.dark) .tm-av:has(> img.logo) { background:#18181b; }
+        .tm-av img.logo { object-fit:contain; padding:16%; box-sizing:border-box; }
+        .tm-name { font-size:16px; font-weight:600; color:var(--la-text); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:6px; }
+        .tm-lines { margin-top:8px; display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--la-sub); max-width:100%; }
+        .tm-lines a, .tm-lines span { color:inherit; text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .tm-lines .tm-tel { font-size:12px; letter-spacing:.02em; }
+        @media (hover:hover) { .tm-lines a:hover { color:var(--la-accent); } }
+        .tm-rule { align-self:stretch; height:1px; background:var(--la-line); margin:14px 12px; }
+        .tm-big { font-size:26px; font-weight:700; line-height:1; color:var(--la-text); }
+        .tm-big.word { font-size:15px; font-weight:600; }
+        .tm-label { margin-top:6px; font-size:12px; color:var(--la-sub); }
+        /* The buttons: small, side by side, along the bottom of the card (so the cards in a row line up) */
+        .tm-acts { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:auto; padding-top:14px; }
+        .tm-acts .cam-btn { height:28px !important; min-height:0 !important; padding:0 11px !important; font-size:11px !important; border-radius:999px !important; flex:0 1 auto; min-width:0; }
+        /* Phones: two cards a row, everything a step smaller */
+        @media (max-width: 640px) {
+            .ct-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:44px 10px; padding-top:48px; }
+            .tm-card { padding:36px 10px 14px; border-radius:10px; }
+            .tm-av { top:-28px; width:56px; height:56px; border-width:5px; font-size:15px; }
+            .tm-name { font-size:14px; margin-top:4px; }
+            .tm-lines { font-size:11px; margin-top:6px; }
+            .tm-lines .tm-tel { font-size:11px; }
+            .tm-rule { margin:10px 6px; }
+            .tm-big.word { font-size:13px; }
+            .tm-label { font-size:11px; margin-top:4px; }
+            .tm-acts { gap:4px; margin-top:10px; }
+            .tm-acts .cam-btn { height:26px; padding:0 9px; font-size:11px; }
+            .tm-role, .bk-inv-st { min-width:0 !important; font-size:10px !important; padding:1px 7px !important; }
+        }
+        .ct-empty { margin-top:0; border:1px dashed var(--la-line); border-radius:16px; padding:28px 20px; font-size:13px; line-height:1.6; color:var(--la-sub); }
+        .cam-btn { display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px; border-radius:10px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; border:1px solid transparent; text-decoration:none; }
         .cam-btn.primary { background:var(--la-accent); color:var(--la-accent-ink); }
         .cam-btn.ghost { background:transparent; color:var(--la-text); border-color:var(--la-line); }
         .cam-btn:disabled { opacity:.5; cursor:default; }
         .ct-head { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; }
         html.la-member .ct-owner { display:none !important; }
+        .ct-grid.is-empty { padding-top:28px; }
         .ct-grid.hidden, .ct-form.hidden, .cam-btn.hidden { display:none !important; }
         /* Editor */
         .ct-form { display:flex; flex-direction:column; gap:14px; }
@@ -74,6 +107,10 @@
         .ct-row input:focus { border-color:var(--la-accent); }
         @media (max-width: 900px) { .ct-row { grid-template-columns:1fr 1fr; } }
         @media (max-width: 520px) { .ct-row { grid-template-columns:1fr; } }
+        .ct-feat { all:unset; box-sizing:border-box; cursor:pointer; display:inline-block; text-align:center; border:1px solid var(--la-line) !important; color:var(--la-text) !important; transition:border-color .15s, color .15s; }
+        @media (hover:hover) { .ct-feat:hover { border-color:var(--la-ok) !important; color:var(--la-ok) !important; } }
+        .ct-rm { all:unset; cursor:pointer; margin-left:6px; padding:0 4px; color:var(--la-dim); font-size:13px; }
+        @media (hover:hover) { .ct-rm:hover { color:var(--la-bad); } }
         .ct-msg { font-size:12px; color:var(--la-sub); }
         .ct-msg.bad { color:var(--la-bad); }
         .ct-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -147,38 +184,101 @@
         function render() {
             var list = document.getElementById('ct-list');
             document.getElementById('ct-edit').textContent = _contacts.length ? 'Edit contacts' : 'Add contacts';
+            list.classList.toggle('is-empty', !_contacts.length);
             if (!_contacts.length) {
                 list.innerHTML = '<p class="ct-empty" style="grid-column:1/-1">' + (_member
                     ? 'No contacts yet. The venue adds the numbers to call here.'
                     : 'No contacts yet. Add the numbers your artists can call or email: venue manager, sound engineer, bookings. Every artist with access sees them here.') + '</p>';
                 return;
             }
-            list.innerHTML = _contacts.map(function(c) {
-                var tel = String(c.phone || '').replace(/[^\d+]/g, '');
-                return '<div class="ct-card">' +
-                    (c.role ? '<span class="ct-role">' + esc(c.role) + '</span>' : '') +
-                    '<span class="ct-name">' + esc(c.name || c.role || 'Contact') + '</span>' +
-                    '<div class="ct-actions">' +
-                        (c.phone ? '<a class="ct-btn call" href="tel:' + esc(tel) + '">Call ' + esc(c.phone) + '</a>' : '') +
-                        (c.email ? '<a class="ct-btn" href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : '') +
-                    '</div>' +
+            // Featured: the one contact on an artist's overview (the first when none is chosen)
+            var featured = Math.max(0, _contacts.findIndex(function(c) { return c.featured; }));
+            list.innerHTML = _contacts.map(function(c, i) {
+                var tel = String(c.phone || '').replace(/[^\d+]/g, ''), name = c.name || c.role || 'Contact';
+                var ini = name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase() || '?';
+                return '<div class="tm-card"><span class="tm-av">' + esc(ini) + '</span>' +
+                    '<span class="tm-name">' + esc(name) + '</span>' +
+                    '<div class="tm-lines">' +
+                        (c.phone ? '<a class="tm-tel" href="tel:' + esc(tel) + '">' + esc(c.phone) + '</a>' : '') +
+                        (c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : '') +
+                    '</div><span class="tm-rule"></span>' +
+                    '<span class="tm-big word">' + esc(c.role || 'Contact') + '</span>' +
+                    seatOf(c.email) +
+                    // Featured or not, in the same place on every card: green on the featured one, a white Feature on the rest
+                    (!_member && _contacts.length > 1 ? '<div style="margin-top:8px">' + (i === featured
+                        ? '<span class="tm-role ok" title="Shown on your artists\' overview">Featured</span>'
+                        : '<button type="button" class="tm-role ct-feat" data-ct-feature="' + i + '" title="Show this contact on your artists\' overview">Feature</button>') + '</div>' : '') +
+                    '<div class="tm-acts">' + (c.phone ? '<a class="cam-btn primary" href="tel:' + esc(tel) + '">Call</a>' : '') + (c.email ? '<a class="cam-btn ghost" href="mailto:' + esc(c.email) + '">Email</a>' : '') +
+                        (canInvite(c.email) ? '<button type="button" class="cam-btn ghost" data-ct-invite="' + esc(c.email) + '">Invite to sign up</button>' : '') + '</div>' +
                 '</div>';
             }).join('');
+        }
+        // A contact can be invited to sign up as a team member (la-team.js), taking a seat; once on the team, their card
+        // says how far they got and their role
+        function memberOf(email) {
+            var t = window.laTeamState; email = String(email || '').toLowerCase();
+            return t && email ? t.members.filter(function(m) { return m.email === email; })[0] : null;
+        }
+        function canInvite(email) {
+            var t = window.laTeamState;
+            return !!t && !_member && t.me.role !== 'viewer' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || '') && !memberOf(email);
+        }
+        function seatOf(email) {
+            var m = memberOf(email); if (!m) return '';
+            var role = m.role === 'owner' ? 'Account owner' : m.role === 'viewer' ? 'Viewer' : 'Admin';
+            return '<div style="margin-top:8px"><span class="tm-role' + (m.username || m.role === 'owner' ? ' ok' : '') + '">' + (m.username || m.role === 'owner' ? role : role + ' · invite sent') + '</span></div>';
+        }
+        document.addEventListener('la-team', function() { if (!_editing && _sig) render(); });
+        document.getElementById('ct-list').addEventListener('click', function(e) {
+            var b = e.target.closest('[data-ct-invite]'); if (b && window.laTeamInvite) window.laTeamInvite(b.dataset.ctInvite);
+            var f = e.target.closest('[data-ct-feature]'); if (f) featureContact(Number(f.dataset.ctFeature), f);
+        });
+        // Featured: saved at once, the rest of the list as it is
+        async function featureContact(i, btn) {
+            if (_member || !_contacts[i]) return;
+            btn.disabled = true;
+            var next = _contacts.map(function(c, k) { var o = Object.assign({}, c); delete o.featured; if (k === i) o.featured = true; return o; });
+            try {
+                var r = await laFetch('/api/venue-contacts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contacts: next }) });
+                var d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
+                _contacts = d.contacts || []; _sig = JSON.stringify(_contacts); render();
+                if (window.laToast) laToast((next[i].name || next[i].role || 'Contact') + ' is featured on your artists\' overview');
+            } catch (e) { btn.disabled = false; if (window.laToast) laToast('Could not save: ' + e.message); }
+        }
+        function ctRow(c) {
+            return '<fieldset class="ct-row"' + (c.featured ? ' data-featured' : '') + '><legend><span>Contact</span> <button type="button" class="ct-rm" data-ct-rm title="Remove this contact" aria-label="Remove this contact">×</button></legend>' +
+                '<input name="role" maxlength="40" placeholder="Role, e.g. Venue manager" value="' + esc(c.role || '') + '" aria-label="Role">' +
+                '<input name="name" maxlength="60" placeholder="Name" value="' + esc(c.name || '') + '" aria-label="Name">' +
+                '<input name="phone" type="tel" maxlength="30" placeholder="Phone" value="' + esc(c.phone || '') + '" aria-label="Phone">' +
+                '<input name="email" type="email" maxlength="120" placeholder="Email" value="' + esc(c.email || '') + '" aria-label="Email">' +
+            '</fieldset>';
         }
         function openEditor() {
             if (_member) return;
             _editing = true;
-            var rows = _contacts.slice(0, 4); while (rows.length < 4) rows.push({});
+            // Every contact, and one empty row to add another; Add contact gives more (up to 20)
+            var rows = _contacts.slice(0, 20); if (rows.length < 20) rows.push({});
             var f = document.getElementById('ct-form');
-            f.innerHTML = rows.map(function(c, i) {
-                return '<fieldset class="ct-row"><legend>Contact ' + (i + 1) + '</legend>' +
-                    '<input name="role" maxlength="40" placeholder="Role, e.g. Venue manager" value="' + esc(c.role || '') + '" aria-label="Role">' +
-                    '<input name="name" maxlength="60" placeholder="Name" value="' + esc(c.name || '') + '" aria-label="Name">' +
-                    '<input name="phone" type="tel" maxlength="30" placeholder="Phone" value="' + esc(c.phone || '') + '" aria-label="Phone">' +
-                    '<input name="email" type="email" maxlength="120" placeholder="Email" value="' + esc(c.email || '') + '" aria-label="Email">' +
-                '</fieldset>';
-            }).join('') +
-            '<div class="ct-bar"><button type="button" class="cam-btn ghost" id="ct-cancel">Close</button><span class="ct-msg" id="ct-msg">Leave a row empty to leave it out. Each contact needs a phone number or an email.</span></div>';
+            f.innerHTML = rows.map(ctRow).join('') +
+            '<div class="ct-bar"><button type="button" class="cam-btn ghost" id="ct-cancel">Close</button><button type="button" class="cam-btn ghost" id="ct-more">+ Add contact</button><span class="ct-msg" id="ct-msg">Leave a row empty to leave it out. Each contact needs a phone number or an email.</span></div>';
+            var more = document.getElementById('ct-more');
+            var renumber = function() {
+                f.querySelectorAll('.ct-row legend span').forEach(function(l, i) { l.textContent = 'Contact ' + (i + 1); });
+                more.hidden = f.querySelectorAll('.ct-row').length >= 20;
+            };
+            more.onclick = function() {
+                f.querySelector('.ct-bar').insertAdjacentHTML('beforebegin', ctRow({}, 0));
+                renumber();
+                var rs = f.querySelectorAll('.ct-row'); rs[rs.length - 1].querySelector('input').focus();
+            };
+            // × takes a contact out (saved with the bar's Save)
+            f.addEventListener('click', function(e) {
+                var x = e.target.closest('[data-ct-rm]'); if (!x) return;
+                x.closest('.ct-row').remove(); renumber();
+                if (!f.querySelector('.ct-row')) more.click();
+                if (window.laSaveBar) laSaveBar.dirty(_ctChanges);
+            });
+            renumber();
             f.classList.remove('hidden');
             document.getElementById('ct-list').classList.add('hidden');
             document.getElementById('ct-edit').classList.add('hidden');
@@ -202,7 +302,7 @@
                 msg.className = 'ct-msg bad'; msg.textContent = 'Each contact needs a phone number or an email.';
                 throw new Error('each contact needs a phone number or an email');
             }
-            var contacts = rows.map(function(fs) { return { role: val(fs, 'role'), name: val(fs, 'name'), phone: val(fs, 'phone'), email: val(fs, 'email') }; })
+            var contacts = rows.map(function(fs) { var c = { role: val(fs, 'role'), name: val(fs, 'name'), phone: val(fs, 'phone'), email: val(fs, 'email') }; if (fs.hasAttribute('data-featured')) c.featured = true; return c; })
                 .filter(function(c) { return c.phone || c.email; });
             msg.className = 'ct-msg'; msg.textContent = '';
             var r = await laFetch('/api/venue-contacts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contacts: contacts }) });
@@ -227,5 +327,7 @@
         document.addEventListener('visibilitychange', function() { if (!document.hidden && !_editing) load(); });
         window.addEventListener('focus', function() { if (!_editing) load(); });
     </script>
+    <script src="/la-invites.js?v=16"></script>
+    <script src="/la-team.js?v=14"></script>
 </body>
 </html>
