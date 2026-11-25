@@ -19,7 +19,7 @@ function soundcloudDetails(meta, fallbackTitle) {
     title: clean(m.title || fallbackTitle || 'Untitled Session', 100) || 'Untitled Session',
     description: clean(m.description, 4000),
     genre: clean(m.genre, 40),
-    tagList: tags.map(t => t.includes(' ') ? `"${t}"` : t).join(' '),
+    tagList: tags.map(t => String(t).replace(/"/g, '').trim()).filter(Boolean).map(t => t.includes(' ') ? `"${t}"` : t).join(' '),   // a quote in a session name would split the tag
     label: clean(m.label, 60),
     date,
     sharing: m.privacy === 'private' ? 'private' : 'public',
