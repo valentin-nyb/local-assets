@@ -61,16 +61,14 @@
             { target: '#ct-edit', title: 'Edit contacts', content: 'Add managers, bookers and engineers. Feature one to show it on your artists’ overview.', placement: 'bottom' },
         ],
         billing: [
-            { title: 'Billing', content: 'Your plan and what you use, billed in one place.', placement: 'center' },
-            { target: '.bl-top', title: 'This month', content: 'An itemised invoice is sent on the 1st of each month: your plan, plus what you use above it.', placement: 'bottom' },
+            { title: 'Billing', content: 'Your plan and what you use, billed in one place. An itemised invoice is sent on the 1st of each month.', placement: 'center' },
             { target: '#bl-plans-offer', title: 'Your plan', content: 'What\u2019s included, and the other plans. Open it to change plan or add a camera.', placement: 'bottom' },
-            { target: function () { var e = document.getElementById('bl-invoices'); return e && e.closest('section'); }, title: 'Invoices', content: 'Every invoice, to open or download together.', placement: 'top' },
-            { target: '#bl-paycard', title: 'Payment', content: 'Pay automatically by card on the 1st, or get each invoice by email.', placement: 'top' },
-            { target: '#bl-cards', title: 'Your invoice so far', content: 'Your estimated invoice so far, your plan, and how much of it you\u2019ve used. It updates as your sets are recorded and watched.', placement: 'top' },
-            { target: '#bl-pay-djs', title: 'Pay your DJs', content: 'Coming soon: pay each artist for their gig from here. Choose the session, enter the fee and it lands in their bank, with a receipt for both of you.', placement: 'top' },
-            { target: '#bl-chart-box', title: 'Usage over time', content: 'Video storage, streaming and file storage, month by month. Change the range, or download it as a spreadsheet.', placement: 'top' },
-            { target: '#bl-usage-box', title: 'Usage this month', content: 'Open it to see each item of this month\u2019s usage and what it costs, as it will show on the invoice.', placement: 'top' },
             { target: '#blm-plans', title: 'An account of your own', content: 'Upload your own sets and publish to your channels. Your Brand Kit comes with you.', placement: 'top' },
+            { target: function () { var e = document.getElementById('bl-invoices'); return e && e.closest('section'); }, title: 'Invoices', content: 'Every invoice, to open or download together.', placement: 'bottom' },
+            { target: '#bl-paycard', title: 'Payment', content: 'Pay automatically by card on the 1st, or get each invoice by email.', placement: 'bottom' },
+            { target: '#bl-cards', title: 'Your invoice so far', content: 'Your estimated invoice, your plan and how much of it you\u2019ve used. It updates as your sets are recorded and watched.', placement: 'bottom' },
+            { target: '#bl-chart-box', title: 'Usage over time', content: 'Video storage, streaming and file storage, month by month. Open Usage this month below for each item of the invoice.', placement: 'top' },
+            REPLAY,
         ],
         profile: [
             { title: 'Profile', content: 'How you show up on sessions, clips and the Brand Kit.', placement: 'center' },
@@ -235,6 +233,12 @@
         S.card.querySelector('.lat-back').style.display = i === 0 ? 'none' : '';
         S.card.querySelector('.lat-next').innerHTML = last ? 'Done' : 'Next' + ICON_ARROW;
         S.el = resolve(st.target);
+        // Scroll to the part first, in one go, so the spotlight makes one glide to it (a smooth scroll while the
+        // spotlight also moved swung it twice and flipped the card about: the tour looked hectic on long pages)
+        if (S.el) {
+            var er = S.el.getBoundingClientRect(), vh0 = window.innerHeight;
+            if (er.top < 64 || er.bottom > vh0 - 24) S.el.scrollIntoView({ behavior: 'auto', block: er.height > vh0 * 0.55 ? 'start' : 'center', inline: 'nearest' });
+        }
         // The new step starts where the last one is drawn: offsets from the new place, gliding to 0
         S.place = null; S.lastTop = null; S.moved = performance.now();
         if (S.drawn) {
@@ -245,7 +249,6 @@
             } else S.hadSpot = false;
             S.cp.l.jump(D.left - L0.left); S.cp.t.jump(D.top - L0.top); S.cp.l.to = 0; S.cp.t.to = 0;
         }
-        if (S.el) S.el.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'center', inline: 'center' });
         setTimeout(function () { var b = S && S.card.querySelector('[data-tour-primary]'); if (b) b.focus({ preventScroll: true }); }, 40);
     }
 
@@ -258,6 +261,12 @@
 
         var place = S.place || st.placement || 'auto';
         if (!r) place = 'center';
+        if (r && !S.place) {
+            var room = { bottom: r.bottom + pad + gap + ch < vh - 12, top: r.top - pad - gap - ch > 12, right: r.right + pad + gap + cw < vw - 12, left: r.left - pad - gap - cw > 12 };
+            var flip = { bottom: 'top', top: 'bottom', right: 'left', left: 'right' };
+            if (room[place] === false) place = room[flip[place]] ? flip[place] : 'auto';
+            if (place === 'auto' && !room.bottom && !room.top && !room.right && !room.left) place = 'inside';
+        }
         if (place === 'auto' && r) {
             if (r.top + r.height + gap + ch < vh) place = 'bottom';
             else if (r.top - gap - ch > 0) place = 'top';
@@ -271,6 +280,7 @@
             else if (place === 'top') { left = cx - cw / 2; top = r.top - gap - pad - ch; }
             else if (place === 'right') { left = r.right + gap + pad; top = cy - ch / 2; }
             else if (place === 'left') { left = r.left - gap - pad - cw; top = cy - ch / 2; }
+            else if (place === 'inside') { left = cx - cw / 2; top = Math.min(r.bottom, vh) - 24 - ch; }   // taller than the screen: over its foot
         }
         left = Math.min(Math.max(12, left), vw - 12 - cw);
         top = Math.min(Math.max(12, top), vh - 12 - ch);
