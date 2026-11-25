@@ -292,7 +292,9 @@
             var artist = artistAcct ? name.toUpperCase() : 'ARTIST NAME', venue = artistAcct ? 'VENUE NAME' : name.toUpperCase();
             var day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
             var tag = function(t) { return '#' + String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '').toLowerCase(); };
-            document.getElementById('pv-title').textContent = (artist + ' @ ' + venue + (city ? ', ' + city : '') + ' · ' + day).slice(0, 100);
+            // Each set's own session name (Edit session) goes after the artist, as on the real publish (dashboard.html)
+            var session = 'Session name';
+            document.getElementById('pv-title').textContent = (artist + ' · ' + session + ' @ ' + venue + (city ? ', ' + city : '') + ' · ' + day).slice(0, 100);
             document.getElementById('pv-thumb').textContent = artist;
             document.getElementById('pv-by').textContent = (artistAcct ? artist : venue) + (genres.length ? ' · ' + genres[0] : '');
             // The header card and the genre chips follow what's typed
@@ -303,7 +305,7 @@
             document.getElementById('pf-genres').innerHTML = genres.slice(0, 12).map(function(g) { return '<span>' + escH(g) + '</span>'; }).join('');
             document.getElementById('pf-bio-n').textContent = f.bio.value.length + ' / 600';
             paintPhoto();
-            document.getElementById('pv-desc').textContent = [artist + ' live at ' + venue + (city ? ', ' + city : '') + ', ' + day + '.']
+            document.getElementById('pv-desc').textContent = [artist + ' live at ' + venue + (city ? ', ' + city : '') + ', ' + day + '.', session]
                 .concat(genres.length ? ['Genres: ' + genres.join(', ')] : [])
                 .concat(bio ? ['', bio] : [])
                 .concat(links.length ? ['', 'Follow:'].concat(links) : [])
