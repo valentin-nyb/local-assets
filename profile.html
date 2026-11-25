@@ -153,7 +153,10 @@
         .pfq-x:hover { background:rgba(0,0,0,.65); }
         .pfq-qr { position:absolute; inset:0; z-index:2; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:64px 24px 20px; opacity:0; pointer-events:none; transition:opacity .25s ease; }
         .pfq-tile { width:62%; aspect-ratio:1; border-radius:20px; background:#fff; padding:12px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; color:#71717a; font-size:12px; text-align:center; box-shadow:0 12px 40px rgba(0,0,0,.45); }
-        .pfq-tile svg { width:100%; height:100%; display:block; }
+        /* Once the code is in, the tile takes its height from the code (a square), so the white edge is even on all four
+           sides: a height of 100% inside an aspect-ratio box left a white band under the code on iPhone Safari */
+        .pfq-tile:has(svg) { aspect-ratio:auto; display:block; height:auto; padding:14px; line-height:0; flex:none; }
+        .pfq-tile svg { width:100%; height:auto; aspect-ratio:1; display:block; }
         .pfq-qr p { margin:0; font-size:13px; line-height:1.45; text-align:center; color:rgba(255,255,255,.82); max-width:250px; text-shadow:0 1px 8px rgba(0,0,0,.5); }
         .pfq-card.qr .pfq-top > img { filter:blur(18px) brightness(.38); transform:scale(1.15); }
         .pfq-card.qr .pfq-ini { opacity:0; }
@@ -571,8 +574,8 @@
             document.getElementById('pfq-handle').textContent = _p.username ? '@' + _p.username : name;
             document.getElementById('pfq-kind').textContent = KIND[_p.type] || 'Venue';
             cap.textContent = capFor(_p.type);
-            card.classList.remove('qr'); btn.querySelector('span').textContent = 'QR code';
-            made = null;
+            // Opens on the code, over the blurred photo, ready to scan; the button shows the photo instead
+            made = null; setQr(true);
             wrap.hidden = false; requestAnimationFrame(function() { wrap.classList.add('on'); });
             document.addEventListener('keydown', esc);
         }
@@ -581,12 +584,13 @@
             setTimeout(function() { wrap.hidden = true; }, 180);
         }
         function esc(e) { if (e.key === 'Escape') close(); }
-        btn.addEventListener('click', function() {
-            var on = card.classList.toggle('qr');
+        function setQr(on) {
+            card.classList.toggle('qr', on);
             btn.querySelector('span').textContent = on ? 'Photo' : 'QR code';
             btn.querySelector('iconify-icon').setAttribute('icon', on ? 'material-symbols:account-circle' : 'material-symbols:qr-code-2-rounded');
             if (on && !made) makeCode();
-        });
+        }
+        btn.addEventListener('click', function() { setQr(!card.classList.contains('qr')); });
         document.getElementById('pfq-x').addEventListener('click', close);
         wrap.addEventListener('click', function(e) { if (e.target === wrap) close(); });
         av.addEventListener('click', open);
