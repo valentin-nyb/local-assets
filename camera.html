@@ -66,15 +66,14 @@
         .cam-audio { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:radial-gradient(circle at 50% 40%, #16161a, #050505 70%); }
         .cam-audio span { font:600 10px 'JetBrains Mono', monospace; letter-spacing:.14em; text-transform:uppercase; color:#71717a; }
         .cam-audio.on span { color:var(--la-accent); }
-        .cam-eq { display:flex; align-items:center; gap:4px; height:56px; }
-        .cam-eq i { width:5px; height:20%; border-radius:3px; background:#3f3f46; }
-        .cam-audio.on .cam-eq i { background:var(--la-accent); animation:camEq .9s ease-in-out infinite alternate; }
-        .cam-audio.real .cam-eq i { animation:none !important; transition:height .06s linear; }
-        .cam-audio.silent .cam-eq i { background:#3f3f46 !important; }
         .cam-audio.silent span { color:#71717a !important; }
         .cam-listen { position:absolute; right:12px; bottom:12px; z-index:2; height:28px; padding:0 12px; border-radius:999px; border:1px solid rgba(255,255,255,.3); background:rgba(0,0,0,.5); color:#fff; font:500 12px 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor:pointer; }
         .cam-listen.on { background:var(--la-accent); border-color:var(--la-accent); color:var(--la-accent-ink); }
-        @keyframes camEq { from { height:15%; } to { height:100%; } }
+        /* The decks as Voice Memos shows a recording: the real sound as thin bars, scrolling past a playhead */
+        .cam-audio.wave { display:block; background:#1c1c1e; }
+        .cam-wave { position:absolute; inset:0; width:100%; height:100%; display:block; }
+        .cam-audio.wave > span { position:absolute; left:14px; top:12px; z-index:1; }
+        .cam-audio.wave ~ .cam-listen { top:10px; bottom:auto; }
         .cam-bars { position:absolute; inset:0; background:linear-gradient(90deg, #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%, #00c000 0 57.14%, #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0); }
         .cam-bars::after { content:""; position:absolute; left:0; right:0; bottom:0; height:22%; background:linear-gradient(90deg, #00214c 0 18%, #fff 0 36%, #32006a 0 54%, #131313 0 72%, #090909 0 81%, #1d1d1d 0); }
         .cam-bars span { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%); display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font:600 11px 'JetBrains Mono', monospace; letter-spacing:.12em; white-space:nowrap; }
@@ -246,7 +245,6 @@
         .mac-wait { position:absolute; inset:0; }
         .mac-tag { position:absolute; left:10px; bottom:10px; z-index:2; display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border-radius:999px; background:rgba(0,0,0,.6); color:#fafafa; font:500 10px/1 'JetBrains Mono', monospace; letter-spacing:.14em; text-transform:uppercase; }
         .mac-tag::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--la-accent); box-shadow:0 0 8px var(--la-accent); }
-        .cam-audio.mac .cam-eq i { height:70%; animation:none; transition:transform .08s linear; transform-origin:center; }
         .mac-found { margin:-4px 0 14px; font-size:13px; line-height:1.5; color:var(--la-sub); }
         .mac-rows { display:grid; gap:10px; }
         .mac-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(150px,auto); gap:10px 14px; align-items:center; padding:14px 16px; border:1px solid var(--la-line); border-radius:12px; background:var(--la-surface); }
@@ -1203,6 +1201,65 @@
         // Decks: the level meter follows the real sound of the stream (Web Audio analyser). Browsers only
         // allow audio after a click, so it starts at the first click on the page; it measures silently and
         // "Listen" turns the sound on.
+        // The decks' sound drawn as Voice Memos draws a recording: thin white bars mirrored round the middle, one
+        // every 40 ms, scrolling left into a blue playhead, with a time ruler under it. view.level() gives the
+        // sound now (0–1); while it's null (no sound to read yet, or the mixer is offline) nothing moves.
+        var WAVE_HZ = 25, WAVE_GAP = 3;
+        function waveLevel(an) {
+            var buf = an._buf || (an._buf = new Float32Array(an.fftSize)), sum = 0;
+            an.getFloatTimeDomainData(buf);
+            for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+            var db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-9);
+            return Math.pow(Math.max(0, Math.min(1, (db + 54) / 54)), 1.8);
+        }
+        function waveView(box, since) {
+            if (!box) return { level: null };
+            var cv = document.createElement('canvas'); cv.className = 'cam-wave'; box.insertBefore(cv, box.firstChild);
+            var view = box._wave = { level: null }, hist = [], at = performance.now(), t0 = since || Date.now();
+            for (var i = 0; i < 400; i++) hist.push(0);
+            var ctx = cv.getContext('2d');
+            (function draw(now) {
+                if (!box.isConnected) return;
+                requestAnimationFrame(draw);
+                var moving = typeof view.level === 'function';
+                if (!moving) at = now;
+                while (moving && now - at >= 1000 / WAVE_HZ) {
+                    var v = view.level();
+                    if (v == null) { at = now; moving = false; break; }
+                    hist.push(v); at += 1000 / WAVE_HZ;
+                }
+                if (hist.length > 1500) hist.splice(0, hist.length - 1500);
+                var dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+                if (!W || !H) return;
+                if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.clearRect(0, 0, W, H);
+                var R = 26, top = 34, mid = top + (H - R - top) / 2, amp = (H - R - top) / 2 - 6, P = Math.round(W / 2);
+                var frac = moving ? Math.min(1, (now - at) / (1000 / WAVE_HZ)) : 0;
+                ctx.fillStyle = '#f2f2f7';
+                for (var k = hist.length - 1, n = 0; k >= 0; k--, n++) {
+                    var x = P - (n + frac) * WAVE_GAP;
+                    if (x < -2) break;
+                    var h = Math.max(2, hist[k] * amp * 2);
+                    ctx.fillRect(x - 0.75, mid - h / 2, 1.5, h);
+                }
+                // The ruler: seconds since the decks went live (m:ss), quarter-second ticks
+                // (still while nothing moves: offline, or before the sound can be read)
+                var pps = WAVE_HZ * WAVE_GAP, el = moving ? (view.el = (Date.now() - t0) / 1000) : (view.el || 0);
+                ctx.fillStyle = '#48484a'; ctx.fillRect(0, H - R, W, 1);
+                ctx.font = '11px -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif'; ctx.textAlign = 'center';
+                for (var q = Math.floor((el - P / pps) * 4); q <= Math.ceil((el + (W - P) / pps) * 4); q++) {
+                    var tx = P + (q / 4 - el) * pps, major = q % 4 === 0;
+                    ctx.fillStyle = '#48484a'; ctx.fillRect(tx, H - R, 1, major ? 7 : 4);
+                    if (major && q >= 0) { var sec = q / 4; ctx.fillStyle = '#8e8e93'; ctx.fillText(Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), tx, H - 6); }
+                }
+                // The playhead
+                ctx.fillStyle = '#0a84ff';
+                ctx.fillRect(P - 0.75, top - 4, 1.5, H - R - top + 8);
+                ctx.beginPath(); ctx.arc(P, top - 4, 3.5, 0, Math.PI * 2); ctx.arc(P, H - R + 4, 3.5, 0, Math.PI * 2); ctx.fill();
+            })(performance.now());
+            return view;
+        }
         var _deckMeters = [], _audioCtx = null;
         function deckMeter(stage, pid) {
             // Video.js's <mux-audio> plays the stream through Media Source; where there is none (older iPhones)
@@ -1234,30 +1291,20 @@
                 try {
                     el.crossOrigin = 'anonymous'; el.muted = false;
                     var src = _audioCtx.createMediaElementSource(el), an = _audioCtx.createAnalyser(), g = _audioCtx.createGain();
-                    an.fftSize = 128; an.smoothingTimeConstant = 0.75; g.gain.value = m.on ? 1 : 0;
+                    an.fftSize = 2048; an.smoothingTimeConstant = 0.75; g.gain.value = m.on ? 1 : 0;
                     src.connect(an); an.connect(g); g.connect(_audioCtx.destination);
                     m.gain = g; m.an = an;
                     el.play().catch(function() {});
-                    var bars = m.stage.querySelectorAll('.cam-eq i'), data = new Uint8Array(an.frequencyBinCount);
-                    m.stage.querySelector('.cam-audio').classList.add('real');
                     var quietSince = 0, box = m.stage.querySelector('.cam-audio'), lbl = box && box.querySelector('span');
-                    (function draw() {
-                        if (!m.stage.isConnected) return;
-                        an.getByteFrequencyData(data);
-                        // No sound for 3 seconds: the stream has stopped (shown straight away, not when Mux catches up)
-                        var peak = 0; for (var q = 0; q < data.length; q++) if (data[q] > peak) peak = data[q];
-                        if (peak < 8) { quietSince = quietSince || Date.now(); } else quietSince = 0;
+                    // The waveform takes the stream's real sound; no sound for 3 seconds: the stream has stopped
+                    // (shown straight away, not when Mux catches up)
+                    if (box && box._wave) box._wave.level = function() {
+                        var v = waveLevel(an);
+                        if (v < 0.02) { quietSince = quietSince || Date.now(); } else quietSince = 0;
                         var silent = quietSince && Date.now() - quietSince > 3000;
-                        if (box) { box.classList.toggle('silent', !!silent); if (lbl) lbl.textContent = silent ? 'Stream stopped · no sound' : 'Decks audio · live'; }
-                        // 24 bars from the low end (kick, bass) to the highs, mirrored round the middle like a deck waveform
-                        var half = bars.length / 2;
-                        for (var k = 0; k < half; k++) {
-                            var v = data[Math.min(data.length - 1, Math.round(Math.pow(k / half, 1.6) * (data.length * 0.7)))] / 255;
-                            var h = Math.max(6, Math.round(v * 100)) + '%';
-                            bars[half - 1 - k].style.height = h; bars[half + k].style.height = h;
-                        }
-                        requestAnimationFrame(draw);
-                    })();
+                        box.classList.toggle('silent', !!silent); if (lbl) lbl.textContent = silent ? 'Stream stopped · no sound' : 'Decks audio · live';
+                        return v;
+                    };
                 } catch (e) { m.started = false; }
             });
         }
@@ -1330,7 +1377,8 @@
             if (c.kind === 'audio') {
                 // The decks: a level look instead of a picture, and the sound to listen in when live
                 var on = isLive || !!(here && here.level > -60);
-                stage.innerHTML = '<div class="cam-audio' + (on ? ' on' : '') + '"><div class="cam-eq">' + Array.from({ length: 24 }, function(_, k) { return '<i style="animation-delay:' + (k * 0.07 % 0.9).toFixed(2) + 's"></i>'; }).join('') + '</div><span>' + (here ? (here.state === 'recording' ? 'Recording ' + esc(here.artist || '') + ' on the ' + esc(here.device || 'device') : 'Decks live on the ' + esc(here.device || 'device')) + (here.level > -60 ? '' : ' · no sound coming in') : isLive ? 'Decks audio · live' : 'Waiting for the mixer') + '</span></div>';
+                stage.innerHTML = '<div class="cam-audio wave' + (on ? ' on' : '') + '"><span>' + (here ? (here.state === 'recording' ? 'Recording ' + esc(here.artist || '') + ' on the ' + esc(here.device || 'device') : 'Decks live on the ' + esc(here.device || 'device')) + (here.level > -60 ? '' : ' · no sound coming in') : isLive ? 'Decks audio · live' : 'Waiting for the mixer') + '</span></div>';
+                waveView(stage.querySelector('.cam-audio'), isLive && c.liveSince ? c.liveSince * 1000 : 0);
                 if (isLive) deckMeter(stage, c.playbackId);
             } else if (isLive) {
                 livePlayer(stage, c.playbackId, 'cover', '');
@@ -1714,7 +1762,7 @@
                 macMedia(deck ? 'audio' : 'video', name).then(function(ms) {
                     if (stage.dataset.mac !== name) return;
                     if (deck) {
-                        stage.innerHTML = '<div class="cam-audio on mac"><div class="cam-eq">' + Array.from({ length: 24 }, function() { return '<i></i>'; }).join('') + '</div><span>Decks audio · this Mac</span></div><span class="mac-tag">This Mac</span>';
+                        stage.innerHTML = '<div class="cam-audio wave on mac"><span>Decks audio · this Mac</span></div>';
                         macMeter(stage, ms);
                     } else {
                         stage.innerHTML = '<video class="mac-live" autoplay muted playsinline></video><span class="mac-tag">This Mac · ' + esc(name) + '</span>';
@@ -1732,15 +1780,10 @@
         function macMeter(stage, ms) {
             try {
                 var ac = new (window.AudioContext || window.webkitAudioContext)();
-                var an = ac.createAnalyser(); an.fftSize = 64;
+                var an = ac.createAnalyser(); an.fftSize = 2048;
                 ac.createMediaStreamSource(ms).connect(an);
-                var bars = stage.querySelectorAll('.cam-eq i'), data = new Uint8Array(an.frequencyBinCount);
-                (function tick() {
-                    if (!stage.isConnected || !stage.querySelector('.cam-audio.mac')) { ac.close(); return; }
-                    an.getByteFrequencyData(data);
-                    bars.forEach(function(b, i) { b.style.transform = 'scaleY(' + Math.max(0.12, data[i % data.length] / 255).toFixed(2) + ')'; });
-                    requestAnimationFrame(tick);
-                })();
+                var box = stage.querySelector('.cam-audio.mac'), view = waveView(box, Date.now());
+                view.level = function() { if (!box.isConnected) { ac.close(); return null; } return waveLevel(an); };
             } catch (_) {}
         }
         document.getElementById('mac-rows').addEventListener('change', async function(e) {
