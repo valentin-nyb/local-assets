@@ -2,7 +2,7 @@ import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
 import { getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { calendarKey, fetchEvents } from './_calendar.js';
-import { pendingKey } from './_camera-recording.js';
+import { pendingKey, sweepUnsaved } from './_camera-recording.js';
 import { sessionSources, startMulticam } from './multicam.js';
 import { listAllAssets } from './_verticals.js';
 import { inSession, openSession, closeSession, isManaged, managedKey } from './_cam-sessions.js';
@@ -48,6 +48,8 @@ export default async function handler(req, res) {
   const changes = [];
   // Accounts waiting for video storage take any that's ready (and get their "account is ready" email)
   await fillWaiting(redis).catch(e => console.error('[camera-schedule] ready storage', e.message));
+  // Recordings made outside a session and never named, after their 7 days
+  await sweepUnsaved(redis).catch(e => console.error('[camera-schedule] unsaved', e.message));
   try {
     const now = Date.now();
     for (const [slug, cfg] of Object.entries(getVenuesConfig())) {

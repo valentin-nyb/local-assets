@@ -1506,6 +1506,13 @@
         }
         document.getElementById('rec-stop').addEventListener('click', async function() {
             var b = this, ids = (document.getElementById('rec-bar').dataset.ids || '').split(',').filter(Boolean);
+            // Never by a stray click (the button sits where Create a session was): what's recorded so far is said
+            var rec = _cams.filter(function(c) { return ids.indexOf(c.id) >= 0 && c.manual; });
+            var since = rec.length ? Math.min.apply(null, rec.map(function(c) { return c.manual; })) : 0;
+            var mins = since ? Math.max(0, Math.floor((Date.now() - since) / 60000)) : 0;
+            if (!(await laConfirm({ title: 'Stop recording' + (rec[0] && rec[0].artist ? ' ' + rec[0].artist : '') + '?',
+                message: (since ? mins + ' min recorded so far. ' : '') + 'The session is saved to Distribution History. The cameras stay live but nothing more is recorded until you create a session again.',
+                confirmText: 'Stop and save', danger: true }))) return;
             b.disabled = true; b.textContent = 'Saving…';
             try {
                 await camApi({ action: 'stopRecording', ids: ids });

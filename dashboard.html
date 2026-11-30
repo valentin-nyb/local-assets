@@ -1543,7 +1543,7 @@
                         if (/^BRANDKIT\b/i.test(String(a.passthrough || ''))) return;
                         const m = parsePassthrough(a.passthrough, a.name, a.id) || {};
                         const artist = String(m.artist || '').toUpperCase().trim();
-                        if (!artist || artist === 'UNTITLED' || /\sFULL RECORDING$/.test(artist)) return;
+                        if (!artist || artist === 'UNTITLED' || /\s(FULL|UNSAVED) RECORDING$/.test(artist)) return;
                         const date = m.date || new Date(Number(a.created_at) * 1000).toISOString().slice(0, 10), key = k + '|' + artist + '|' + date;
                         if (seen[key]) return; seen[key] = true;
                     }
@@ -2904,6 +2904,8 @@
                 sub.textContent = nCam > 1 || (nCam && decksLive)
                     ? (nCam > 1 ? nCam + ' cameras' : '1 camera') + (decksLive ? ' + decks' : '') + ' streaming'
                     : !nCam && decksLive ? 'Decks streaming' : '';
+                // Live isn't recording: outside a session (a calendar set, or Create a session) nothing is kept
+                if (!live.some(function(x) { return x.recording !== false; })) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + 'Not recording';
                 title.textContent = s.name || getVenueName();
                 l1.textContent = 'Live for';
                 var since = s.liveSince ? s.liveSince * 1000 : null;
