@@ -1760,9 +1760,14 @@
                 };
                 var dev = await find();
                 if (!dev) {   // labels show once the page may use the camera/microphone
-                    var t = await navigator.mediaDevices.getUserMedia(kind === 'video' ? { video: true } : { audio: true });
+                    var t = await navigator.mediaDevices.getUserMedia(kind === 'video' ? { video: true } : { audio: kind === 'audio' ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : true });
+                    // a™ 1.1.7 hides device names from the page: the Mac's default input is still readable, so when
+                    // that is the mixer (the input chosen in System Settings → Sound), it's used as it is
+                    var tr = t.getTracks()[0], tl = norm(tr && tr.label);
+                    if (kind === 'audio' && tl && (tl === want || tl.indexOf(want) >= 0 || want.indexOf(tl) >= 0)) return t;
                     t.getTracks().forEach(function(x) { x.stop(); });
                     dev = await find();
+                    if (!dev && kind === 'audio' && !seen.length) throw new Error('a\u2122 doesn\u2019t show this page the Mac\u2019s inputs yet (fixed in a\u2122 1.1.8). For now, choose ' + name + ' as the input in System Settings \u2192 Sound');
                 }
                 if (!dev) throw new Error('not found among ' + (seen.length ? seen.join(', ') : 'no inputs'));
                 return navigator.mediaDevices.getUserMedia(kind === 'video'
