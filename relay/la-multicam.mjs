@@ -86,6 +86,9 @@ function envelope(pcmFile) {
     const e = Math.log(1e-6 + Math.sqrt(s / hop));
     env[f] = Math.max(0, e - prev); prev = e;
   }
+  // Silence ("No sound" cameras send it): nothing to line up with
+  let loud = 0; for (let i = 0; i < n; i += 97) if (Math.abs(buf.readInt16LE(i * 2)) > 64) loud++;
+  if (loud < n / 97 * 0.02) return null;
   let m = 0; for (const v of env) m += v; m /= env.length || 1;
   let sd = 0; for (let i = 0; i < env.length; i++) { env[i] -= m; sd += env[i] * env[i]; }
   sd = Math.sqrt(sd / (env.length || 1)) || 1;
@@ -120,7 +123,7 @@ export function matchOffset(hq, cam) {
   for (let i = 0; i < n; i++) if (ar[i] > best) { best = ar[i]; at = i; }
   for (let i = 0; i < n; i++) { const d = Math.min(Math.abs(i - at), n - Math.abs(i - at)); if (d > 300 && ar[i] > second) second = ar[i]; }
   const lag = at > n / 2 ? at - n : at;   // hq[t + lag] ~ cam[t]
-  return { offset: lag / FPS_ENV, confidence: second > 0 ? best / second : 99 };
+  return { offset: lag / FPS_ENV, confidence: best > 0 ? (second > 0 ? best / second : 99) : 0 };
 }
 
 // ── The edit: tempo from the HQ audio, a cut every 4–16 bars, cameras chosen like a director would ──
@@ -138,7 +141,7 @@ function tempo(env) {
 function rng(seed) { let x = parseInt(String(seed).slice(0, 8), 16) || 1; return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return ((x >>> 0) % 100000) / 100000; }; }
 export function planCuts({ length, beat, phase, cams, seed }) {
   const r = rng(seed), bar = beat * 4, cuts = [];
-  const from = c => c.offset, to = c => c.offset + c.duration;
+  const from = c => c.from ?? c.offset, to = c => c.to ?? c.offset + c.duration, who = c => c && (c.base || c);
   let t = 0, last = null, first = true;
   while (t < length - 0.05) {
     const bars = [4, 8, 8, 8, 16][Math.floor(r() * 5)];
@@ -151,7 +154,7 @@ export function planCuts({ length, beat, phase, cams, seed }) {
     if (live.length) {
       const whole = live.filter(c => to(c) >= end - 0.01);
       const pool = whole.length ? whole : live;
-      const opts = pool.length > 1 && last ? pool.filter(c => c !== last) : pool;
+      const other = last ? pool.filter(c => who(c) !== who(last)) : pool, opts = other.length ? other : pool;
       const w = opts.map(c => (c.main ? 1.6 : 1)), sum = w.reduce((x, v) => x + v, 0);
       let x = r() * sum; pick = opts[opts.length - 1];
       for (let i = 0; i < opts.length; i++) { x -= w[i]; if (x <= 0) { pick = opts[i]; break; } }
@@ -237,31 +240,63 @@ export async function runEdit(job, report) {
     }
     const length = Number(probe(hqWav).format?.duration) || job.audio?.duration || soundCam.duration;
     const hqEnv = envelope(hqPcm);
+    if (!hqEnv) warnings.push(job.audio ? 'The HQ audio is silent' : 'The sound used for the edit is silent');
     for (const c of cams) {
-      if (c === soundCam || !c.pcm) continue;
-      const m = matchOffset(hqEnv, envelope(c.pcm));
+      if (c === soundCam || !c.pcm || !hqEnv) continue;
+      const env = envelope(c.pcm);
+      if (!env) continue;   // silent: placed by the time it was filmed instead
+      const m = matchOffset(hqEnv, env);
       if (m.confidence >= 1.4) c.offset = m.offset;
       else warnings.push(`${c.camera}: its sound didn't clearly match the ${job.audio ? 'HQ audio' : 'main camera'}`);
     }
 
-    // 3. Cameras without matched sound: by their recording start time, against a camera that matched
+    // 3. Every camera on the HQ timeline by the real time each part was filmed (Mux records it, and joins the
+    //    parts of a stream that reconnected into one file), so each cut is the same moment from another angle.
+    //    A camera whose sound matched keeps that (frame-exact) unless it reconnected part-way.
     step('Lining the cameras up with the HQ audio', 32);
+    const hqSrc = job.audio || soundCam;
+    const hqSegs = hqSrc?.segs?.length ? hqSrc.segs : hqSrc?.recStart ? [{ start: hqSrc.recStart, dur: length }] : null;
+    for (const c of cams) {
+      c.spans = null;
+      const segs = c.segs?.length ? c.segs : c.recStart ? [{ start: c.recStart, dur: c.duration }] : null;
+      if (c === soundCam || (c.offset !== null && !(segs && segs.length > 1))) continue;
+      if (!hqSegs || !segs) continue;
+      const spans = [];
+      let camAcc = 0;
+      for (const cs of segs) {
+        const c1 = cs.start, c2 = cs.start + cs.dur * 1000;
+        let hqAcc = 0;
+        if (!cs.slate) for (const hs of hqSegs) {
+          const h1 = hs.start, h2 = hs.start + hs.dur * 1000, o1 = Math.max(c1, h1), o2 = Math.min(c2, h2);
+          if (!hs.slate && o2 - o1 > 500) spans.push({ from: hqAcc + (o1 - h1) / 1000, to: hqAcc + (o2 - h1) / 1000, camT0: camAcc + (o1 - c1) / 1000 });
+          hqAcc += hs.dur;
+        }
+        camAcc += cs.dur;
+      }
+      c.spans = spans;
+      c.offset = spans.length ? spans[0].from - spans[0].camT0 : c.offset;
+      if (!spans.length) warnings.push(`${c.camera}: wasn't filming while the HQ audio was recording`);
+    }
+    // Without real start times: by a camera that matched, else at the start (and say so)
     const ref = cams.find(c => c.offset !== null && c.recStart);
     for (const c of cams) {
-      if (c.offset !== null) continue;
+      if (c.offset !== null || c.spans) continue;
       if (ref && c.recStart) { c.offset = ref.offset + (c.recStart - ref.recStart) / 1000; continue; }
       c.offset = 0;
       warnings.push(`${c.camera}: placed at the start of the HQ audio (no sound or start time to line it up)`);
     }
-    if (cams.every(c => c.offset === 0 && !c.hasAudio)) warnings.push('No camera could be matched to the HQ audio: check the edit');
+    // Each continuous part of a camera is a shot source: where it is on the HQ timeline, and where in its file
+    const pieces = cams.flatMap(c => c.spans
+      ? c.spans.map(sp => ({ ...c, base: c, from: sp.from, to: sp.to, offset: sp.from - sp.camT0 }))
+      : [{ ...c, base: c, from: c.offset, to: c.offset + c.duration }]);
 
     // 4. The cuts
-    const { beat, phase } = tempo(hqEnv);
-    const cuts = planCuts({ length, beat, phase, cams, seed: job.id });
+    const { beat, phase } = hqEnv ? tempo(hqEnv) : { beat: 0.5, phase: 0 };
+    const cuts = planCuts({ length, beat, phase, cams: pieces, seed: job.id });
     const main = cams.find(c => c.main);
     const W = Math.max(...cams.map(c => c.width)), H = Math.round(W * 9 / 16 / 2) * 2, F = Math.round(main.fps * 100) / 100;
     const hw = hwEncoder(), bitrate = W >= 3000 ? '24M' : '12M';
-    console.log(`[multicam] ${job.artist} ${job.date}: ${cams.length} cameras, ${(60 / beat).toFixed(1)} BPM, ${cuts.length} cuts, ${W}x${H}@${F}`, cams.map(c => `${c.camera}@${c.offset?.toFixed(2)}s`).join(' '));
+    console.log(`[multicam] ${job.artist} ${job.date}: ${cams.length} cameras, ${(60 / beat).toFixed(1)} BPM, ${cuts.length} cuts, ${W}x${H}@${F}`, cams.map(c => `${c.camera}@${c.offset?.toFixed(2)}s${c.spans ? `(${c.spans.length} parts)` : ''}`).join(' '));
 
     // 5. Render each shot exactly on the frame grid, then join them and lay the HQ audio under them
     const list = [];

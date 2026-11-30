@@ -23,20 +23,27 @@ const SUB = ['AUDIO', 'SOCIAL', 'SOCIALRAW', 'THUMB', 'EDIT'];
 
 const ptOf = a => { try { const o = JSON.parse(String(a.passthrough || '')); return o && typeof o === 'object' ? o : null; } catch { return null; } };
 const hasTrack = (a, type) => (a.tracks || []).some(t => t.type === type);
+// When each part of a live recording was filmed: Mux joins the parts of a stream that reconnected into one
+// file, so the edit needs every part's real start time to show all cameras at the same moment
+const clockOf = a => {
+  const segs = (a.recording_times || []).map(t => ({ start: Date.parse(t.started_at), dur: Number(t.duration) || 0, slate: t.type === 'slate' })).filter(t => t.start > 0 && t.dur > 0);
+  const start = segs.find(t => !t.slate)?.start || (ptOf(a)?.start ? Date.parse(ptOf(a).start) : null);
+  return { recStart: start || null, segs };
+};
 
 // The session's camera recordings and its HQ audio
 export function sessionSources(assets, artist, date) {
   const ready = assets.filter(a => a.status === 'ready' && (a.playback_ids || [])[0]?.id && Number(a.duration) > 10);
   const cams = ready.filter(a => { const o = ptOf(a); return o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date && !SUB.includes(String(o.camera || 'MASTER').toUpperCase()) && hasTrack(a, 'video'); })
     .map(a => ({ id: a.id, pid: a.playback_ids[0].id, camera: String(ptOf(a).camera || 'MASTER').toUpperCase(), duration: Number(a.duration),
-      hasAudio: hasTrack(a, 'audio'), recStart: a.recording_times?.[0]?.started_at ? Date.parse(a.recording_times[0].started_at) : (ptOf(a).start ? Date.parse(ptOf(a).start) : null) }))
+      hasAudio: hasTrack(a, 'audio'), ...clockOf(a) }))
     .sort((x, y) => (x.camera === 'MASTER' ? -1 : 0) - (y.camera === 'MASTER' ? -1 : 0) || x.camera.localeCompare(y.camera));
   const audio = ready.filter(a => { const o = ptOf(a); return o ? String(o.artist || '').toUpperCase().trim() === artist && o.date === date && String(o.camera || '').toUpperCase() === 'AUDIO'
     : String(a.passthrough || '').trim().toUpperCase() === `${artist} // AUDIO`; })
     .sort((a, b) => (ptOf(b) ? 1 : 0) - (ptOf(a) ? 1 : 0) || Number(b.created_at) - Number(a.created_at))[0];
   const edit = ready.find(a => { const o = ptOf(a); return o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date && String(o.camera || '').toUpperCase() === 'EDIT'; });
   if (cams.length) { const m = cams.find(c => c.camera === 'MASTER') || cams[0]; cams.forEach(c => { c.main = c === m; }); }
-  return { cams, audio: audio ? { id: audio.id, pid: audio.playback_ids[0].id, duration: Number(audio.duration) } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id } : null };
+  return { cams, audio: audio ? { id: audio.id, pid: audio.playback_ids[0].id, duration: Number(audio.duration), ...clockOf(audio) } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id } : null };
 }
 
 // An edit the Mac stopped reporting on (a™ closed, the Mac asleep or offline): it reports every few seconds
