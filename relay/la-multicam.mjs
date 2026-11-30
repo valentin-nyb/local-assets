@@ -139,6 +139,9 @@ function tempo(env) {
   return { beat: bestLag / FPS_ENV, phase: phase / FPS_ENV };
 }
 function rng(seed) { let x = parseInt(String(seed).slice(0, 8), 16) || 1; return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return ((x >>> 0) % 100000) / 100000; }; }
+// Camera priority from Camera Control: the first camera is picked most (about 3 to 1 against the last of
+// three); without an order, the main camera a little more than the others
+const weightOf = c => Number.isFinite(c.rank) ? [3, 2, 1.4, 1.1][c.rank] || 1 : c.main ? 1.6 : 1;
 export function planCuts({ length, beat, phase, cams, seed }) {
   const r = rng(seed), bar = beat * 4, cuts = [];
   const from = c => c.from ?? c.offset, to = c => c.to ?? c.offset + c.duration, who = c => c && (c.base || c);
@@ -155,7 +158,7 @@ export function planCuts({ length, beat, phase, cams, seed }) {
       const whole = live.filter(c => to(c) >= end - 0.01);
       const pool = whole.length ? whole : live;
       const other = last ? pool.filter(c => who(c) !== who(last)) : pool, opts = other.length ? other : pool;
-      const w = opts.map(c => (c.main ? 1.6 : 1)), sum = w.reduce((x, v) => x + v, 0);
+      const w = opts.map(weightOf), sum = w.reduce((x, v) => x + v, 0);
       let x = r() * sum; pick = opts[opts.length - 1];
       for (let i = 0; i < opts.length; i++) { x -= w[i]; if (x <= 0) { pick = opts[i]; break; } }
       end = Math.min(end, to(pick));

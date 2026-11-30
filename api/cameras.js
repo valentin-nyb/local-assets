@@ -507,6 +507,19 @@ export default async function handler(req, res) {
       return res.status(200).json({ relay: await withRedis(r => relayStatus(r, slug)) });
     }
 
+    // Camera priority: the order of the cameras (CAM 01 first) is how often the auto edit shows each one
+    if (body.action === 'reorder') {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(String);
+      return await withRedis(async redis => {
+        const cams = await readCameras(redis, slug);
+        const rank = id => { const i = ids.indexOf(id); return i < 0 ? 1e3 : i; };
+        // Only the cameras move; the decks keep their place after them
+        const order = cams.map((c, i) => ({ c, i })).sort((a, b) => (a.c.kind === 'audio') - (b.c.kind === 'audio') || rank(a.c.id) - rank(b.c.id) || a.i - b.i).map(x => x.c);
+        await redis.set(key(slug), JSON.stringify(order));
+        return res.status(200).json({ ok: true, cameras: order.map(c => c.id) });
+      });
+    }
+
     if (body.action === 'remove') {
       return await withRedis(async redis => {
         const cams = await readCameras(redis, slug);

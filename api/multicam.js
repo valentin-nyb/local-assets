@@ -55,6 +55,19 @@ export function settleStale(job) {
   return job;
 }
 
+// Camera priority (Camera Control): each recording's place in the account's camera order, 0 shown most.
+// The main camera's recording is named MASTER; the others carry their camera's name.
+async function rankSources(r, slug, cams) {
+  let order = [];
+  try { order = JSON.parse(await r.get(`cameras:${slug}`) || '[]').filter(c => c.kind !== 'audio'); } catch {}
+  const name = c => String(c.name || '').toUpperCase().trim();
+  const mainAt = Math.max(0, order.findIndex(c => c.main));
+  return cams.map(c => {
+    const i = c.camera === 'MASTER' ? mainAt : order.findIndex(o => name(o) === c.camera);
+    return { ...c, rank: i < 0 ? order.length : i };
+  });
+}
+
 // Queues the edit for the venue's Mac. Without HQ audio from the console, the main camera's sound is
 // the edit's sound, and the Mac also uploads it on its own as the session's HQ AUDIO.
 export const NOT_ON_PLAN = 'Upgrade plan for auto-live edit.';
@@ -74,7 +87,7 @@ export async function startMulticam(r, slug, auth, artist, date, src, { title = 
     return { id: up.data.id, url: up.data.url };
   };
   const job = { id: crypto.randomBytes(8).toString('hex'), slug, artist, date, title: String(title).slice(0, 80), auto, status: 'queued', stage: 'Waiting for the venue\'s Mac',
-    pct: 0, createdAt: Date.now(), updatedAt: Date.now(), sources: src.cams, audio: src.audio,
+    pct: 0, createdAt: Date.now(), updatedAt: Date.now(), sources: await rankSources(r, slug, src.cams), audio: src.audio,
     upload: await upload('EDIT', { max_resolution_tier: await maxResolution(slug), name: `${artist} — ${date} · Multi-camera edit`, static_renditions: [{ resolution: 'highest' }] }),
     audioUpload: src.audio ? null : await upload('AUDIO', { name: `${artist} — ${date} · HQ audio`, static_renditions: [{ resolution: 'audio-only' }] }) };
   await r.hSet(jobsKey(slug), job.id, JSON.stringify(job));
