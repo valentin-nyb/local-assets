@@ -87,7 +87,10 @@ export function startRelay({ auth, base = 'https://local-assets.com', version = 
   // ── local-assets.com ──
   async function headers() {
     const a = await auth();
-    return a ? { Authorization: 'Bearer ' + a, 'Content-Type': 'application/json', 'User-Agent': agent + '/' + version } : null;
+    // Header values must be plain ASCII: "a™ 1.1.7" made every request throw before it left the Mac (silently),
+    // so a™'s relay never reached the site and multi-camera edits waited for ever
+    const ua = (agent + '/' + version).replace(/\u2122/g, 'TM').replace(/[^\x20-\x7e]/g, '');
+    return a ? { Authorization: 'Bearer ' + a, 'Content-Type': 'application/json', 'User-Agent': ua } : null;
   }
 
   // ── Pro DJ Link: the tracks played on the venue's players, sent as they count (kept here until they're sent) ──
