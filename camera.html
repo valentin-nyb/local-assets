@@ -1217,9 +1217,11 @@
             var cv = document.createElement('canvas'); cv.className = 'cam-wave'; box.insertBefore(cv, box.firstChild);
             var view = box._wave = { level: null }, hist = [], at = performance.now(), t0 = since || Date.now();
             for (var i = 0; i < 400; i++) hist.push(0);
-            var ctx = cv.getContext('2d');
+            var ctx = cv.getContext('2d'), shown = false, made = performance.now();
             (function draw(now) {
-                if (!box.isConnected) return;
+                // The card is drawn before it's put on the page: wait for it (up to 10 s), stop once it's gone
+                if (!box.isConnected) { if (!shown && now - made < 10000) requestAnimationFrame(draw); return; }
+                shown = true;
                 requestAnimationFrame(draw);
                 var moving = typeof view.level === 'function';
                 if (!moving) at = now;
@@ -1278,7 +1280,8 @@
             var m = { stage: stage, mp: mp, btn: btn, gain: null, on: false };
             _deckMeters.push(m);
             btn.addEventListener('click', function(e) { e.stopPropagation(); startMeters(); m.on = !m.on; if (m.gain) m.gain.gain.value = m.on ? 1 : 0; btn.textContent = m.on ? 'Mute' : 'Listen'; btn.classList.toggle('on', m.on); });
-            if (_audioCtx) startMeters();
+            // Browsers let a page read sound only after a click (any click starts it); the a™ app straight away
+            if (_audioCtx || window.laApp) startMeters();
         }
         function startMeters() {
             try { _audioCtx = _audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (_audioCtx.state === 'suspended') _audioCtx.resume(); } catch (_) { return; }
