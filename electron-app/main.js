@@ -248,7 +248,10 @@ if (!app.requestSingleInstanceLock()) {
       // and the Copy buttons (stream URL and key) writing to the clipboard
       cb((permission === 'media' || permission === 'clipboard-sanitized-write') && onSite(details.requestingUrl || wc.getURL()))
     })
-    session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => (permission === 'media' || permission === 'clipboard-sanitized-write') && origin === SITE)
+    // The check comes with the origin written as "https://local-assets.com/" (or only the frame's address):
+    // compared as origins, or the page sees no device names and can't find the mixer it links
+    session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) => (permission === 'media' || permission === 'clipboard-sanitized-write')
+      && [origin, details && details.securityOrigin, details && details.requestingUrl, wc && wc.getURL()].some(u => u && onSite(u)))
     buildMenu()
     // The signed-in session's token, from the site's own storage in the window
     const getToken = () => win && !win.isDestroyed() && onSite(win.webContents.getURL()) ? win.webContents.executeJavaScript(`(function () { try { return (JSON.parse(localStorage.getItem('la_admin') || 'null') || {}).webToken || '' } catch (e) { return '' } })()`).catch(() => '') : Promise.resolve('')
