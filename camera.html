@@ -1457,7 +1457,7 @@
             function paintPri() {
                 box.innerHTML = list.map(function(c, i) {
                     var hint = i === 0 ? share[0] : i === list.length - 1 ? share[3] : i === 1 ? share[1] : share[2];
-                    return '<div class="pri-row"><span class="pri-n">' + String(i + 1).padStart(2, '0') + '</span>' +
+                    return '<div class="pri-row" data-id="' + esc(c.id) + '"><span class="pri-n">' + String(i + 1).padStart(2, '0') + '</span>' +
                         '<span class="pri-name">' + esc(c.name) + '<small>' + hint + (c.main ? ' · main camera' : '') + '</small></span>' +
                         '<button type="button" class="pri-mv" data-i="' + i + '" data-d="-1" aria-label="Move ' + esc(c.name) + ' up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
                         '<button type="button" class="pri-mv" data-i="' + i + '" data-d="1" aria-label="Move ' + esc(c.name) + ' down"' + (i === list.length - 1 ? ' disabled' : '') + '>↓</button></div>';
@@ -1467,7 +1467,18 @@
                 var b = e.target.closest('.pri-mv'); if (!b) return;
                 var i = +b.dataset.i, j = i + (+b.dataset.d);
                 if (j < 0 || j >= list.length) return;
+                // The two cards slide into their new places (each starts where it was, then moves)
+                var before = {}; box.querySelectorAll('.pri-row').forEach(function(r) { before[r.dataset.id] = r.getBoundingClientRect().top; });
                 var t = list[i]; list[i] = list[j]; list[j] = t; paintPri();
+                var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (!still) box.querySelectorAll('.pri-row').forEach(function(r) {
+                    var dy = (before[r.dataset.id] || 0) - r.getBoundingClientRect().top;
+                    if (!dy || !r.animate) return;
+                    var moved = r.dataset.id === t.id;
+                    r.animate([{ transform: 'translateY(' + dy + 'px)' + (moved ? ' scale(1.02)' : ''), boxShadow: moved ? '0 10px 28px rgba(0,0,0,.35)' : 'none' },
+                        { transform: 'none', boxShadow: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+                    if (moved) { r.style.position = 'relative'; r.style.zIndex = '1'; setTimeout(function() { r.style.zIndex = ''; }, 300); }
+                });
                 var f = box.querySelector('.pri-mv[data-i="' + j + '"][data-d="' + b.dataset.d + '"]') || box.querySelector('.pri-mv[data-i="' + j + '"]:not([disabled])'); if (f) f.focus();
             });
             paintPri();
