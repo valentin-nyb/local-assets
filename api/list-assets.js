@@ -3,6 +3,10 @@ import { getWebSessionAuth, getVenuesConfig, getMuxAuthForVenue, isAdminVenue, p
 import { listThumbnailAssets } from './_thumbnails.js';
 import crypto from 'crypto';
 
+// A set streamed outside a session (api/_camera-recording.js): kept 7 days, shown only in Camera Control
+// (Not saved) until someone names who played. Never in Distribution History.
+const unsaved = a => /\sUNSAVED RECORDING$/.test(artistOf(a));
+
 // Every asset in a Mux environment. The first page comes alone; if it's full, the next pages are fetched
 // four at a time instead of one after another.
 async function muxAllAssets(auth) {
@@ -34,7 +38,7 @@ async function sharedSets(session) {
     if (!auth) return [];
     const [videos, thumbs] = await Promise.all([muxAllAssets(auth), listThumbnailAssets(slug).catch(() => [])]);
     const name = names[slug + '|' + vs[0].member.owner];
-    return videos.concat(thumbs).filter(a => vs.some(v => memberSees(v.member, artistOf(a)))).map(a => ({ ...a, _venue: slug, _venueName: name, _shared: true }));
+    return videos.filter(a => !unsaved(a)).concat(thumbs).filter(a => vs.some(v => memberSees(v.member, artistOf(a)))).map(a => ({ ...a, _venue: slug, _venueName: name, _shared: true }));
   }));
   const out = lists.flat();
   if (out.length) console.log('[list-assets] shared sets', session.venueSlug, Object.keys(bySlug).length, 'accounts', out.length, 'assets');
@@ -67,7 +71,7 @@ export default async function handler(req, res) {
       const tag = a => ({ ...a, _venue: slug, _venueName: cfg.name || slug });
       try {
         const [videos, thumbs] = await Promise.all([muxAllAssets(getMuxAuthForVenue({ slug, ...cfg })), listThumbnailAssets(slug).catch(() => [])]);
-        return videos.concat(thumbs).map(tag);
+        return videos.filter(a => !unsaved(a)).concat(thumbs).map(tag);
       } catch (e) { console.error('[list-assets] admin view', slug, e.message); return []; }
     }));
     for (const l of lists) out.push(...l);
@@ -104,7 +108,7 @@ export default async function handler(req, res) {
         muxAllAssets(session.muxAuth),
         session.venueSlug ? listThumbnailAssets(session.venueSlug).catch(e => { console.error('[list-assets] thumbnail list failed:', e.message); return []; }) : [],
       ]);
-      allAssets = videos.concat(thumbs);
+      allAssets = videos.filter(a => !unsaved(a)).concat(thumbs);
     } catch (e) {
       if (e.status) { console.error('[list-assets] Mux error', e.status, e.body); return res.status(e.status).json({ error: e.body || e.message }); }
       throw e;

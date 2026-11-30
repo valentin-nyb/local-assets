@@ -2,7 +2,7 @@ import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
 import { getWebSessionAuth, memberSees, platformAdmins, labelUploads } from './_venues.js';
 import { nameResolver } from './_names.js';
-import { listAllAssets, venueAuth } from './_verticals.js';
+import { venueAuth, startAudioOnly } from './_verticals.js';
 import { UNSAVED_KEY } from './_camera-recording.js';
 
 // Editable session details (name, venue and record label) for Distribution History.
@@ -24,6 +24,48 @@ export default async function handler(req, res) {
   const key = `session_meta:${slug}`;
 
   try {
+    // ── Sets streamed outside a session (Camera Control, Not saved): list, save under who played, or delete ──
+    if ((req.method === 'GET' && req.query?.unsaved) || ['saveUnsaved', 'dropUnsaved'].includes((req.body || {}).action)) {
+      if (session.member) return res.status(req.method === 'GET' ? 200 : 403).json(req.method === 'GET' ? { recordings: [] } : { error: 'Only the account can do this' });
+      const auth = venueAuth(slug);
+      if (!auth) return res.status(200).json({ recordings: [] });
+      const mux = (path, init = {}) => fetch('https://api.mux.com' + path, { ...init, headers: { Authorization: auth, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000) })
+        .then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error('Cloud Storage ' + r.status); e.status = r.status; throw e; } return b.data; });
+      const info = a => { try { const o = JSON.parse(a.passthrough || ''); return /\sUNSAVED RECORDING$/.test(String(o.artist || '')) ? o : null; } catch { return null; } };
+      const ids = await withRedis(r => r.zRangeWithScores(UNSAVED_KEY, 0, -1)).then(l => l.filter(x => x.value.startsWith(slug + '|')).map(x => ({ id: x.value.slice(slug.length + 1), until: x.score })));
+      if (req.method === 'GET') {
+        const recordings = [];
+        for (const { id, until } of ids.slice(0, 40)) {
+          const a = await mux(`/video/v1/assets/${encodeURIComponent(id)}`).catch(e => e.status === 404 ? null : undefined);
+          if (a === null) { await withRedis(r => r.zRem(UNSAVED_KEY, `${slug}|${id}`)); continue; }
+          const o = a && info(a); if (!o) continue;
+          recordings.push({ id, name: String(o.artist).replace(/\s+UNSAVED RECORDING$/, ''), audio: o.camera === 'AUDIO', at: Number(o.at) || Number(a.created_at) * 1000, duration: Number(a.duration) || 0, until });
+        }
+        recordings.sort((x, y) => y.at - x.at);
+        return res.status(200).json({ recordings });
+      }
+      const body = req.body;
+      const chosen = (Array.isArray(body.ids) ? body.ids : [body.id]).map(String).filter(id => ids.some(x => x.id === id)).slice(0, 12);
+      if (!chosen.length) return res.status(404).json({ error: 'Recording not found' });
+      const to = clean(body.artist, 60).toUpperCase();
+      if (body.action === 'saveUnsaved' && (!to || /UNSAVED RECORDING$/.test(to))) return res.status(400).json({ error: 'Add who played' });
+      for (const id of chosen) {
+        const a = await mux(`/video/v1/assets/${encodeURIComponent(id)}`);
+        const o = info(a); if (!o) continue;   // already saved or renamed: left as it is
+        if (body.action === 'dropUnsaved') {
+          await mux(`/video/v1/assets/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(e => { if (e.status !== 404) throw e; });
+          console.log('[session-meta] unsaved recording deleted', slug, o.artist, id);
+        } else {
+          const passthrough = JSON.stringify({ ...o, artist: to });
+          await mux(`/video/v1/assets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ passthrough }) });
+          // The decks: their audio-only copy, as for any session (the set's HQ AUDIO)
+          if (o.camera === 'AUDIO') await startAudioOnly(slug, { ...a, passthrough }).catch(e => console.error('[session-meta] audio only', id, e.message));
+          console.log('[session-meta] unsaved recording saved', slug, o.artist, '→', to, id);
+        }
+        await withRedis(r => r.zRem(UNSAVED_KEY, `${slug}|${id}`));
+      }
+      return res.status(200).json({ ok: true });
+    }
     if (req.method === 'GET') {
       // A venue or label saved by name reads as that account's current name (it may have been renamed since)
       const [raw, nowName] = await withRedis(r => Promise.all([r.hGetAll(key), nameResolver(r, slug).catch(() => t => t)]));
@@ -53,26 +95,7 @@ export default async function handler(req, res) {
     const artist = clean(body.artist, 80).toUpperCase();
     const date = String(body.date || '');
     if (!artist || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid session' });
-    let field = `${artist}|${date}`;
-    // A set streamed outside a session ("MAIN FLOOR UNSAVED RECORDING", api/_camera-recording.js): naming who
-    // played makes it their session, kept for good. Only that recording's files (this name and date) change.
-    if (body.newArtist && /\sUNSAVED RECORDING$/.test(artist)) {
-      const to = clean(body.newArtist, 60).toUpperCase();
-      if (!to || /UNSAVED RECORDING$/.test(to)) return res.status(400).json({ error: 'Add who played' });
-      const auth = venueAuth(slug);
-      if (!auth) return res.status(500).json({ error: 'No Cloud Storage for this account' });
-      const mine = (await listAllAssets(auth)).filter(a => { try { const o = JSON.parse(a.passthrough || ''); return String(o.artist || '').toUpperCase().trim() === artist && o.date === date; } catch { return false; } });
-      if (!mine.length) return res.status(404).json({ error: 'Recording not found' });
-      for (const a of mine) {
-        const o = JSON.parse(a.passthrough);
-        const r = await fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(a.id)}`, { method: 'PATCH', headers: { Authorization: auth, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ passthrough: JSON.stringify({ ...o, artist: to }) }), signal: AbortSignal.timeout(15000) });
-        if (!r.ok) throw new Error('Cloud Storage ' + r.status);
-        await withRedis(rd => rd.zRem(UNSAVED_KEY, `${slug}|${a.id}`));
-      }
-      console.log('[session-meta] unsaved recording named', slug, artist, '→', to, mine.length, 'file(s)');
-      field = `${to}|${date}`;
-    }
+    const field = `${artist}|${date}`;
     const old = await withRedis(r => r.hGet(key, field)).then(v => { try { return JSON.parse(v || '{}') || {}; } catch { return {}; } });
     // Where the Overview banner is cut (dragged on the banner): 0 the top of the frame, 100 the bottom
     if (body.action === 'banner') {
@@ -91,7 +114,7 @@ export default async function handler(req, res) {
     };
     if (old.bannerY != null) meta.bannerY = old.bannerY;   // kept when the name or venue changes
     await withRedis(r => (meta.title || meta.venue || meta.label || meta.date || meta.bannerY != null) ? r.hSet(key, field, JSON.stringify(meta)) : r.hDel(key, field));
-    return res.status(200).json({ key: field, meta, artist: field.split('|')[0] });
+    return res.status(200).json({ key: field, meta });
   } catch (e) {
     console.error('[session-meta]', e.message);
     return res.status(500).json({ error: 'Could not save' });
