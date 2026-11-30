@@ -245,9 +245,10 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.themeSource = 'dark'      // a dark title bar, like the site
     // Camera and microphone (the live preview in Camera Control) only for local-assets.com; nothing else
     session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
-      cb(permission === 'media' && onSite(details.requestingUrl || wc.getURL()))
+      // and the Copy buttons (stream URL and key) writing to the clipboard
+      cb((permission === 'media' || permission === 'clipboard-sanitized-write') && onSite(details.requestingUrl || wc.getURL()))
     })
-    session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => permission === 'media' && origin === SITE)
+    session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => (permission === 'media' || permission === 'clipboard-sanitized-write') && origin === SITE)
     buildMenu()
     // The signed-in session's token, from the site's own storage in the window
     const getToken = () => win && !win.isDestroyed() && onSite(win.webContents.getURL()) ? win.webContents.executeJavaScript(`(function () { try { return (JSON.parse(localStorage.getItem('la_admin') || 'null') || {}).webToken || '' } catch (e) { return '' } })()`).catch(() => '') : Promise.resolve('')

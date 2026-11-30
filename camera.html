@@ -37,7 +37,7 @@
     <link rel="stylesheet" href="styles/theme.css?v=54">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
-    <script src="/la-dialogs.js?v=8"></script>
+    <script src="/la-dialogs.js?v=9"></script>
     <script src="/la-media.js?v=5"></script>
     <script src="/la-djframe.js?v=4"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
@@ -1895,7 +1895,7 @@
                         'EOF\nlaunchctl unload ~/Library/LaunchAgents/com.local-assets.relay.plist 2>/dev/null; launchctl load ~/Library/LaunchAgents/com.local-assets.relay.plist';
                     document.getElementById('rl-key').innerHTML = '<p class="rl-label">Paste into Terminal on the venue computer. The key is shown only once.</p><pre class="rl-cmd" id="rl-cmd"></pre><button type="button" class="cam-btn ghost" id="rl-copy">Copy command</button>';
                     document.getElementById('rl-cmd').textContent = cmd;
-                    document.getElementById('rl-copy').addEventListener('click', function() { var t = this; navigator.clipboard.writeText(cmd).then(function() { t.textContent = 'Copied'; }); });
+                    document.getElementById('rl-copy').addEventListener('click', function() { var t = this; laCopy(cmd, t).then(function(ok) { if (ok) t.textContent = 'Copied'; }); });
                     b.textContent = 'Make a new relay key';
                     _relay = Object.assign({}, _relay, { set: true }); paintRelay();
                 } catch (e) { document.getElementById('rl-error').textContent = 'Could not make the key: ' + e.message; }
@@ -2421,7 +2421,8 @@
                 if (qrBox) loadQr().then(function(qrcode) { var q = qrcode(0, 'L'); q.addData(larix); q.make(); qrBox.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }).catch(function() { qrBox.textContent = 'QR code unavailable'; });
                 document.querySelectorAll('[data-copy]').forEach(function(b) {
                     b.addEventListener('click', function() {
-                        navigator.clipboard.writeText(b.dataset.copy).then(function() {
+                        laCopy(b.dataset.copy, b).then(function(ok) {
+                            if (!ok) { laToast('Couldn\u2019t copy. Select the text and press \u2318C.'); return; }
                             var icon = b.querySelector('iconify-icon'); icon.setAttribute('icon', 'solar:check-circle-linear');
                             setTimeout(function() { icon.setAttribute('icon', 'solar:copy-linear'); }, 1500);
                         });

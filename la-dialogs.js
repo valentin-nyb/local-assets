@@ -218,6 +218,21 @@
     });
   };
 
+  // Copy text from a click: the copy command first (it works straight away inside the click, also in the a™ app
+  // and inside a dialog: the box is put next to the button); the clipboard API only when that fails, as it can
+  // wait on a permission and never answer. Resolves true once copied.
+  window.laCopy = function (text, near) {
+    text = String(text == null ? '' : text);
+    var t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+    var host = (near && near.parentNode) || document.body, was = document.activeElement;
+    host.appendChild(t); t.focus(); t.select(); t.setSelectionRange(0, text.length);
+    var ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+    t.remove(); try { if (was && was.focus) was.focus(); } catch (_) {}
+    if (ok) return Promise.resolve(true);
+    try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; }); } catch (_) {}
+    return Promise.resolve(false);
+  };
+
   // Shortcut keys in the pages' own boxes: ⌘ ↩ presses the button that goes ahead (the form's submit button, else
   // its primary button), Esc presses Cancel / Close / Done. The keys are shown on those buttons (not on touch screens).
   (function () {
