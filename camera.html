@@ -1243,11 +1243,12 @@
                 // Scaled to the loudest of the last ~10 s, as Voice Memos does: a quiet input (a low mixer output)
                 // still shows its shape; 36 dB under that peak is the flat line
                 var top_ = 0; for (var j = Math.max(0, hist.length - 250); j < hist.length; j++) if (hist[j] > top_) top_ = hist[j];
-                var span = 36 / 80, lo = Math.max(0, top_ - span);
+                // Never below −66 dB: an input's own hiss with no music playing stays the flat line, not bars
+                var FLOOR = 14 / 80, span = 36 / 80, lo = Math.max(FLOOR, top_ - span);
                 for (var k = hist.length - 1, n = 0; k >= 0; k--, n++) {
                     var x = P - (n + frac) * WAVE_GAP;
                     if (x < -2) break;
-                    var rel = top_ > 0.05 ? Math.max(0, (hist[k] - lo) / span) : 0;
+                    var rel = Math.max(0, Math.min(1, (hist[k] - lo) / span));
                     var h = Math.max(2, Math.pow(rel, 1.6) * amp * 2);
                     ctx.fillRect(x - 0.75, mid - h / 2, 1.5, h);
                 }
