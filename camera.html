@@ -79,6 +79,9 @@
         .cam-bars::after { content:""; position:absolute; left:0; right:0; bottom:0; height:22%; background:linear-gradient(90deg, #00214c 0 18%, #fff 0 36%, #32006a 0 54%, #131313 0 72%, #090909 0 81%, #1d1d1d 0); }
         .cam-bars span { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%); display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font:600 11px 'JetBrains Mono', monospace; letter-spacing:.12em; white-space:nowrap; }
         .cam-bars i { width:7px; height:7px; border-radius:50%; background:#ef4444; animation:camBlink 1.2s ease-in-out infinite; }
+        .cam-bars span { text-transform:uppercase; }
+        /* Standby: nothing is trying to send yet (amber, still, like the header's STANDBY) */
+        .cam-bars.standby i { background:#f5a524; animation:none; }
         @keyframes camBlink { 50% { opacity:.25; } }
         .cam-meta { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; }
         .cam-label { font-family:'JetBrains Mono',monospace; font-size:10px; text-transform:uppercase; letter-spacing:.15em; color:var(--la-text-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -1362,7 +1365,26 @@
         // Broadcast colour bars: what a camera shows until its picture arrives (live, waiting, or starting)
         // Decks on an iPad or phone: the card is drawn again when it comes or goes, starts recording or sound starts
         function hereKey(c) { var h = c.here; return h ? [h.state, h.device, h.input, h.artist, h.level > -60] : null; }
-        function camBars(text) { return '<div class="cam-bars"><span><i></i>' + esc(text) + '</span></div>'; }
+        function camBars(text, cls) { return '<div class="cam-bars' + (cls ? ' ' + cls : '') + '"><span><i></i>' + esc(text) + '</span></div>'; }
+        // An offline camera: Connecting only while a Mac running a™ is actually starting or sending it, or while a
+        // session or the calendar is recording and waits for it; otherwise it's on standby
+        function camWait(c) {
+            if (!c) return { text: 'Standby', cls: 'standby' };
+            var st = [], l = (_mac && _mac.links && _mac.links[c.id]); if (l) st.push(l.state);
+            (_rmacs || []).forEach(function(m) { var x = m.online && m.links && m.links[c.id]; if (x) st.push(x.state); });
+            if (st.some(function(s) { return s === 'starting' || s === 'sending'; })) return { text: 'Connecting…', cls: '' };
+            if (c.manual || c.inSession || (_calSched && _calSched.open && c.followCalendar !== false && !c.ended)) return { text: 'Waiting for the camera', cls: '' };
+            return { text: 'Standby', cls: 'standby' };
+        }
+        function waitBars(c) { var w = camWait(c); return camBars(w.text, w.cls); }
+        // Keep the offline cards' words current as a™ starts or stops sending
+        setInterval(function() {
+            document.querySelectorAll('.cam-stage[data-wait] .cam-bars').forEach(function(b) {
+                var stage = b.closest('.cam-stage'), c = _cams.find(function(x) { return x.id === stage.dataset.cam; }), w = camWait(c);
+                b.classList.toggle('standby', w.cls === 'standby');
+                var sp = b.querySelector('span'); if (sp && sp.lastChild && sp.lastChild.nodeType === 3 && sp.lastChild.nodeValue !== w.text) sp.lastChild.nodeValue = w.text;
+            });
+        }, 1500);
         // A live camera: colour bars until the picture actually plays (instead of Mux's own placeholder)
         function livePlayer(stage, pid, fit, extra) {
             stage.innerHTML = camBars('LIVE · Connecting…');
@@ -1434,8 +1456,8 @@
                 livePlayer(stage, c.playbackId, 'cover', '');
             } else {
                 // A missing stream: just the colour bars (the badge already says Stream missing)
-                stage.innerHTML = c.status === 'missing' ? '<div class="cam-bars"></div>' : camBars('Connecting…');
-                if (c.status !== 'missing') webFrames(stage, c.id);
+                stage.innerHTML = c.status === 'missing' ? '<div class="cam-bars"></div>' : waitBars(c);
+                if (c.status !== 'missing') { stage.dataset.wait = '1'; webFrames(stage, c.id); }
             }
             card.querySelectorAll('[data-act]').forEach(function(b) {
                 b.addEventListener('click', function() {
@@ -1788,7 +1810,7 @@
                         misses = 0;
                         if (!img) { stage.innerHTML = '<img class="mac-live" alt=""><span class="mac-tag">Live picture · not recording</span>'; img = stage.querySelector('img'); }
                         img.src = f.src;
-                    } else if (img && ++misses > 3) { img = null; stage.innerHTML = camBars('Connecting…'); }
+                    } else if (img && ++misses > 3) { img = null; stage.innerHTML = waitBars(_cams.find(function(x) { return x.id === camId; })); }
                 }).catch(function() {}).then(function() { if (stage.isConnected && !stage.dataset.mac) setTimeout(tick, 1000); });
             };
             tick();
@@ -2179,11 +2201,11 @@
                 '</div>' +
                 (c.placeholder ? '' : '<p class="ctl-fine">' + (demo ? 'Example: nothing is sent. With a camera connected, each button moves or sets the real camera through the venue relay, from anywhere.' : 'Commands go to the camera through the venue relay. Keyboard: arrow keys to move, + and − to zoom.') + '</p>');
             var stage = body.querySelector('#ctl-stage');
-            if (inline && !c.picture) stage.innerHTML = camBars('Connecting…');
+            if (inline && !c.picture) stage.innerHTML = waitBars(c);
             else if (c.picture) stage.innerHTML = '<img alt="" src="' + esc(c.picture) + '" style="width:100%;height:100%;object-fit:cover">';
             else if (isLive) {
                 livePlayer(stage, c.playbackId, 'contain', '--controls:none;');
-            } else stage.innerHTML = camBars('Connecting…');
+            } else stage.innerHTML = waitBars(c);
 
             var msg = body.querySelector('#ctl-msg'), relayEl = body.querySelector('#ctl-relay');
             function relayState(online) {
