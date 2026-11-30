@@ -2,6 +2,8 @@ import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
 import { getWebSessionAuth, memberSees, platformAdmins, labelUploads } from './_venues.js';
 import { nameResolver } from './_names.js';
+import { listAllAssets, venueAuth } from './_verticals.js';
+import { UNSAVED_KEY } from './_camera-recording.js';
 
 // Editable session details (name, venue and record label) for Distribution History.
 // Stored per account in Redis hash session_meta:<venueSlug>, keyed "ARTIST|YYYY-MM-DD".
@@ -51,7 +53,26 @@ export default async function handler(req, res) {
     const artist = clean(body.artist, 80).toUpperCase();
     const date = String(body.date || '');
     if (!artist || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid session' });
-    const field = `${artist}|${date}`;
+    let field = `${artist}|${date}`;
+    // A set streamed outside a session ("MAIN FLOOR UNSAVED RECORDING", api/_camera-recording.js): naming who
+    // played makes it their session, kept for good. Only that recording's files (this name and date) change.
+    if (body.newArtist && /\sUNSAVED RECORDING$/.test(artist)) {
+      const to = clean(body.newArtist, 60).toUpperCase();
+      if (!to || /UNSAVED RECORDING$/.test(to)) return res.status(400).json({ error: 'Add who played' });
+      const auth = venueAuth(slug);
+      if (!auth) return res.status(500).json({ error: 'No Cloud Storage for this account' });
+      const mine = (await listAllAssets(auth)).filter(a => { try { const o = JSON.parse(a.passthrough || ''); return String(o.artist || '').toUpperCase().trim() === artist && o.date === date; } catch { return false; } });
+      if (!mine.length) return res.status(404).json({ error: 'Recording not found' });
+      for (const a of mine) {
+        const o = JSON.parse(a.passthrough);
+        const r = await fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(a.id)}`, { method: 'PATCH', headers: { Authorization: auth, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passthrough: JSON.stringify({ ...o, artist: to }) }), signal: AbortSignal.timeout(15000) });
+        if (!r.ok) throw new Error('Cloud Storage ' + r.status);
+        await withRedis(rd => rd.zRem(UNSAVED_KEY, `${slug}|${a.id}`));
+      }
+      console.log('[session-meta] unsaved recording named', slug, artist, '→', to, mine.length, 'file(s)');
+      field = `${to}|${date}`;
+    }
     const old = await withRedis(r => r.hGet(key, field)).then(v => { try { return JSON.parse(v || '{}') || {}; } catch { return {}; } });
     // Where the Overview banner is cut (dragged on the banner): 0 the top of the frame, 100 the bottom
     if (body.action === 'banner') {
@@ -70,7 +91,7 @@ export default async function handler(req, res) {
     };
     if (old.bannerY != null) meta.bannerY = old.bannerY;   // kept when the name or venue changes
     await withRedis(r => (meta.title || meta.venue || meta.label || meta.date || meta.bannerY != null) ? r.hSet(key, field, JSON.stringify(meta)) : r.hDel(key, field));
-    return res.status(200).json({ key: field, meta });
+    return res.status(200).json({ key: field, meta, artist: field.split('|')[0] });
   } catch (e) {
     console.error('[session-meta]', e.message);
     return res.status(500).json({ error: 'Could not save' });
