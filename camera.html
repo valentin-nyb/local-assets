@@ -74,6 +74,7 @@
         .cam-wave { position:absolute; inset:0; width:100%; height:100%; display:block; }
         .cam-audio.wave > span { position:absolute; left:14px; top:12px; z-index:1; }
         .cam-audio.wave ~ .cam-listen { top:10px; bottom:auto; }
+        .cam-wave-note { position:absolute; left:14px; right:14px; top:30px; z-index:1; font:500 11px/1.4 'Helvetica Neue', Helvetica, Arial, sans-serif; color:var(--la-warn); }
         .cam-bars { position:absolute; inset:0; background:linear-gradient(90deg, #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%, #00c000 0 57.14%, #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0); }
         .cam-bars::after { content:""; position:absolute; left:0; right:0; bottom:0; height:22%; background:linear-gradient(90deg, #00214c 0 18%, #fff 0 36%, #32006a 0 54%, #131313 0 72%, #090909 0 81%, #1d1d1d 0); }
         .cam-bars span { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%); display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font:600 11px 'JetBrains Mono', monospace; letter-spacing:.12em; white-space:nowrap; }
@@ -1283,7 +1284,7 @@
                 e.stopPropagation(); startMeters(); m.on = !m.on;
                 if (m.gain) m.gain.gain.value = m.on ? 1 : 0;
                 // No meter (the sound couldn't be routed through it): play or mute the stream itself
-                else { var el = m.el || innerMedia(m.mp); if (el) { el.muted = !m.on; if (m.on) el.play().catch(function() {}); } }
+                else { var el = m.el || innerMedia(m.mp); if (el) { el.muted = !m.on; if (m.on) el.play().catch(function(er) { deckNote(m.stage, 'The decks stream won\u2019t play: ' + (er && er.name)); }); } else deckNote(m.stage, 'Sound not readable: the player has no audio element'); }
                 btn.textContent = m.on ? 'Mute' : 'Listen'; btn.classList.toggle('on', m.on);
             });
             // Browsers let a page read sound only after a click (any click starts it); the a™ app straight away
@@ -1302,13 +1303,21 @@
             }
             return (mp.shadowRoot && mp.shadowRoot.querySelector('audio,video')) || mp.querySelector('audio,video') || null;
         }
+        // Why the decks' waveform can't move, said on the card (the sound otherwise fails without a word)
+        function deckNote(stage, text) {
+            var box = stage && stage.querySelector('.cam-audio'); if (!box) return;
+            var n = box.querySelector('.cam-wave-note');
+            if (!n) { n = document.createElement('small'); n.className = 'cam-wave-note'; box.appendChild(n); }
+            n.textContent = text;
+            console.warn('[decks]', text);
+        }
         function startMeters() {
             try { _audioCtx = _audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (_audioCtx.state === 'suspended') _audioCtx.resume(); } catch (_) { return; }
             _deckMeters = _deckMeters.filter(function(m) { return m.stage.isConnected; });
             _deckMeters.forEach(function(m) {
                 if (m.started) return;
                 var el = innerMedia(m.mp);   // the <audio> inside Video.js's element
-                if (!el) { if ((m.tries = (m.tries || 0) + 1) < 40) setTimeout(startMeters, 800); return; }
+                if (!el) { if ((m.tries = (m.tries || 0) + 1) < 40) setTimeout(startMeters, 800); else deckNote(m.stage, 'Sound not readable: the player has no audio element (' + (m.mp.tagName || '').toLowerCase() + ')'); return; }
                 m.el = el;
                 m.started = true;
                 try {
@@ -1317,7 +1326,7 @@
                     an.fftSize = 2048; an.smoothingTimeConstant = 0.75; g.gain.value = m.on ? 1 : 0;
                     src.connect(an); an.connect(g); g.connect(_audioCtx.destination);
                     m.gain = g; m.an = an;
-                    el.play().catch(function() {});
+                    el.play().catch(function(e) { deckNote(m.stage, 'The decks stream won\u2019t play: ' + (e && (e.name + ' ' + e.message))); });
                     var quietSince = 0, box = m.stage.querySelector('.cam-audio'), lbl = box && box.querySelector('span');
                     // The waveform takes the stream's real sound; no sound for 3 seconds: the stream has stopped
                     // (shown straight away, not when Mux catches up)
@@ -1328,7 +1337,7 @@
                         box.classList.toggle('silent', !!silent); if (lbl) lbl.textContent = silent ? 'Stream stopped · no sound' : 'Decks audio · live';
                         return v;
                     };
-                } catch (e) { console.warn('[decks] sound meter', e && e.message); m.failed = true; }
+                } catch (e) { m.failed = true; deckNote(m.stage, 'Sound not readable: ' + ((e && (e.name + ' ' + e.message)) || e)); }
             });
         }
         document.addEventListener('pointerdown', function first() { if (_deckMeters.length) startMeters(); }, { once: false, passive: true });
@@ -1792,7 +1801,10 @@
                         stage.innerHTML = '<video class="mac-live" autoplay muted playsinline></video><span class="mac-tag">This Mac · ' + esc(name) + '</span>';
                         stage.querySelector('video').srcObject = ms;
                     }
-                }).catch(function() { delete stage.dataset.mac; });
+                }).catch(function(e) {
+                    delete stage.dataset.mac;
+                    if (deck) deckNote(stage, 'This Mac: can\u2019t open ' + name + ' (' + ((e && (e.name + (e.message ? ': ' + e.message : ''))) || e) + ')');
+                });
             });
             // Let go of devices no card shows any more
             Object.keys(_macMedia).forEach(function(k) {
