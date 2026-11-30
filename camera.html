@@ -1724,6 +1724,26 @@
             renderMac();
             return true;
         }
+        // The Mac lists are redrawn every few seconds (a™'s state, other Macs' reports). Drawing the same thing again
+        // rebuilt every menu under the pointer: the click landed on a menu that was just replaced, so it took several
+        // tries. Now a list is only redrawn when something in it changed, and never while it's being used (a menu
+        // open or focused, or touched in the last 2 s); it catches up straight after.
+        function busyIn(el) {
+            if (!el) return false;
+            var a = document.activeElement;
+            return (a && a.tagName === 'SELECT' && el.contains(a)) || !!el.querySelector('select.las-open') || Date.now() - (el._touchAt || 0) < 2000;
+        }
+        function drawIn(el, html, again) {
+            if (!el || el._html === html) return false;
+            if (busyIn(el)) { clearTimeout(el._later); el._later = setTimeout(again, 2100); return false; }
+            el._html = html; el.innerHTML = html; return true;
+        }
+        ['pointerdown', 'focusin', 'keydown'].forEach(function(ev) {
+            document.addEventListener(ev, function(e) {
+                var t = e.target && e.target.closest && e.target.closest('#mac-rows, #rmac-wrap');
+                if (t) t._touchAt = Date.now();
+            }, true);
+        });
         async function renderMac() {
             if (!(window.laApp && window.laApp.mac)) return;
             var sec = document.getElementById('mac-section');
@@ -1750,15 +1770,14 @@
             if (macAutoLink(st, slots, venue)) return;
             // Not while a list is open (the browser's, or the site's own menu): redrawing the row under it
             // made the pick land on the old list, so it jumped back and needed a second click
-            var a = document.activeElement;
-            if (a && a.tagName === 'SELECT' && sec.contains(a) || sec.querySelector('select.las-open')) return;
+            if (busyIn(document.getElementById('mac-rows'))) { clearTimeout(renderMac._later); renderMac._later = setTimeout(renderMac, 2100); return; }
             sec.classList.remove('hidden');
             var d = st.devices, all = d.video.concat(d.audio);
             document.getElementById('mac-found').textContent = all.length ? 'Found on this Mac: ' + all.join(' · ') : 'Nothing plugged in yet. Connect a camera by USB, or the mixer\'s USB cable.';
             var sending = Object.keys(st.links).filter(function(id) { return st.links[id].state === 'sending'; }).length;
             var ms = document.getElementById('mac-state');
             ms.textContent = sending ? sending + ' sending' : ''; ms.className = 'deck-state' + (sending ? ' on' : '');
-            document.getElementById('mac-rows').innerHTML = slots.map(function(c) {
+            drawIn(document.getElementById('mac-rows'), slots.map(function(c) {
                 var l = _macBusy[c.id] ? { state: 'linking' } : st.links[c.id], deck = c.kind === 'audio';
                 // While linking, the devices just picked (not the old link)
                 var cur = _macBusy[c.id] || st.links[c.id] || {};
@@ -1774,7 +1793,7 @@
                           // a™ takes the sound from a wireless mic's receiver (DJI Mic and the like) while it's plugged in
                           (cur.sound && cur.sound !== cur.audio ? '<small style="color:var(--la-accent)">Using ' + esc(cur.sound) + ' while it\u2019s plugged in</small>' : '') + '</label>') +
                     macChip(l) + '</div>';
-            }).join('');
+            }).join(''), renderMac);
             macPreviews(st);
         }
         // A camera linked on a Mac with the a™ app sends its picture every few seconds: shown in its card on
@@ -1910,6 +1929,7 @@
             var video = (row.querySelector('[data-mac=video]') || {}).value || '', audio = (row.querySelector('[data-mac=audio]') || {}).value || '';
             // Let go of the list, or the row skips redrawing while it has focus and keeps saying Not linked
             if (e.target.blur) e.target.blur();
+            this._touchAt = 0;
             try {
                 if (kind === 'audio' ? !audio : !video) {
                     // Unlinked by hand: don't link that camera to this slot again by itself
@@ -2003,12 +2023,9 @@
                 // Offline, only while something is still linked on it
                 return m.online || slots.some(function(c) { return m.links[c.id]; });
             });
-            if (_adminAll || !slots.length || !macs.length) { wrap.innerHTML = ''; return; }
-            // Not while a list is open: the pick would land on the old list
-            var a = document.activeElement;
-            if (a && a.tagName === 'SELECT' && wrap.contains(a) || wrap.querySelector('select.las-open')) return;
+            if (_adminAll || !slots.length || !macs.length) { drawIn(wrap, '', renderRemoteMacs); return; }
             var ago = function(t) { var m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : fmtDay(t); };
-            wrap.innerHTML = macs.map(function(m) {
+            drawIn(wrap, macs.map(function(m) {
                 var d = m.devices || { video: [], audio: [] }, all = d.video.concat(d.audio);
                 var sending = slots.filter(function(c) { var l = m.links[c.id]; return l && l.state === 'sending'; }).length;
                 return '<section class="deck-section rmac" data-mac="' + esc(m.id) + '">' +
@@ -2032,7 +2049,7 @@
                                   (cur.sound && cur.sound !== cur.audio ? '<small style="color:var(--la-accent)">Using ' + esc(cur.sound) + ' while it\u2019s plugged in</small>' : '') + '</label>') +
                             chip + '</div>';
                     }).join('') + '</div></section>';
-            }).join('');
+            }).join(''), renderRemoteMacs);
         }
         document.getElementById('rmac-wrap').addEventListener('change', async function(e) {
             var row = e.target.closest('.mac-row'), sec = e.target.closest('.rmac');
@@ -2040,6 +2057,7 @@
             var mac = sec.dataset.mac, id = row.dataset.slot, kind = row.dataset.kind;
             var video = (row.querySelector('[data-mac=video]') || {}).value || '', audio = (row.querySelector('[data-mac=audio]') || {}).value || '';
             if (e.target.blur) e.target.blur();
+            this._touchAt = 0;   // the pick is made: show it straight away
             var off = kind === 'audio' ? !audio : !video;
             _rmacPend[mac + '/' + id] = off ? { video: '', audio: '', at: Date.now() } : { video: video, audio: audio, at: Date.now() };
             renderRemoteMacs();
