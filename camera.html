@@ -1745,10 +1745,18 @@
         async function macMedia(kind, name) {
             var k = kind + ':' + name;
             if (!_macMedia[k]) _macMedia[k] = (async function() {
+                // The page's names can differ a little from the app's (spacing, case, "Default - …", "(08bb:2902)"):
+                // the exact name first, then the same words, then one name inside the other. "Default" entries last.
+                var norm = function(x) { return String(x || '').toLowerCase().replace(/^(default|communications)\s*-\s*/, '').replace(/\([0-9a-f]{4}:[0-9a-f]{4}\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); };
+                var want = norm(name), seen = [];
                 var find = async function() {
-                    return (await navigator.mediaDevices.enumerateDevices()).find(function(d) {
-                        return d.kind === (kind === 'video' ? 'videoinput' : 'audioinput') && d.label && (d.label === name || d.label.indexOf(name) === 0);
-                    });
+                    var list = (await navigator.mediaDevices.enumerateDevices()).filter(function(d) { return d.kind === (kind === 'video' ? 'videoinput' : 'audioinput') && d.label; });
+                    seen = list.map(function(d) { return d.label; });
+                    var real = list.filter(function(d) { return d.deviceId !== 'default' && d.deviceId !== 'communications'; });
+                    return real.find(function(d) { return d.label === name; })
+                        || real.find(function(d) { return norm(d.label) === want; })
+                        || real.find(function(d) { var l = norm(d.label); return want && (l.indexOf(want) >= 0 || want.indexOf(l) >= 0); })
+                        || list.find(function(d) { return norm(d.label) === want; });
                 };
                 var dev = await find();
                 if (!dev) {   // labels show once the page may use the camera/microphone
@@ -1756,7 +1764,7 @@
                     t.getTracks().forEach(function(x) { x.stop(); });
                     dev = await find();
                 }
-                if (!dev) throw new Error('not found');
+                if (!dev) throw new Error('not found among ' + (seen.length ? seen.join(', ') : 'no inputs'));
                 return navigator.mediaDevices.getUserMedia(kind === 'video'
                     ? { video: { deviceId: { exact: dev.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } }
                     : { audio: { deviceId: { exact: dev.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
