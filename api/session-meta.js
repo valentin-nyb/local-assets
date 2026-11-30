@@ -2,7 +2,7 @@ import './_report.js';   // errors go to Rollbar
 import { createClient } from 'redis';
 import { getWebSessionAuth, memberSees, platformAdmins, labelUploads } from './_venues.js';
 import { nameResolver } from './_names.js';
-import { venueAuth, startAudioOnly } from './_verticals.js';
+import { venueAuth, startAudioOnly, listAllAssets } from './_verticals.js';
 import { UNSAVED_KEY } from './_camera-recording.js';
 
 // Editable session details (name, venue and record label) for Distribution History.
@@ -64,6 +64,28 @@ export default async function handler(req, res) {
         }
         await withRedis(r => r.zRem(UNSAVED_KEY, `${slug}|${id}`));
       }
+      return res.status(200).json({ ok: true });
+    }
+    // ── Which camera's recording is a session's 4K long form ("MASTER"): the chosen one takes it, the one that
+    // had it gets its camera's name back. Only this session's camera recordings (this artist and date) change.
+    if (req.method === 'POST' && (req.body || {}).action === 'setMain') {
+      if (session.member) return res.status(403).json({ error: 'Only the account can do this' });
+      const b = req.body, artist = clean(b.artist, 80).toUpperCase(), date = String(b.date || ''), id = String(b.assetId || '');
+      const auth = venueAuth(slug);
+      if (!auth || !artist || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid session' });
+      const SUB = ['AUDIO', 'SOCIAL', 'SOCIALRAW', 'THUMB'];
+      const pt = a => { try { const o = JSON.parse(a.passthrough || ''); return o && typeof o === 'object' ? o : null; } catch { return null; } };
+      const mine = (await listAllAssets(auth)).filter(a => { const o = pt(a); return o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date
+        && !SUB.includes(String(o.camera || 'MASTER').toUpperCase()) && (a.tracks || []).some(t => t.type === 'video'); });
+      const pick = mine.find(a => a.id === id);
+      if (!pick) return res.status(404).json({ error: 'That camera isn\u2019t in this session' });
+      const cams = await withRedis(r => r.get(`cameras:${slug}`)).then(v => { try { return JSON.parse(v || '[]'); } catch { return []; } });
+      const nameOf = a => (cams.find(c => c.streamId && c.streamId === a.live_stream_id)?.name || 'CAMERA').toUpperCase().replace(/\s*\/\/\s*/g, ' - ').replace(/[^A-Z0-9 \-]/g, '').trim().slice(0, 30) || 'CAMERA';
+      const patch = (a, camera) => fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(a.id)}`, { method: 'PATCH', headers: { Authorization: auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passthrough: JSON.stringify({ ...pt(a), camera }) }), signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw new Error('Cloud Storage ' + r.status); });
+      for (const a of mine) if (a !== pick && String(pt(a).camera || 'MASTER').toUpperCase() === 'MASTER') await patch(a, nameOf(a));
+      await patch(pick, 'MASTER');
+      console.log('[session-meta] main camera', slug, artist, date, '→', nameOf(pick), pick.id);
       return res.status(200).json({ ok: true });
     }
     if (req.method === 'GET') {

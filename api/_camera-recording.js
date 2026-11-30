@@ -121,7 +121,9 @@ export async function processCameraRecording(event) {
     // The decks' sound is saved as each session's HQ AUDIO; it isn't one of the cameras
     const isAudio = cam.kind === 'audio';
     const recording = cams.filter(c => c.streamId && c.kind !== 'audio');
-    const camLabel = isAudio ? 'AUDIO' : recording[0]?.streamId === streamId ? 'MASTER' : camName.replace(/\s*\/\/\s*/g, ' - ').replace(/[^A-Z0-9 \-]/g, '').trim().slice(0, 30) || 'CAMERA';
+    // The main camera (chosen in Camera Control, else CAM 01) records the 4K long form ("MASTER")
+    const mainCam = recording.find(c => c.main) || recording[0];
+    const camLabel = isAudio ? 'AUDIO' : mainCam?.streamId === streamId ? 'MASTER' : camName.replace(/\s*\/\/\s*/g, ' - ').replace(/[^A-Z0-9 \-]/g, '').trim().slice(0, 30) || 'CAMERA';
     const multi = !isAudio && recording.length >= 2;
     const startMs = Number(asset.created_at) * 1000;
     // The moment the first frame came in (Mux's recording times), more exact than when the asset was made

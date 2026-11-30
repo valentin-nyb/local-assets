@@ -232,6 +232,8 @@ export default async function handler(req, res) {
           }
           if (typeof body.followCalendar === 'boolean') cam.followCalendar = body.followCalendar;
           if (typeof body.sleepBetween === 'boolean') cam.sleepBetween = kind === 'obsbot' && body.sleepBetween;
+          // The main camera: its recording is each session's 4K long form (one at a time; the decks never)
+          if (typeof body.main === 'boolean') { if (body.main && kind !== 'audio') cams.forEach(c => { c.main = c === cam; }); else cam.main = false; }
           await redis.set(key(slug), JSON.stringify(cams));
           return res.status(200).json({ camera: cam });
         }
@@ -254,6 +256,7 @@ export default async function handler(req, res) {
         // Open straight away: live in Camera Control once connected; only sessions are kept (api/_cam-sessions.js)
         await redis.set(`cam_sched:${stream.id}`, 'enabled');
         await redis.set(managedKey(stream.id), '1');
+        if (body.main === true && kind !== 'audio') { cams.forEach(c => { c.main = false; }); cam.main = true; }
         cams.push(cam);
         await redis.set(key(slug), JSON.stringify(cams));
         await redis.hSet(STREAM_MAP, cam.streamId, slug);

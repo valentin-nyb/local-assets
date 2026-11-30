@@ -2395,6 +2395,7 @@
                 '<label>Name<input name="name" maxlength="40" required placeholder="Main floor" value="' + esc(c && c.name) + '"></label>' +
                 '<label class="cam-obsbot-only">NDI source name<input name="ndiName" maxlength="80" placeholder="OBSBOT-TAIL2 (MAIN FLOOR)" value="' + esc(c && c.ndiName) + '"><small>As shown in the OBSBOT app or NDI Studio Monitor.</small></label>' +
                 '<label class="cam-obsbot-only">IP address<input name="ip" maxlength="70" placeholder="192.168.1.50" value="' + esc(c && c.ip) + '"><small>The camera\'s address on the venue network. Needed for Control.</small></label>' +
+                '<label class="cam-check cam-not-audio"><input type="checkbox" name="main"' + (c && (c.main || (!_cams.some(function(x) { return x.main; }) && _cams.filter(function(x) { return !x.external && x.kind !== 'audio'; })[0] === c)) ? ' checked' : '') + '><span>Main camera<small>Its recording is each session\u2019s 4K long form, and it leads the Overview banner.</small></span></label>' +
                 '<label class="cam-check"><input type="checkbox" name="followCalendar"' + (!c || c.followCalendar !== false ? ' checked' : '') + '><span>Start and stop with the calendar<small>Records each set, 2 minutes either side.</small></span></label>' +
                 '<label class="cam-check cam-obsbot-only"><input type="checkbox" name="sleepBetween"' + (c && c.sleepBetween ? ' checked' : '') + '><span>Sleep between sets<small>Wakes 30 minutes before each set in the calendar and goes to standby after. Needs the IP address, VISCA over IP and the venue relay; keep the camera on PoE.</small></span></label>' +
                 (c ? '' : '<div class="cam-obsbot-only cam-howto">' +
@@ -2433,6 +2434,7 @@
                 var k = form.kind.value, other = k === 'other';
                 form.querySelectorAll('.cam-obsbot-only').forEach(function(el) { el.hidden = k !== 'obsbot'; }); form.querySelectorAll('.cam-other-only').forEach(function(el) { el.hidden = !other; });
                 form.querySelectorAll('.cam-audio-only').forEach(function(el) { el.hidden = k !== 'audio'; });
+                form.querySelectorAll('.cam-not-audio').forEach(function(el) { el.hidden = k === 'audio'; });
                 form.querySelectorAll('.cam-mac-only').forEach(function(el) { el.hidden = k !== 'mac'; });
                 var sb = form.querySelector('[type=submit]'); if (sb && !c) sb.disabled = k === 'mac' && !inApp;
                 var sub = form.querySelector('[type=submit]'); if (sub && !c) sub.textContent = k === 'audio' ? 'Add decks audio' : 'Add camera';
@@ -2469,7 +2471,7 @@
                 var k = form.kind.value;
                 var macVid = form.macVideo ? form.macVideo.value : '', macAud = form.macAudio ? form.macAudio.value : '', mixer = form.macMixer ? form.macMixer.value : '';
                 if (k === 'mac' && !macVid) { document.getElementById('cam-form-error').textContent = 'Choose the camera plugged into this Mac.'; btn.disabled = false; btn.textContent = 'Add camera'; return; }
-                camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: k === 'mac' ? 'other' : k, model: k === 'mac' ? 'This Mac' : form.model.value, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked })
+                camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: k === 'mac' ? 'other' : k, model: k === 'mac' ? 'This Mac' : form.model.value, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked, main: k === 'audio' ? false : form.main.checked })
                     .then(async function(d) {
                         // On this Mac, or the decks' mixer on this Mac: linked straight away, the app streams it
                         var linkKind = !c && k === 'mac' ? 'camera' : !c && k === 'audio' && mixer ? 'audio' : '';

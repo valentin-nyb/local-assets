@@ -41,7 +41,7 @@ export default async function handler(req, res) {
     // In Camera Control's order (CAM 01 first): the dashboard banner shows the first one live
     const order = new Map(cams.map((c, i) => [c.streamId, i]));
     return all.filter(s => byId.has(s.id)).sort((a, b) => order.get(a.id) - order.get(b.id))
-      .map(s => ({ ...s, name: byId.get(s.id).name || s.name, kind: byId.get(s.id).kind || '', recording: rec[s.id] !== false }));
+      .map(s => ({ ...s, name: byId.get(s.id).name || s.name, kind: byId.get(s.id).kind || '', main: !!byId.get(s.id).main, recording: rec[s.id] !== false }));
   };
   const [cameras, clips] = await Promise.all([
     session.muxAuth && session.venueSlug
