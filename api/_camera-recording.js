@@ -14,9 +14,7 @@ const MIN_SET_SEC = 60;   // artist changes closer together than this are merged
 // Shortest recording that becomes a session: anything shorter is a reconnect fragment (mux-webhook.js
 // deletes those under 15 s). A session made with Create a session can be short.
 const MIN_RECORDING_SEC = 15;
-// Streamed outside every session: kept 7 days when at least this long (see processCameraRecording)
-const UNSAVED_MIN_SEC = 5 * 60;
-const UNSAVED_KEEP_MS = 7 * 86400e3;
+// Recordings kept for a while as "<CAMERA> UNSAVED RECORDING" (no longer made: only sessions are kept)
 export const UNSAVED_KEY = 'cam_unsaved';   // zset "slug|assetId" → when it's deleted if still unsaved
 
 // Unsaved recordings past their 7 days: deleted, but only while still named "… UNSAVED RECORDING" (renamed to
@@ -131,16 +129,8 @@ export async function processCameraRecording(event) {
     // Cameras stay live between sessions: what was streamed outside every session isn't kept
     const inSess = await sessionSeconds(redis, streamId, startMs, startMs + duration * 1000);
     if (inSess !== null && inSess < MIN_RECORDING_SEC) {
-      // A set played while no session was running (stopped by mistake, or never started) must not be lost:
-      // anything of 5 minutes or more is kept 7 days in Distribution History as "<CAMERA> UNSAVED RECORDING",
-      // to rename to the artist (it's then kept for good) or delete. Shorter streams are tests: deleted.
-      if (duration >= UNSAVED_MIN_SEC) {
-        await muxReq(auth, `/video/v1/assets/${encodeURIComponent(assetId)}`, { method: 'PATCH',
-          body: JSON.stringify({ passthrough: tag(camName + ' UNSAVED RECORDING', londonDate(startMs), null, isAudio ? 'AUDIO' : camLabel, false, filmedMs) }) });
-        await redis.zAdd(UNSAVED_KEY, { score: Date.now() + UNSAVED_KEEP_MS, value: `${slug}|${assetId}` });
-        console.log(`[camera-rec] ${slug} ${camName}: ${Math.round(duration)}s streamed outside a session, kept 7 days as UNSAVED RECORDING`);
-        return;
-      }
+      // Only sessions are kept (a calendar set, or Create a session): what's streamed outside one is deleted.
+      // (Recordings kept earlier as UNSAVED RECORDING still show in Camera Control until saved, deleted or 7 days.)
       await muxReq(auth, `/video/v1/assets/${encodeURIComponent(assetId)}`, { method: 'DELETE' }).catch(() => {});
       console.log(`[camera-rec] ${slug} ${camName}: ${Math.round(duration)}s streamed outside a session, not kept`);
       return;
