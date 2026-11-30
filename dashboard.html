@@ -193,6 +193,12 @@
         .wm-restore.hidden, .wm-apply.hidden, #recent-sets-list .wm-restore.hidden, #recent-sets-list .wm-apply.hidden { display:none !important; }
         /* An artist with access only watches and downloads: cutting, watermarking, posting, editing and uploading are the account's */
         html.la-member .wm-restore, html.la-member .wm-apply, html.la-member .wm-master, html.la-member .se-edit, html.la-member .aud-del, html.la-member .tile-x, html.la-member [data-la-upload] { display:none !important; }
+        /* A team viewer doesn't make clips; on a phone the owner and admins see only Make vertical clips for a session without any */
+        html.la-viewer .wm-restore, html.la-viewer .soc-cut { display:none !important; }
+        @media (max-width:767px) {
+            html:not(.la-member):not(.la-viewer) .soc-empty [data-la-upload] { display:none !important; }
+            html:not(.la-member):not(.la-viewer) .soc-empty .soc-cut { padding:14px 16px; margin-top:0 !important; }
+        }
         @media (hover:hover) { .wm-restore:not(:disabled):hover { color:var(--la-text); border-color:var(--la-text); } }
         .wm-apply.is-remove { color:var(--la-bad, #ef4444); border-color:color-mix(in srgb, var(--la-bad, #ef4444) 45%, transparent); }
         @media (hover:hover) { .wm-up:not(:disabled):hover, .wm-apply:not(:disabled):not(.is-remove):hover { border-color:var(--la-accent); color:var(--la-accent); } .wm-apply.is-remove:hover { background:color-mix(in srgb, var(--la-bad, #ef4444) 12%, transparent); } }
@@ -1908,7 +1914,8 @@
                     );
                     // No clips yet (e.g. Mux didn't notify us about the upload): cut them from the 4K long form
                     var hasMaster = (muxByKey[name] || []).some(function(a) { return Number(a.duration) > 30; });
-                    if (hasMaster) row += '<div class="pl-16 pr-4 pb-4" style="margin-top:-6px"><button type="button" class="wm-restore" data-missing="5" data-wm-artist="' + escHtml(name) + '" data-wm-date="' + escHtml(sessionDate) + '" data-wm-clips="">Make vertical clips</button></div>';
+                    // On a phone the owner and admins see only the button (making the clips is what they do there)
+                    if (hasMaster) row = '<div class="soc-empty">' + row + '<div class="soc-cut pl-16 pr-4 pb-4" style="margin-top:-6px"><button type="button" class="wm-restore" data-missing="5" data-wm-artist="' + escHtml(name) + '" data-wm-date="' + escHtml(sessionDate) + '" data-wm-clips="">Make vertical clips</button></div></div>';
                     return row;
                 }
 
