@@ -1279,17 +1279,37 @@
             stage.appendChild(btn);
             var m = { stage: stage, mp: mp, btn: btn, gain: null, on: false };
             _deckMeters.push(m);
-            btn.addEventListener('click', function(e) { e.stopPropagation(); startMeters(); m.on = !m.on; if (m.gain) m.gain.gain.value = m.on ? 1 : 0; btn.textContent = m.on ? 'Mute' : 'Listen'; btn.classList.toggle('on', m.on); });
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation(); startMeters(); m.on = !m.on;
+                if (m.gain) m.gain.gain.value = m.on ? 1 : 0;
+                // No meter (the sound couldn't be routed through it): play or mute the stream itself
+                else { var el = m.el || innerMedia(m.mp); if (el) { el.muted = !m.on; if (m.on) el.play().catch(function() {}); } }
+                btn.textContent = m.on ? 'Mute' : 'Listen'; btn.classList.toggle('on', m.on);
+            });
             // Browsers let a page read sound only after a click (any click starts it); the a™ app straight away
             if (_audioCtx || window.laApp) startMeters();
+        }
+        // The real <audio> inside Video.js's <mux-audio>: its "target" can be the library's own adapter (not
+        // something the browser can read sound from), so look through the places it may keep the element
+        function innerMedia(mp) {
+            if (mp instanceof HTMLMediaElement) return mp;
+            var seen = [], c = [mp.target, mp.media, mp.nativeEl];
+            for (var i = 0; i < c.length && i < 12; i++) {
+                var x = c[i];
+                if (!x || seen.indexOf(x) >= 0) continue; seen.push(x);
+                if (x instanceof HTMLMediaElement) return x;
+                c.push(x.target, x.media, x.nativeEl, x.el, x.element);
+            }
+            return (mp.shadowRoot && mp.shadowRoot.querySelector('audio,video')) || mp.querySelector('audio,video') || null;
         }
         function startMeters() {
             try { _audioCtx = _audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (_audioCtx.state === 'suspended') _audioCtx.resume(); } catch (_) { return; }
             _deckMeters = _deckMeters.filter(function(m) { return m.stage.isConnected; });
             _deckMeters.forEach(function(m) {
                 if (m.started) return;
-                var el = m.mp.tagName === 'AUDIO' ? m.mp : m.mp.target;   // the <audio> inside Video.js's element
-                if (!el || !el.play) { setTimeout(startMeters, 800); return; }
+                var el = innerMedia(m.mp);   // the <audio> inside Video.js's element
+                if (!el) { if ((m.tries = (m.tries || 0) + 1) < 40) setTimeout(startMeters, 800); return; }
+                m.el = el;
                 m.started = true;
                 try {
                     el.crossOrigin = 'anonymous'; el.muted = false;
@@ -1308,7 +1328,7 @@
                         box.classList.toggle('silent', !!silent); if (lbl) lbl.textContent = silent ? 'Stream stopped · no sound' : 'Decks audio · live';
                         return v;
                     };
-                } catch (e) { m.started = false; }
+                } catch (e) { console.warn('[decks] sound meter', e && e.message); m.failed = true; }
             });
         }
         document.addEventListener('pointerdown', function first() { if (_deckMeters.length) startMeters(); }, { once: false, passive: true });
@@ -1735,7 +1755,8 @@
                 var l = st.links[stage.dataset.cam];
                 var cam = _cams.find(function(c) { return c.id === stage.dataset.cam; }) || {};
                 // In the app the camera's own picture is shown even while live: instant, where the live stream runs seconds behind
-                if (!l || (stage.dataset.live && !(window.laApp.mac.preview && cam.kind !== 'audio'))) return;
+                // The decks linked here are always read from the mixer itself (no stream delay), live or not
+                if (!l || (stage.dataset.live && cam.kind !== 'audio' && !window.laApp.mac.preview)) return;
                 var deck = cam.kind === 'audio', name = deck ? l.audio : l.video;
                 var here = deck ? st.devices.audio : st.devices.video;
                 if (!name || here.indexOf(name) < 0) return;
@@ -1765,7 +1786,7 @@
                 macMedia(deck ? 'audio' : 'video', name).then(function(ms) {
                     if (stage.dataset.mac !== name) return;
                     if (deck) {
-                        stage.innerHTML = '<div class="cam-audio wave on mac"><span>Decks audio · this Mac</span></div>';
+                        stage.innerHTML = '<div class="cam-audio wave on mac"><span>Decks audio · this Mac</span></div><button type="button" class="cam-listen">Listen</button>';
                         macMeter(stage, ms);
                     } else {
                         stage.innerHTML = '<video class="mac-live" autoplay muted playsinline></video><span class="mac-tag">This Mac · ' + esc(name) + '</span>';
@@ -1784,7 +1805,15 @@
             try {
                 var ac = new (window.AudioContext || window.webkitAudioContext)();
                 var an = ac.createAnalyser(); an.fftSize = 2048;
-                ac.createMediaStreamSource(ms).connect(an);
+                var src = ac.createMediaStreamSource(ms), g = ac.createGain();
+                src.connect(an); src.connect(g); g.gain.value = 0; g.connect(ac.destination);
+                // Listen: the mixer through this Mac's speakers or headphones, straight from the input
+                var btn = stage.querySelector('.cam-listen');
+                if (btn) btn.addEventListener('click', function(e) {
+                    e.stopPropagation(); if (ac.state === 'suspended') ac.resume();
+                    var on = g.gain.value === 0; g.gain.value = on ? 1 : 0;
+                    btn.textContent = on ? 'Mute' : 'Listen'; btn.classList.toggle('on', on);
+                });
                 var box = stage.querySelector('.cam-audio.mac'), view = waveView(box, Date.now());
                 view.level = function() { if (!box.isConnected) { ac.close(); return null; } return waveLevel(an); };
             } catch (_) {}
