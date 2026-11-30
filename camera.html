@@ -1362,8 +1362,17 @@
                 if (!mp.isConnected) { clearInterval(edge); return; }
                 try { var sk = mp.seekable; if (sk && sk.length && !mp.paused && mp.currentTime > 0 && Date.now() - lastJump > 20000) { var end = sk.end(sk.length - 1); if (end - mp.currentTime > 25) { lastJump = Date.now(); mp.currentTime = end - 8; } } } catch (_) {}
             }, 5000);
-            // Autoplay blocked (Low Power Mode on a phone): show the player after a while so a tap can start it
-            setTimeout(function() { if (mp.isConnected && mp.style.opacity !== '1') { mp.style.opacity = '1'; mp.style.removeProperty('--controls'); } }, 8000);
+            // Autoplay blocked (Low Power Mode on a phone): show the player after a while so a tap can start it, but
+            // only once it has the video. Until then the colour bars stay: the player's own "waiting for the stream"
+            // picture (a laptop and a mug) never shows. If the stream errors or never loads, it's tried again.
+            setTimeout(function() { if (mp.isConnected && mp.style.opacity !== '1' && mp.readyState >= 2) { mp.style.opacity = '1'; mp.style.removeProperty('--controls'); } }, 8000);
+            var retry = function() {
+                if (!mp.isConnected || mp.style.opacity === '1') return;
+                mp.style.opacity = '0';
+                try { mp.removeAttribute('playback-id'); laMux.player(mp, pid); mp.play && mp.play().catch(function() {}); } catch (_) {}
+            };
+            mp.addEventListener('error', function() { mp.style.opacity = '0'; setTimeout(retry, 8000); });
+            var waitLoad = setInterval(function() { if (!mp.isConnected || mp.style.opacity === '1') { clearInterval(waitLoad); return; } if (mp.readyState < 2) retry(); }, 20000);
             mp.addEventListener('timeupdate', function t() { if (mp.currentTime > 0) { show(); mp.removeEventListener('timeupdate', t); } });
             stage.appendChild(mp);
         }
