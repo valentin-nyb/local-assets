@@ -770,6 +770,8 @@
                     <p class="mac-found" id="mac-found"></p>
                     <div id="mac-rows" class="mac-rows"></div>
                 </section>
+                <!-- The account's Macs with a™, seen and changed from any computer or phone (api/mac-state.js) -->
+                <div id="rmac-wrap"></div>
                 <div id="cam-empty" class="hidden cam-intro">
                     <div class="ci-copy">
                         <p class="cam-eyebrow">How it works</p>
@@ -1015,7 +1017,7 @@
                 if (data.admin) { renderAdminCameras(data.venues || []); return; }
                 _relay = data.relay || null; paintRelay(); paintDjLink();
                 _cams = data.cameras || []; _camsLoaded = true;
-                setTimeout(renderMac); paintRecBar();
+                setTimeout(renderMac); loadRemoteMacs(); paintRecBar();
                 _calSched = data.calendar && data.calendar.connected && !data.calendar.error ? data.calendar.schedule || null : null;
                 renderCalendar(data.calendar || { connected: false });
                 err.classList.add('hidden');
@@ -1540,10 +1542,11 @@
         }
         var _macBusy = {}, _mac = null;
         // A camera plugged into this Mac links itself to a camera slot made "On this Mac" that has none yet, with
-        // its own microphone if it has one ("Studio Camera" → "Studio Microphone"). The Mac's built-in camera
-        // and Desk View aren't picked by themselves. Choosing "Not from this Mac" for a camera stops it relinking there.
+        // No sound: a camera's sound is only sent when someone picks it (the decks have their own slot). The Mac's
+        // built-in camera and Desk View aren't picked by themselves. Choosing "Not from this Mac" for a camera stops
+        // it relinking there (also when that was chosen in Camera Control on another computer).
         var MAC_BUILTIN = /facetime|built-?in|desk view|capture screen|virtual|obs/i;
-        function macDeclined(slot, dev) { try { return localStorage.getItem('la_mac_noauto:' + slot + ':' + dev) === '1'; } catch (_) { return false; } }
+        function macDeclined(slot, dev) { if (_mac && (_mac.noauto || []).indexOf(slot + ':' + dev) >= 0) return true; try { return localStorage.getItem('la_mac_noauto:' + slot + ':' + dev) === '1'; } catch (_) { return false; } }
         function macAutoLink(st, slots, venue) {
             var used = {}; Object.keys(st.links).forEach(function(id) { var l = st.links[id]; if (l.video) used[l.video] = 1; });
             Object.keys(_macBusy).forEach(function(id) { if (_macBusy[id].video) used[_macBusy[id].video] = 1; });
@@ -1552,8 +1555,7 @@
             if (!slot) return false;
             var cam = free.find(function(n) { return !macDeclined(slot.id, n); });
             if (!cam) return false;
-            var stem = cam.replace(/\s*(camera|cam|video|webcam)\b.*$/i, '').trim().toLowerCase();
-            var mic = stem && (st.devices.audio || []).find(function(a) { return a.toLowerCase().indexOf(stem) === 0 && !MAC_BUILTIN.test(a); }) || '';
+            var mic = '';
             _macBusy[slot.id] = { video: cam, audio: mic };
             camApi({ action: 'connection', id: slot.id }).then(function(conn) {
                 return window.laApp.mac.link({ venue: venue, slotId: slot.id, slotName: slot.name, kind: 'camera', video: cam, audio: mic, key: conn.streamKey, frame: conn.frame });
@@ -1576,6 +1578,7 @@
             Object.keys(st.links).forEach(function(id) { if (!slots.some(function(c) { return c.id === id; })) window.laApp.mac.unlink(venue, id); });
             if (!slots.length) { sec.classList.add('hidden'); return; }
             _mac = st;
+            renderRemoteMacs();
             // Links made before the live picture existed get its pass (not while sending, so nothing is cut)
             Object.keys(st.links).forEach(function(id) {
                 var l = st.links[id], c = slots.find(function(x) { return x.id === id; });
@@ -1732,7 +1735,7 @@
                 if (kind === 'audio' ? !audio : !video) {
                     // Unlinked by hand: don't link that camera to this slot again by itself
                     var was = (macLinked()[id] || {}).video; if (was) try { localStorage.setItem('la_mac_noauto:' + id + ':' + was, '1'); } catch (_) {}
-                    await window.laApp.mac.unlink(venue, id); return renderMac();
+                    await window.laApp.mac.unlink(venue, id, true); return renderMac();
                 }
                 try { Object.keys(localStorage).forEach(function(k) { if (k.indexOf('la_mac_noauto:' + id + ':') === 0) localStorage.removeItem(k); }); } catch (_) {}
                 _macBusy[id] = { video: video, audio: audio }; renderMac();
@@ -1743,6 +1746,89 @@
             } finally { delete _macBusy[id]; renderMac(); }
         });
         if (window.laApp && window.laApp.mac) window.laApp.mac.onChange(function() { renderMac(); });
+
+        // ── The account's Macs with a™, from any computer or phone ──
+        // Each Mac reports its devices and links (api/mac-state.js); a change made here waits for that Mac, which
+        // picks it up within a few seconds while this page is open. In the app, its own Mac is THIS MAC above.
+        var _rmacs = null, _rmacPend = {};   // 'mac/slot' → { video, audio, at }: changed here, not yet reported back
+        function loadRemoteMacs() {
+            if (_adminAll || !_camsLoaded || document.hidden) return;
+            laFetch('/api/mac-state').then(function(r) { return r.ok ? r.json() : null; })
+                .then(function(d) { if (d) { _rmacs = d.macs || []; renderRemoteMacs(); } }).catch(function() {});
+        }
+        setInterval(loadRemoteMacs, 4000);
+        document.addEventListener('visibilitychange', loadRemoteMacs);
+        function renderRemoteMacs() {
+            var wrap = document.getElementById('rmac-wrap');
+            if (!wrap) return;
+            var slots = _cams.filter(function(c) { return !c.external; });
+            var own = window.laApp && window.laApp.mac ? (_mac && _mac.mac) || null : null;
+            if (window.laApp && window.laApp.mac && !own) return;   // the app's own Mac isn't known yet
+            var macs = (_rmacs || []).filter(function(m) {
+                if (m.id === own) return false;
+                // Offline, only while something is still linked on it
+                return m.online || slots.some(function(c) { return m.links[c.id]; });
+            });
+            if (_adminAll || !slots.length || !macs.length) { wrap.innerHTML = ''; return; }
+            // Not while a list is open: the pick would land on the old list
+            var a = document.activeElement;
+            if (a && a.tagName === 'SELECT' && wrap.contains(a) || wrap.querySelector('select.las-open')) return;
+            var ago = function(t) { var m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : fmtDay(t); };
+            wrap.innerHTML = macs.map(function(m) {
+                var d = m.devices || { video: [], audio: [] }, all = d.video.concat(d.audio);
+                var sending = slots.filter(function(c) { var l = m.links[c.id]; return l && l.state === 'sending'; }).length;
+                return '<section class="deck-section rmac" data-mac="' + esc(m.id) + '">' +
+                    '<div class="deck-head"><div class="min-w-0"><div class="deck-title"><h3 class="deck-h">' + esc(m.name) + '</h3>' +
+                    (m.online ? '<span class="deck-state' + (sending ? ' on' : '') + '">' + (sending ? sending + ' sending' : 'Online') + '</span>' : '<span class="deck-state">Offline</span>') + '</div>' +
+                    '<p class="deck-sub">' + (m.online
+                        ? 'The cameras and mixer plugged into this Mac, streamed by a™. Change a link here and the Mac picks it up within a few seconds.'
+                        : 'a™ on this Mac was last seen ' + esc(ago(m.at)) + '. Changes made here reach it when a™ opens again.') + '</p></div></div>' +
+                    '<p class="mac-found">' + (all.length ? 'Found on this Mac: ' + esc(all.join(' · ')) : m.online ? 'Nothing plugged in.' : '') + '</p>' +
+                    '<div class="mac-rows">' + slots.map(function(c) {
+                        var deck = c.kind === 'audio', pend = _rmacPend[m.id + '/' + c.id];
+                        var l = m.links[c.id], cur = pend || l || {};
+                        var chip = !m.online ? (l ? '<span class="mac-chip off">Linked · Mac offline</span>' : '<span class="mac-chip off">Not linked</span>')
+                            : pend ? '<span class="mac-chip">Sending to the Mac…</span>' : macChip(l);
+                        return '<div class="mac-row' + (deck ? ' deck' : '') + '" data-slot="' + esc(c.id) + '" data-kind="' + (deck ? 'audio' : 'camera') + '">' +
+                            '<div class="mac-name">' + esc(c.name) + '<small>' + (deck ? 'Decks audio' : 'Camera') + '</small></div>' +
+                            (deck
+                                ? '<label>Mixer or audio input<select data-mac="audio">' + macOptions(d.audio, cur.audio, 'Not from this Mac') + '</select></label>'
+                                : '<label>Camera<select data-mac="video">' + macOptions(d.video, cur.video, 'Not from this Mac') + '</select></label>' +
+                                  '<label>Sound<select data-mac="audio">' + macOptions(d.audio, cur.audio, 'No sound') + '</select>' +
+                                  (cur.sound && cur.sound !== cur.audio ? '<small style="color:var(--la-accent)">Using ' + esc(cur.sound) + ' while it\u2019s plugged in</small>' : '') + '</label>') +
+                            chip + '</div>';
+                    }).join('') + '</div></section>';
+            }).join('');
+        }
+        document.getElementById('rmac-wrap').addEventListener('change', async function(e) {
+            var row = e.target.closest('.mac-row'), sec = e.target.closest('.rmac');
+            if (!row || !sec) return;
+            var mac = sec.dataset.mac, id = row.dataset.slot, kind = row.dataset.kind;
+            var video = (row.querySelector('[data-mac=video]') || {}).value || '', audio = (row.querySelector('[data-mac=audio]') || {}).value || '';
+            if (e.target.blur) e.target.blur();
+            var off = kind === 'audio' ? !audio : !video;
+            _rmacPend[mac + '/' + id] = off ? { video: '', audio: '', at: Date.now() } : { video: video, audio: audio, at: Date.now() };
+            renderRemoteMacs();
+            try {
+                var r = await laFetch('/api/mac-state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: off ? 'unlink' : 'link', mac: mac, slotId: id, video: video, audio: audio }) });
+                var d = await r.json().catch(function() { return {}; });
+                if (!r.ok) throw new Error(d.error || r.status);
+            } catch (err) {
+                delete _rmacPend[mac + '/' + id];
+                camStatus('Could not change it: ' + (err.message || err), 'var(--la-bad)');
+            }
+            renderRemoteMacs();
+        });
+        // A change is shown as waiting until the Mac reports it (or for a minute at most)
+        setInterval(function() {
+            Object.keys(_rmacPend).forEach(function(k) {
+                var p = _rmacPend[k], i = k.indexOf('/'), m = (_rmacs || []).find(function(x) { return x.id === k.slice(0, i); });
+                var l = m && m.links[k.slice(i + 1)];
+                var done = p.video || p.audio ? l && (l.video || '') === p.video && (l.audio || '') === p.audio : !l;
+                if (done || Date.now() - p.at > 60000) delete _rmacPend[k];
+            });
+        }, 1000);
 
         // ── Remote control (pan, tilt, zoom, presets, AI tracking) through the venue relay ──
         var _relay = null;

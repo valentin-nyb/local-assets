@@ -95,9 +95,9 @@ ipcMain.handle('la:mac-preview', (e, venue, slotId) => fromSite(e) ? thisMac.pre
 ipcMain.handle('la:mac-kick', e => { if (fromSite(e)) thisMac.kick() })
 ipcMain.handle('la:render-now', e => { if (fromSite(e)) renders.look() })
 ipcMain.handle('la:render-device', e => fromSite(e) ? renders.device() : '')
-ipcMain.handle('la:mac-unlink', (e, venue, slotId) => {
+ipcMain.handle('la:mac-unlink', (e, venue, slotId, decline) => {
   if (!fromSite(e)) throw new Error('Not allowed')
-  thisMac.unlink(str(venue, 80), str(slotId, 80))
+  thisMac.unlink(str(venue, 80), str(slotId, 80), decline === true)
   return thisMac.state(str(venue, 80))
 })
 

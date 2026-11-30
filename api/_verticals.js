@@ -409,12 +409,13 @@ export async function cutVertical(redis, auth, job) {
     const maps = video && audio ? ['-map', '0:v:0', '-map', '1:a:0'] : ['-map', '0:v:0', '-map', '0:a:0?'];
     await run(['-hide_banner', '-loglevel', 'warning', '-y', ...inputs, '-t', String(len), ...maps, ...tail])
       .catch(e => console.error('[verticals] instant clip', e.message));
-    // Cut without sound, or with only silence (a camera with its microphone off): the sound comes from the
-    // session's HQ AUDIO, the decks (same stretch of the set).
-    // Empty, or no HQ AUDIO: cut again from the downloadable MP4, which carries picture and sound together.
+    // The sound is always the decks' when the session has them: its HQ AUDIO, the same stretch of the set. A
+    // camera's own microphone hears the room (crowd, talk, the speakers' boom), never the mix itself.
+    // Kept only when there's no decks recording, or adding it failed.
+    // Empty, or silent with no HQ AUDIO: cut again from the downloadable MP4, which carries picture and sound together.
     let silent = sizeOf() >= 200 * 1024 && !(await hasAudio(out));
-    if (silent) {
-      console.warn('[verticals] no sound in the stream cut', job.n, 'video', host(video || clipUrl), 'audio', audio ? host(audio) : 'none');   // handled below: a warning, and only the host (the address is signed)
+    if (silent) console.warn('[verticals] no sound in the stream cut', job.n, 'video', host(video || clipUrl), 'audio', audio ? host(audio) : 'none');   // handled below: a warning, and only the host (the address is signed)
+    if (sizeOf() >= 200 * 1024) {
       const hq = await sessionAudio(auth, job).catch(e => { console.error('[verticals] hq audio lookup', e.message); return null; });
       if (hq) {
         const keep = out + '.silent.mp4';

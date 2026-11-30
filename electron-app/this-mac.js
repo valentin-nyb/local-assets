@@ -50,6 +50,8 @@ function log(line) {
 }
 let devices = { video: [], audio: [] }
 let links = {}          // id → { venue, slotId, slotName, kind, video, audio, key (sealed) }
+let noauto = []         // 'slotId:device': unlinked by hand, so Camera Control doesn't link that camera there again
+let macId = ''          // this Mac, to Camera Control on the web (random, made once)
 const runs = {}         // id → { proc, state, detail, timer, mode, x264, sentAt }
 let notify = () => {}
 // Links whose slot the site has confirmed is still in Camera Control: only these open a camera
@@ -58,11 +60,15 @@ let blocker = null
 
 // ── Storage ──────────────────────────────────────────────────────────────────
 function load() {
-  try { links = JSON.parse(fs.readFileSync(configFile(), 'utf8')).links || {} } catch { links = {} }
+  let c = {}
+  try { c = JSON.parse(fs.readFileSync(configFile(), 'utf8')) } catch {}
+  links = c.links || {}; noauto = Array.isArray(c.noauto) ? c.noauto : []
+  macId = /^[a-f0-9]{32}$/.test(c.macId || '') ? c.macId : require('crypto').randomBytes(16).toString('hex')
+  if (macId !== c.macId) save()
 }
 function save() {
   fs.mkdirSync(path.dirname(configFile()), { recursive: true })
-  fs.writeFileSync(configFile(), JSON.stringify({ links }, null, 2), { mode: 0o600 })
+  fs.writeFileSync(configFile(), JSON.stringify({ macId, links, noauto }, null, 2), { mode: 0o600 })
 }
 const seal = key => safeStorage.encryptString(key).toString('base64')
 const open = sealed => { try { return safeStorage.decryptString(Buffer.from(sealed, 'base64')) } catch { return '' } }
@@ -86,11 +92,12 @@ function listDevices() {
   })
 }
 const indexOf = (kind, name) => (devices[kind].find(d => d.name === name) || {}).index
-// A wireless mic's receiver (DJI Mic and the like) plugged into the Mac: a camera takes its sound from it
-// while it's there, whatever sound was picked, and goes back to that sound when it's unplugged
+// A wireless mic's receiver (DJI Mic and the like) plugged into the Mac: a camera that has a sound takes it
+// from the receiver while it's there, and goes back to the sound picked when it's unplugged. A camera set to
+// No sound (the default) stays silent
 const WIRELESS = /\bDJI\b.*\b(mic|rx)\b|\bmic\s*(mini|[23])\b|wireless|\blark\b|hollyland|saramonic/i
 const wirelessMic = () => (devices.audio.find(d => WIRELESS.test(d.name)) || {}).name
-const soundOf = link => link.kind === 'audio' ? link.audio : (wirelessMic() || link.audio)
+const soundOf = link => link.kind === 'audio' ? link.audio : link.audio ? (wirelessMic() || link.audio) : ''
 
 // ── Permissions (asked once by macOS) ────────────────────────────────────────
 async function allowed(link) {
@@ -514,7 +521,7 @@ async function sendFrames() {
 
 let getToken = null
 function init(onChange, tokenOf) {
-  notify = onChange
+  notify = () => { onChange(); reportNow() }
   getToken = tokenOf
   // Camera processes left by an earlier copy of the app (an update, a crash, a copy run from Downloads or
   // the disk image) would hold the cameras: any a™ ffmpeg, wherever that copy lives
@@ -539,6 +546,52 @@ function init(onChange, tokenOf) {
     poll().catch(() => {}).then(() => { polling = false; lastPoll = Date.now() })
   }, 5000)
   setInterval(() => sendFrames().catch(() => {}), 1000)
+  // Camera Control on the web: every 30 s, every 4 s while someone has it open, and soon after any change
+  setInterval(() => { if (Date.now() - lastReport > (reportFast ? 4000 : 30000)) report() }, 2000)
+}
+
+// ── Camera Control on the web (api/mac-state.js) ─────────────────────────────
+// This Mac's devices and links go to the site, so they can be seen and changed from any computer or phone;
+// a change made there comes back with the answer and is applied here like one made in the app.
+let lastReport = 0, reportFast = false, reporting = false, reportSoon = null
+const SITE = 'https://local-assets.com'
+function macName() {
+  try { return require('child_process').execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000 }).trim() } catch {}
+  return require('os').hostname().replace(/\.local$/, '')
+}
+let _name = ''
+async function report() {
+  if (reporting) return
+  reporting = true; lastReport = Date.now()
+  try {
+    const token = getToken ? await getToken() : ''
+    if (!token) return
+    if (!_name) _name = macName()
+    const st = state('')
+    const r = await session.defaultSession.fetch(SITE + '/api/mac-state', { method: 'POST', signal: AbortSignal.timeout(15000),
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ report: { mac: macId, name: _name, version: app.getVersion(), devices: st.devices, links: st.links } }) })
+    if (!r.ok) return
+    const d = await r.json()
+    reportFast = !!d.fast
+    for (const c of d.cmds || []) await applyCmd(c, token).catch(e => log('Change from Camera Control failed: ' + (e.message || e)))
+  } catch {} finally { reporting = false }
+}
+function reportNow() { clearTimeout(reportSoon); reportSoon = setTimeout(() => report(), 800) }
+async function applyCmd(c, token) {
+  if (!c || !c.venue || !c.slotId) return
+  const s = v => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, '').slice(0, 120)
+  if (c.type === 'unlink') { log('Unlinked from Camera Control on the web'); unlink(s(c.venue), s(c.slotId), true); return }
+  if (c.type !== 'link') return
+  // The slot's stream key, asked for here: it never waits on the site
+  const r = await session.defaultSession.fetch(SITE + '/api/cameras', { method: 'POST', signal: AbortSignal.timeout(15000),
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'X-LA-Venue': s(c.venue) },
+    body: JSON.stringify({ action: 'connection', id: s(c.slotId) }) })
+  const conn = await r.json()
+  if (!r.ok || !/^[A-Za-z0-9-]{10,120}$/.test(conn.streamKey || '')) throw new Error(conn.error || 'no stream key')
+  const kind = c.kind === 'audio' ? 'audio' : 'camera'
+  log((c.slotName || 'A slot') + ' linked from Camera Control on the web')
+  link({ venue: s(c.venue), slotId: s(c.slotId), slotName: s(c.slotName).slice(0, 60), kind, video: s(c.video), audio: s(c.audio), key: conn.streamKey, frame: conn.frame })
 }
 
 function state(venue) {
@@ -548,7 +601,7 @@ function state(venue) {
     const r = runs[id] || {}
     out[l.slotId] = { video: l.video || '', audio: l.audio || '', sound: soundOf(l) || '', kind: l.kind, state: r.state || 'starting', detail: r.detail || (confirmed.has(id) ? '' : 'Checking Camera Control'), frame: !!l.frameCam }
   }
-  return { devices: { video: devices.video.map(d => d.name), audio: devices.audio.map(d => d.name) }, links: out }
+  return { mac: macId, noauto, devices: { video: devices.video.map(d => d.name), audio: devices.audio.map(d => d.name) }, links: out }
 }
 
 function link({ venue, slotId, slotName, kind, video, audio, key, frame }) {
@@ -557,12 +610,15 @@ function link({ venue, slotId, slotName, kind, video, audio, key, frame }) {
   stop(id)
   links[id] = { venue, slotId, slotName, kind, video: kind === 'audio' ? '' : video, audio, key: seal(key),
     ...(frame && frame.cam && frame.pass ? { frameCam: frame.cam, framePass: seal(frame.pass) } : {}) }
+  noauto = noauto.filter(n => !n.startsWith(slotId + ':'))
   confirmed.add(id)   // linked from Camera Control just now
   save(); sync(); notify()
 }
 
-function unlink(venue, slotId) {
+function unlink(venue, slotId, decline) {
   const id = venue + '/' + slotId
+  // Unlinked by hand: the camera isn't linked to this slot again by itself
+  if (decline && links[id] && links[id].video) { const n = slotId + ':' + links[id].video; if (!noauto.includes(n)) noauto = [...noauto, n].slice(-50) }
   stop(id)
   confirmed.delete(id)
   delete links[id]

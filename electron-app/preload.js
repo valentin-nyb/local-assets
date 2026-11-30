@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('laApp', {
     link: l => ipcRenderer.invoke('la:mac-link', l),
     kick: () => ipcRenderer.invoke('la:mac-kick'),
     preview: (venue, slotId) => ipcRenderer.invoke('la:mac-preview', venue, slotId),
-    unlink: (venue, slotId) => ipcRenderer.invoke('la:mac-unlink', venue, slotId),
+    unlink: (venue, slotId, decline) => ipcRenderer.invoke('la:mac-unlink', venue, slotId, !!decline),
     onChange: cb => { ipcRenderer.on('la:mac-changed', () => cb()) },
   },
   // Long forms rendered on this Mac (Apply watermark on a 4K long form): start now, and this Mac's name
