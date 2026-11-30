@@ -12,7 +12,7 @@ const unsaved = a => /\sUNSAVED RECORDING$/.test(artistOf(a));
 async function muxAllAssets(auth) {
   const page = async n => {
     const r = await fetch(`https://api.mux.com/video/v1/assets?limit=100&page=${n}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(20000) });
-    if (!r.ok) { const e = new Error('Mux ' + r.status); e.status = r.status; e.body = await r.text().catch(() => ''); throw e; }
+    if (!r.ok) { const e = new Error('Video storage ' + r.status); e.status = r.status; e.body = await r.text().catch(() => ''); throw e; }
     return (await r.json()).data || [];
   };
   const all = await page(1);

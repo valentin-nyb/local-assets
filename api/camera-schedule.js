@@ -26,7 +26,7 @@ const powerKey = streamId => `cam_power:${streamId}`;
 
 async function mux(auth, path, method = 'GET') {
   const r = await fetch('https://api.mux.com' + path, { method, headers: { Authorization: auth }, signal: AbortSignal.timeout(10000) });
-  if (!r.ok && r.status !== 404) throw new Error(`Mux ${r.status} on ${path}`);
+  if (!r.ok && r.status !== 404) throw new Error(`Video storage ${r.status} on ${path}`);
   return r.status === 404 ? null : r.json().catch(() => ({}));
 }
 

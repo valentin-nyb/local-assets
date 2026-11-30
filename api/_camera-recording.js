@@ -41,7 +41,7 @@ const muxReq = (auth, path, init = {}) => fetch('https://api.mux.com' + path, {
   signal: AbortSignal.timeout(15000),
 }).then(async r => {
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body?.error?.messages?.[0] || `Mux ${r.status}`);
+  if (!r.ok) throw new Error(body?.error?.messages?.[0] || `Video storage ${r.status}`);
   return body.data;
 });
 

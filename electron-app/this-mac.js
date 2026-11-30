@@ -129,7 +129,7 @@ function tapSession() {
   ipcMain.on('la-tap', (e, what, a, b) => {
     const tap = taps[e.sender.id]
     if (!tap) return
-    if (what === 'pcm') return feed(tap, a)
+    if (what === 'pcm') { feed(tap, a); for (const f of tap.followers || []) feed(f, a); return }
     if (what === 'ready') { tap.rate = Number(a) || 48000; tap.label = String(b || ''); if (tap.onReady) tap.onReady() }
     if (what === 'fail') { log('sound capture: ' + a); if (tap.onFail) tap.onFail(); else if (tap.out) tap.lost = true }
   })
@@ -149,8 +149,25 @@ function openTap(name) {
     win.loadFile(path.join(__dirname, 'audio-tap.html'), { query: { dev: name } }).catch(() => done(false))
   })
 }
+// The decks' sound for a camera with "No sound": the camera's recording carries the same music as the set's HQ
+// audio, so the multi-camera edit lines every camera up with the decks exactly (the picture is stamped with
+// the Mac's clock, the sound as it arrives). Fed from the decks' own capture: the input is opened only once.
+function decksTap() {
+  for (const [id, l] of Object.entries(links)) {
+    const t = l.kind === 'audio' && runs[id] && runs[id].tap
+    if (t && t.rate && !t.lost && taps[t.id]) return t
+  }
+  return null
+}
+function followTap(leader) {
+  const f = { follower: true, leader, name: '', rate: leader.rate, out: null, t0: 0, written: 0, drift: 0, lastAt: 0 }
+  ;(leader.followers = leader.followers || []).push(f)
+  return f
+}
 function closeTap(tap) {
   if (!tap) return
+  if (tap.follower) { clearInterval(tap.filler); tap.out = null; tap.leader.followers = (tap.leader.followers || []).filter(f => f !== tap); return }
+  for (const f of tap.followers || []) { clearInterval(f.filler); f.out = null }
   clearInterval(tap.filler)
   delete taps[tap.id]
   tap.out = null
@@ -218,7 +235,7 @@ function argsFor(link, key, run) {
     '-b:v', '4500k', '-maxrate', '4500k', '-bufsize', '9000k', '-r', '30', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-pix_fmt', 'yuv420p']
   // The sound from the page: both inputs keep the Mac's clock (-copyts), the picture stamped as it arrives
   // and the sound's first sample at the moment ffmpeg starts, then moved back to zero on the way out
-  if (a != null && tap) return ['-hide_banner', '-nostats', '-loglevel', 'error', '-progress', 'pipe:1', '-y', '-copyts',
+  if ((a != null || (tap && tap.follower)) && tap) return ['-hide_banner', '-nostats', '-loglevel', 'error', '-progress', 'pipe:1', '-y', '-copyts',
     ...Q, '-use_wallclock_as_timestamps', '1', '-f', 'avfoundation', ...(fps ? ['-framerate', fps] : []), ...(size ? ['-video_size', size] : []),
     '-i', indexOf('video', link.video) + ':none',
     '-itsoffset', String(tap.t0 / 1000), ...tapIn,
@@ -341,20 +358,26 @@ async function begin(id) {
   // The sound through Chromium; after a failure, ffmpeg's own capture for 10 minutes before trying again.
   // The capture stays open between tries (a slot waiting for its set is tried every 20 s: opening the page
   // and the input each time kept the Mac busy); it's opened again only for another input or after a loss.
-  if (run.tap && (run.tap.name !== run.sound || run.tap.lost)) { closeTap(run.tap); run.tap = null }
+  if (run.tap && (run.tap.name !== run.sound || run.tap.lost || (run.tap.follower && run.tap.leader !== decksTap()))) { closeTap(run.tap); run.tap = null }
   if (!run.tap && run.sound && !(Date.now() - (run.noTapAt || 0) < 600e3)) {
     run.tap = await openTap(run.sound)
     if (run.tap) run.tap.name = run.sound
     else run.noTapAt = Date.now()
     if (run.proc || !links[id]) return
   }
-  if (!run.sound && run.tap) { closeTap(run.tap); run.tap = null }
+  if (!run.sound && run.tap && !run.tap.follower) { closeTap(run.tap); run.tap = null }
+  if (!run.sound && !run.tap && link.kind !== 'audio') { const d = decksTap(); if (d) run.tap = followTap(d) }
   run.startedAt = Date.now(); run.sentAt = 0
   if (run.tap) run.tap.t0 = Date.now()
   const proc = spawn(FFMPEG, argsFor(link, key, run), { stdio: ['ignore', 'pipe', 'pipe', link.kind === 'audio' ? 'ignore' : 'pipe', run.tap ? 'pipe' : 'ignore'] })
   if (run.tap) startTap(run.tap, proc.stdio[4])
   if (link.kind !== 'audio') readFrames(id, proc.stdio[3])
   run.proc = proc
+  // The decks just started here: cameras sending silence restart with the decks' sound
+  if (link.kind === 'audio' && run.tap) for (const [o, l] of Object.entries(links)) {
+    const r = runs[o]
+    if (o !== id && l.kind !== 'audio' && !soundOf(l) && r && r.proc && !(r.tap && r.tap.follower)) { log(l.slotName + ' now with the decks sound'); r.switching = true; end(r.proc) }
+  }
   let errText = ''
   let lastSize = 0, frames = 0
   proc.stdout.on('data', d => {

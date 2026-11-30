@@ -11,7 +11,7 @@ import { sealSecret, openSecret } from './_venues.js';
 const SIGNING = 'mux_signing';
 const muxApi = (auth, p, init = {}) => fetch('https://api.mux.com' + p, {
   ...init, headers: { Authorization: auth, 'Content-Type': 'application/json', ...(init.headers || {}) }, signal: AbortSignal.timeout(15000),
-}).then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(b?.error?.messages?.[0] || `Mux ${r.status}`), { status: r.status }); return b; });
+}).then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(b?.error?.messages?.[0] || `Video storage ${r.status}`), { status: r.status }); return b; });
 
 // Which Mux storage an auth header opens (its access token id)
 export const storageOf = auth => { try { return Buffer.from(String(auth).replace(/^Basic /, ''), 'base64').toString().split(':')[0]; } catch { return ''; } };
@@ -26,7 +26,7 @@ export async function signingFor(redis, auth) {
   if (!s?.kid || !s?.pem) {
     // A signing key for this storage (needs an access token with System write; else the error says so)
     const k = await muxApi(auth, '/system/v1/signing-keys', { method: 'POST' }).catch(e => {
-      throw new Error(e.status === 401 || e.status === 403 ? 'This account\'s Cloud Storage token can\'t make signing keys (it needs System read/write in Mux)' : 'Signing key: ' + e.message);
+      throw new Error(e.status === 401 || e.status === 403 ? 'This account\'s Cloud Storage token can\'t make signing keys (it needs System read/write)' : 'Signing key: ' + e.message);
     });
     s = { kid: k.data.id, pem: Buffer.from(k.data.private_key, 'base64').toString('utf8') };
   }

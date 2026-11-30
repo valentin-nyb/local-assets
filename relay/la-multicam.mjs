@@ -329,7 +329,7 @@ export async function runEdit(job, report) {
       await run(FFMPEG, ['-y', '-i', hqWav, '-t', String(length), '-c:a', 'aac', '-b:a', '320k', m4a]);
       await uploadChunked(job.audioUpload.url, m4a, p => step('Uploading the HQ audio', 96 + 3 * p));
     }
-    report({ status: 'done', stage: 'Uploaded. Mux is processing the edit', pct: 100, warnings });
+    report({ status: 'done', stage: 'Uploaded. local / assets™ is processing the edit', pct: 100, warnings });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

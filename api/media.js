@@ -269,7 +269,7 @@ export default async function handler(req, res) {
           const r = await fetch('https://api.mux.com' + p, { ...init, headers: { Authorization: auth, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000) });
           if (r.status === 429 && tries < 5) { await wait(Math.min(10000, (Number(r.headers.get('retry-after')) || 2) * 1000)); continue; }
           const b = await r.json().catch(() => ({}));
-          if (!r.ok && r.status !== 204) throw new Error(b?.error?.messages?.[0] || 'Mux ' + r.status);
+          if (!r.ok && r.status !== 204) throw new Error(b?.error?.messages?.[0] || 'Video storage ' + r.status);
           if (init.method && init.method !== 'GET') await wait(250);
           return b;
         }

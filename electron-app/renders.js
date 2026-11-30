@@ -95,7 +95,7 @@ function upload(url, file, onProgress) {
   return new Promise((resolve, reject) => {
     const size = fs.statSync(file).size
     const req = https.request(url, { method: 'PUT', headers: { 'Content-Type': 'video/mp4', 'Content-Length': size } }, res => {
-      res.resume(); res.on('end', () => (res.statusCode >= 200 && res.statusCode < 300) ? resolve() : reject(new Error('Mux answered ' + res.statusCode)))
+      res.resume(); res.on('end', () => (res.statusCode >= 200 && res.statusCode < 300) ? resolve() : reject(new Error('The upload was refused (' + res.statusCode + ')')))
     })
     req.on('error', reject)
     let sent = 0

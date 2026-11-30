@@ -106,10 +106,10 @@ const TIME_BUDGET_MS = 25_000;
 async function putChunk(uploadUrl, accessToken, muxVideoUrl, start, end, total) {
   const muxRes = await fetch(muxVideoUrl, { headers: { Range: `bytes=${start}-${end}` } });
   if (muxRes.status !== 206 && !(muxRes.status === 200 && start === 0 && end === total - 1)) {
-    throw new Error(`Mux returned ${muxRes.status} for bytes ${start}-${end}`);
+    throw new Error(`Video storage returned ${muxRes.status} for bytes ${start}-${end}`);
   }
   const chunk = Buffer.from(await muxRes.arrayBuffer());
-  if (chunk.length !== end - start + 1) throw new Error(`Short read from Mux (${chunk.length} of ${end - start + 1} bytes)`);
+  if (chunk.length !== end - start + 1) throw new Error(`Short read from video storage (${chunk.length} of ${end - start + 1} bytes)`);
 
   const ytRes = await fetch(uploadUrl, {
     method:  'PUT',

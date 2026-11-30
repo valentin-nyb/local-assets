@@ -276,9 +276,15 @@
   })();
 
   // laAlert(message, { title, tone }) → Promise. First line becomes the title when none is given.
+  // Only local / assets™ is named to people: the video service behind it never shows in a message
+  // (Billing keeps it, where the owner sets up that service's keys)
+  window.laBrand = function (text) {
+    text = String(text == null ? '' : text);
+    return /\/billing/.test(location.pathname) ? text : text.replace(/\bMux\b/g, 'local / assets\u2122');
+  };
   window.laAlert = function (message, o) {
     o = o || {};
-    var text = String(message == null ? '' : message);
+    var text = window.laBrand(message);
     var tone = o.tone || (/fail|error|could not|couldn't|not ready|did not|unable/i.test(text) ? 'error' : 'info');
     var title = o.title, body = text;
     if (!title) {
@@ -294,7 +300,7 @@
     var t = document.getElementById('lad-toast');
     if (!t) { t = document.createElement('div'); t.id = 'lad-toast'; t.className = 'lad-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
     t.innerHTML = '<span></span>';
-    t.querySelector('span').textContent = text;
+    t.querySelector('span').textContent = window.laBrand(text);
     t.classList.add('show');
     clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2600);
   };
