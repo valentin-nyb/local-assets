@@ -2211,7 +2211,7 @@
                     // A camera plugged into this computer: USB, an HDMI capture card, a tethered camera, an iPhone
                     '<label' + (c ? ' hidden' : '') + '><input type="radio" name="kind" value="mac"><span>On this Mac<small>USB, HDMI, iPhone</small></span></label>' +
                 '</div>' +
-                '<label class="cam-other-only">Which camera<select name="model">' + ['DJI', 'Sony Alpha', 'Phone', 'Other camera with RTMP'].map(function(m) { return '<option' + (c && (c.model === m || m === 'DJI' && c.model === 'DJI Osmo') ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
+                '<label class="cam-other-only">Which camera<select name="model">' + ['DJI', 'Sony Alpha', 'Phone', 'OBS', 'Other camera with RTMP'].map(function(m) { return '<option' + (c && (c.model === m || m === 'DJI' && c.model === 'DJI Osmo') ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
                 '<label>Name<input name="name" maxlength="40" required placeholder="Main floor" value="' + esc(c && c.name) + '"></label>' +
                 '<label class="cam-obsbot-only">NDI source name<input name="ndiName" maxlength="80" placeholder="OBSBOT-TAIL2 (MAIN FLOOR)" value="' + esc(c && c.ndiName) + '"><small>As shown in the OBSBOT app or NDI Studio Monitor.</small></label>' +
                 '<label class="cam-obsbot-only">IP address<input name="ip" maxlength="70" placeholder="192.168.1.50" value="' + esc(c && c.ip) + '"><small>The camera\'s address on the venue network. Needed for Control.</small></label>' +
@@ -2342,7 +2342,9 @@
                         '<button type="button" class="cam-icon-btn" data-copy="' + esc(value) + '" title="Copy"><iconify-icon icon="solar:copy-linear"></iconify-icon></button></div></div>';
                 }
                 // The secure address (port 443) works on every Wi-Fi and mobile network
-                var audio = c.kind === 'audio', other = c.kind === 'other' || audio, full = d.rtmpsUrl.replace(/\/$/, '') + '/' + d.streamKey;
+                // Sent by OBS on a computer: straight to its URL, key and ready profile (no phone QR code, no camera guides)
+                var obs = c.kind === 'other' && c.model === 'OBS';
+                var audio = c.kind === 'audio', other = (c.kind === 'other' && !obs) || audio, full = d.rtmpsUrl.replace(/\/$/, '') + '/' + d.streamKey;
                 // Larix imports a ready-made connection from this link (scan the QR code, or tap it on the phone)
                 var larix = 'larix://set/v1?conn[][url]=' + encodeURIComponent(full) + '&conn[][name]=' + encodeURIComponent('local / assets™ · ' + c.name) + '&conn[][overwrite]=on';
                 var onPhone = /iPhone|iPad|Android/i.test(navigator.userAgent);
@@ -2390,7 +2392,7 @@
                     (other ? '<div class="cam-qr"><div id="cam-qr-code" class="cam-qr-code"></div><div><p class="cam-qr-title">Set up the phone in one tap</p>' +
                         '<ol class="cam-qr-steps"><li>Install <b>Larix Broadcaster</b> (free) on the phone.</li><li>' + (onPhone ? 'Tap <b>Open in Larix</b> below.' : 'Point the phone\'s camera at this code and tap the link.') + '</li><li>Turn the phone sideways and press record.</li></ol>' +
                         (onPhone ? '<a class="cam-btn primary" href="' + esc(larix) + '">Open in Larix</a>' : '') + '</div></div>' : '') +
-                    '<p class="cam-dialog-text">' + (other ? 'Send the camera\'s video to these addresses. Then it records with the calendar, saves each set for the DJ and makes the clips, like any camera.' : 'Paste these into the camera\'s RTMP live-streaming settings, or into OBS (Settings → Stream → Custom) on the venue computer that receives this camera over NDI.') + '</p>' +
+                    '<p class="cam-dialog-text">' + (obs ? 'In OBS: Settings → Stream → Service <b>Custom</b>, paste the Stream URL and key above, then press <b>Start Streaming</b> before the first set. Or import the ready profile below. Use a different camera from any linked in a™ on the same Mac: one camera can\'t feed two apps.' : other ? 'Send the camera\'s video to these addresses. Then it records with the calendar, saves each set for the DJ and makes the clips, like any camera.' : 'Paste these into the camera\'s RTMP live-streaming settings, or into OBS (Settings → Stream → Custom) on the venue computer that receives this camera over NDI.') + '</p>' +
                     // OBS (the venue Mac): a ready-made profile to import, with the address, key and settings
                     '<div class="cam-obs"><p class="cam-qr-title">' + (c.kind === 'audio' ? 'Stream the decks from a computer' : 'Stream from a computer (OBS)') + '</p>' +
                         '<ol class="cam-obs-steps">' +
