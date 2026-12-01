@@ -24,7 +24,7 @@
         ],
         camera: [
             { title: 'Camera Control', content: 'Your cameras, the decks’ sound and the recordings, all on one page.', placement: 'center' },
-            { target: '#cam-head-actions', title: 'Add a camera', content: 'Connect a camera you already have, and choose which cameras the auto edit shows most.', placement: 'bottom' },
+            { target: '#cam-head-actions', title: 'Add a camera', content: 'Connect a camera you already have. More cameras can be added in Billing.', placement: 'bottom' },
             { target: '#cam-relay', title: 'Remote control', content: 'Shows whether a™ is running on the venue’s Mac, so the cameras can be controlled from anywhere.', placement: 'bottom' },
             { target: '#rec-bar', title: 'Record a session', content: 'Start a recording any time, without the calendar. Stop and save puts it in Distribution History.', placement: 'bottom' },
             { target: '#cam-grid', title: 'Your cameras', content: function () { return window.laHasPtz ? 'Each camera’s live picture and status. Open a PTZ camera to move, zoom or frame it.' : 'Each camera’s live picture and status, and who’s on stage for it to record.'; }, placement: 'auto' },

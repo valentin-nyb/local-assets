@@ -140,17 +140,17 @@ export default async function handler(req, res) {
     try {
       const assets = await listAllAssets(session.muxAuth);
       const groups = readySessions(assets);
-      if (!groups.length) return res.status(200).json({ sessions: [] });
       const out = await withRedis(async r => {
-        const meta = await r.hGetAll(`session_meta:${slug}`).catch(() => ({}));
-        return Promise.all(groups.map(async g => {
+        const allowed = await canMulticam(r, slug);
+        const meta = groups.length ? await r.hGetAll(`session_meta:${slug}`).catch(() => ({})) : {};
+        return { allowed, sessions: await Promise.all(groups.map(async g => {
           const jobId = await r.get(sessionKey(slug, g.artist, g.date));
           const job = jobId ? settleStale(JSON.parse(await r.hGet(jobsKey(slug), jobId) || 'null')) : null;
           let m = {}; try { m = JSON.parse(meta[`${g.artist}|${g.date}`] || '{}'); } catch {}
           return { ...g, title: m.title || '', job: job ? { status: job.status, pct: job.pct, stage: job.stage } : null };
-        }));
+        })) };
       });
-      return res.status(200).json({ sessions: out });
+      return res.status(200).json(out);
     } catch (e) {
       console.error('[multicam] list', slug, e.message);
       return res.status(500).json({ error: 'Could not check the sessions' });

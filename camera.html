@@ -43,7 +43,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=104"></script>
+    <script src="nav-component.js?v=105"></script>
     <script src="la-deckrec.js?v=2"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -726,9 +726,6 @@
                     <div class="min-w-0"><div class="deck-title"><h2 class="deck-h" id="cam-page-title">CAMERAS</h2><span class="deck-state" id="cal-page-state"></span></div><p class="deck-sub" id="cam-page-sub">Each camera records every set, straight to your cloud storage.</p></div>
                     <script>if (CAL_VIEW) { document.getElementById('cam-page-title').textContent = 'CALENDAR'; document.getElementById('cam-page-sub').textContent = 'Each event is a set: the cameras record it for the DJ on stage.'; }</script>
                     <div class="cam-actions" id="cam-head-actions" style="display:none">
-                        <button type="button" class="cam-btn ghost" id="cam-head-priority" onclick="openCamPriority()">
-                            <span>Camera priority</span>
-                        </button>
                         <button type="button" class="cam-btn ghost" onclick="openCamForm()">
                             <span>Add camera</span>
                         </button>
@@ -1645,10 +1642,17 @@
         var _mcKey = '';
         async function loadAutoEdits() {
             var box = document.getElementById('mc-box');
+            if (!_camsLoaded) { setTimeout(loadAutoEdits, 1500); return; }   // the bar names the cameras
             try {
                 var r = await laFetch('/api/multicam'), d = await r.json();
                 if (!r.ok) throw new Error(d.error || r.status);
-                var html = (d.sessions || []).map(function(g) {
+                // Accounts with auto edits: the auto edit's own bar, with the camera order it follows
+                var own = _cams.filter(function(c) { return !c.external && c.kind !== 'audio'; });
+                var head = d.allowed && own.length >= 2 ? '<div class="rec-bar idle mc-bar"><span class="rec-dot"></span>' +
+                    '<div class="rec-text"><b>Auto edit</b><span>' + esc((d.sessions || []).length ? 'Every 4K angle of a session, cut into one set' : 'Sessions filmed by two or more cameras in 4K show here') +
+                    ' · shown most: ' + own.slice(0, 3).map(function(c) { return c.name; }).join(' · ') + '</span></div>' +
+                    '<button type="button" class="cam-btn ghost" onclick="openCamPriority()">Camera priority</button></div>' : '';
+                var html = head + (d.sessions || []).map(function(g) {
                     var j = g.job, busy = j && (j.status === 'queued' || j.status === 'running'), done = g.edit || (j && j.status === 'done');
                     var meta = [g.date].concat(g.title ? [g.title] : [], [g.cameras.length + ' angles in 4K'], g.decks ? ['decks sound'] : [])
                         .concat(busy ? [j.status === 'queued' ? 'waiting for a™' : 'editing ' + (j.pct || 0) + '%'] : done ? ['edit ready'] : []);
