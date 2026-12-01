@@ -16,7 +16,10 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).send('POST only');
 
   const sk = (process.env.LA_STRIPE_SECRET_KEY || process.env.STRIPE_SECRET_KEY);   // local / assets own Stripe account first, else the Vercel integration
-  const whSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  // One signing secret per Stripe webhook destination: several (live, sandbox, a second account) can be
+  // listed in STRIPE_WEBHOOK_SECRET, separated by commas, and each is tried
+  const whSecrets = String(process.env.STRIPE_WEBHOOK_SECRET || '').split(/[\s,]+/).filter(Boolean);
+  const whSecret = whSecrets[0];
   if (!sk || !whSecret) return res.status(500).json({ error: 'Missing Stripe env vars' });
 
   const stripe = new Stripe(sk);
@@ -27,7 +30,11 @@ export default async function handler(req, res) {
 
   let event;
   try {
-    event = stripe.webhooks.constructEvent(buf, sig, whSecret);
+    let last;
+    for (const secret of whSecrets) {
+      try { event = stripe.webhooks.constructEvent(buf, sig, secret); break; } catch (e) { last = e; }
+    }
+    if (!event) throw last;
   } catch (err) {
     // Which event it was (from the unchecked body: nothing in it is trusted), to tell a wrong secret from a
     // destination in another Stripe sandbox or mode; the secret itself is never logged

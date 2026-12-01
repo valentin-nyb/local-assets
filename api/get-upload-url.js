@@ -15,11 +15,6 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).end();
 
   const session = getWebSessionAuth(req);
-  console.error('[get-upload-url] session:', JSON.stringify({
-    email: session?.email ?? null,
-    venueSlug: session?.venueSlug ?? null,
-    hasMuxAuth: !!session?.muxAuth,
-  }));
   if (!session?.muxAuth) {
     return res.status(401).json({ error: 'Not authenticated — no Cloud Storage access for this account' });
   }
