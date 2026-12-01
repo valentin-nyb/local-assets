@@ -24,10 +24,10 @@
         ],
         camera: [
             { title: 'Camera Control', content: 'Your cameras, the decks’ sound and the recordings, all on one page.', placement: 'center' },
-            { target: '#cam-head-actions', title: 'Add or order cameras', content: 'Connect a camera you already have, or order one from us: setup is included.', placement: 'bottom' },
+            { target: '#cam-head-actions', title: 'Add a camera', content: 'Connect a camera you already have, and choose which cameras the auto edit shows most.', placement: 'bottom' },
             { target: '#cam-relay', title: 'Remote control', content: 'Shows whether a™ is running on the venue’s Mac, so the cameras can be controlled from anywhere.', placement: 'bottom' },
             { target: '#rec-bar', title: 'Record a session', content: 'Start a recording any time, without the calendar. Stop and save puts it in Distribution History.', placement: 'bottom' },
-            { target: '#cam-grid', title: 'Your cameras', content: 'Each camera’s live picture and status. Open one to move, zoom or frame it.', placement: 'auto' },
+            { target: '#cam-grid', title: 'Your cameras', content: function () { return window.laHasPtz ? 'Each camera’s live picture and status. Open a PTZ camera to move, zoom or frame it.' : 'Each camera’s live picture and status, and who’s on stage for it to record.'; }, placement: 'auto' },
             { target: '#cam-empty', title: 'How it works', content: 'Each camera records every set. When the set ends, the clips are made for the artist on stage.', placement: 'auto' },
             { target: '#deck-section', title: 'Decks audio', content: 'Connect the mixer and its sound becomes each set’s HQ audio.', placement: 'top' },
             { target: '#sidebar a.nav-link[href="/calendar"]', title: 'Who plays when', content: 'Connect your calendar and every event records itself.', placement: 'right' },
@@ -227,7 +227,7 @@
         S.i = i;
         var st = S.steps[i], n = S.steps.length, last = i === n - 1;
         S.card.querySelector('.lat-title').textContent = st.title;
-        S.card.querySelector('.lat-body').textContent = st.content;
+        S.card.querySelector('.lat-body').textContent = typeof st.content === 'function' ? st.content() : st.content;
         S.root.setAttribute('aria-label', st.title);
         S.card.querySelector('.lat-dots').innerHTML = S.steps.map(function (_, j) { return '<i' + (j === i ? ' class="on"' : '') + '></i>'; }).join('');
         S.card.querySelector('.lat-back').style.display = i === 0 ? 'none' : '';

@@ -43,7 +43,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=103"></script>
+    <script src="nav-component.js?v=104"></script>
     <script src="la-deckrec.js?v=2"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -232,6 +232,15 @@
         .ls-art { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
         .ls-tile { aspect-ratio:16 / 9; border-radius:10px; border:1px solid var(--la-line); background:#141416 center / cover no-repeat; }
         .ls-tile.wide { aspect-ratio:16 / 9; }
+        .mc-box:empty { display:none; }
+        .mc-bar .rec-dot { background:var(--la-accent); box-shadow:none; animation:none; }
+        .mc-bar.done .rec-dot { background:var(--la-ok); }
+        .mc-bar.busy .rec-dot { box-shadow:0 0 10px var(--la-accent); animation:camBlink 1.2s ease-in-out infinite; }
+        .mc-list { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:8px; }
+        .mc-list li { display:flex; justify-content:space-between; gap:12px; font-size:13px; color:var(--la-text); }
+        .mc-list li span { color:var(--la-sub); font:500 11px/1.6 'JetBrains Mono', monospace; letter-spacing:.08em; text-transform:uppercase; }
+        .mc-prog { height:4px; border-radius:4px; background:var(--la-line); overflow:hidden; margin-top:10px; }
+        .mc-prog i { display:block; height:100%; background:var(--la-accent); transition:width .4s; }
         @media (max-width:640px) { .rec-bar { flex-wrap:wrap; } .rec-bar .cam-btn { width:100%; justify-content:center; } }
         .rec-dot { flex:none; width:10px; height:10px; border-radius:50%; background:#ef4444; box-shadow:0 0 12px #ef4444; animation:camBlink 1.2s ease-in-out infinite; }
         .rec-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
@@ -738,6 +747,8 @@
                     <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Create a session</button>
                     <button type="button" class="cam-btn primary rec-stop" id="rec-stop">Stop and save</button>
                 </div>
+                <!-- Auto edit: a session filmed by two or more cameras in 4K, cut into one set from every angle -->
+                <div id="mc-box" class="mc-box"></div>
                 <!-- Sets streamed while no session was running: kept 7 days here only, to save under who played -->
                 <div id="unsaved-box" class="uns-box hidden"></div>
                 <div id="cam-grid" class="cam-grid"></div>
@@ -1628,6 +1639,80 @@
             btn.disabled = false; btn.textContent = 'Stop set';
         }
         function macLinked() { return (_mac && _mac.links) || {}; }
+
+        // ── Auto edit: every 4K camera of one session (same artist, date and session name) cut together on the
+        // decks' sound into one long form, each camera another angle of the same moment ──
+        var _mcKey = '';
+        async function loadAutoEdits() {
+            var box = document.getElementById('mc-box');
+            try {
+                var r = await laFetch('/api/multicam'), d = await r.json();
+                if (!r.ok) throw new Error(d.error || r.status);
+                var html = (d.sessions || []).map(function(g) {
+                    var j = g.job, busy = j && (j.status === 'queued' || j.status === 'running'), done = g.edit || (j && j.status === 'done');
+                    var meta = [g.date].concat(g.title ? [g.title] : [], [g.cameras.length + ' angles in 4K'], g.decks ? ['decks sound'] : [])
+                        .concat(busy ? [j.status === 'queued' ? 'waiting for a™' : 'editing ' + (j.pct || 0) + '%'] : done ? ['edit ready'] : []);
+                    return '<div class="rec-bar idle mc-bar' + (busy ? ' busy' : '') + (done && !busy ? ' done' : '') + '"><span class="rec-dot"></span>' +
+                        '<div class="rec-text"><b>Auto edit · ' + esc(g.artist) + '</b><span>' + esc(meta.join(' · ')) + '</span></div>' +
+                        '<button type="button" class="cam-btn ' + (busy || done ? 'ghost' : 'primary') + '" data-artist="' + esc(g.artist) + '" data-date="' + esc(g.date) + '" onclick="openAutoEdit(this.dataset.artist, this.dataset.date)">' +
+                        (busy ? 'See progress' : done ? 'See the edit' : 'Create auto edit') + '</button></div>';
+                }).join('');
+                if (html !== _mcKey) { _mcKey = html; box.innerHTML = html; }
+            } catch (e) { /* kept as it was: tried again shortly */ }
+        }
+        function openAutoEdit(artist, date) {
+            var timer = null, q = '?artist=' + encodeURIComponent(artist) + '&date=' + encodeURIComponent(date);
+            openCamDialog('Auto edit · ' + artist, '<div id="mc-body"><p class="cam-dialog-note">Checking the session…</p></div>' +
+                '<div class="cam-form-actions" style="margin-top:20px"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Close</button>' +
+                '<button type="button" class="cam-btn primary" id="mc-start" hidden>Create auto edit</button></div>');
+            var mins = function(s) { return Math.round(s / 60) + ' min'; };
+            function show(d) {
+                var body = document.getElementById('mc-body'), start = document.getElementById('mc-start');
+                if (!body || document.getElementById('cam-dialog').classList.contains('hidden')) { clearTimeout(timer); return; }
+                var j = d.job;
+                var html = '<p class="cam-dialog-note" style="margin:0 0 12px">' + esc(date) + ' · every camera is another angle of the same set, cut on the music\'s phrases and lined up with the ' + (d.audio ? 'decks\' HQ sound' : 'main camera\'s sound') + '.</p>' +
+                    '<ul class="mc-list">' + d.cameras.map(function(c) { return '<li>' + esc(c.camera) + '<span>' + mins(c.duration) + (c.main ? ' · main' : '') + '</span></li>'; }).join('') +
+                    '<li>Decks<span>' + (d.audio ? 'HQ sound ready' : 'none · the main camera\'s sound is used') + '</span></li></ul>';
+                var mac = d.relay.online ? 'a™ on the venue\'s Mac is online and ready.' : 'a™ isn\'t open on the venue\'s Mac. The edit starts as soon as it is, signed in to this account.';
+                if (d.allowed === false && !(j && j.status !== 'failed')) {
+                    body.innerHTML = html + '<p class="cam-dialog-note" style="margin-top:12px">Upgrade your plan for auto edits.</p>';
+                    start.hidden = false; start.textContent = 'Upgrade plan'; start.onclick = function() { location.href = '/billing'; };
+                    return;
+                }
+                if (j && j.status !== 'failed') {
+                    html += '<p class="cam-dialog-note" style="margin:14px 0 0">' + esc(laBrand(j.stage)) + (j.status === 'done' ? '' : ' · ' + j.pct + '%') + '</p>' +
+                        '<div class="mc-prog"><i style="width:' + (j.status === 'done' ? 100 : j.pct) + '%"></i></div>' +
+                        (j.warnings && j.warnings.length ? '<p class="cam-dialog-note" style="margin-top:8px">' + j.warnings.map(function(w) { return esc(laBrand(w)); }).join('<br>') + '</p>' : '') +
+                        (j.status === 'queued' ? '<p class="cam-dialog-note" style="margin-top:8px">' + mac + '</p>' : '') +
+                        (j.status === 'done' ? '<p class="cam-dialog-note" style="margin-top:8px">The edit becomes this session\'s long form in Distribution History once local / assets™ has processed it; the vertical clips and thumbnails follow.</p>' : '');
+                } else {
+                    html += (j && j.status === 'failed' ? '<p class="cam-form-error" style="display:block;margin-top:12px">Last try failed: ' + esc(laBrand(j.message || j.stage)) + '</p>' : '') +
+                        '<p class="cam-dialog-note" style="margin-top:12px">Rendered in full quality by a™ on the venue\'s Mac. ' + mac + '</p>';
+                }
+                body.innerHTML = html;
+                start.hidden = !!(j && ['queued', 'running'].indexOf(j.status) >= 0) || d.cameras.length < 2;
+                start.textContent = j && j.status === 'done' ? 'Make it again' : 'Create auto edit';
+                start.onclick = begin;
+                clearTimeout(timer);
+                if (j && ['queued', 'running'].indexOf(j.status) >= 0) timer = setTimeout(refresh, 8000);
+            }
+            async function refresh() {
+                try { var r = await laFetch('/api/multicam' + q), d = await r.json(); if (!r.ok) throw new Error(d.error || r.status); show(d); }
+                catch (e) { var b = document.getElementById('mc-body'); if (b) b.innerHTML = '<p class="cam-form-error" style="display:block">' + esc(e.message) + '</p>'; }
+            }
+            async function begin() {
+                var b = document.getElementById('mc-start'); b.disabled = true;
+                try {
+                    var r = await laFetch('/api/multicam', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', artist: artist, date: date }) });
+                    var d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
+                    show(d); _mcKey = ''; loadAutoEdits();
+                } catch (e) { laAlert('Could not start the auto edit: ' + e.message, { tone: 'error' }); }
+                b.disabled = false;
+            }
+            refresh();
+        }
+        loadAutoEdits();
+        setInterval(function() { if (!document.hidden) loadAutoEdits(); }, 60000);
         var _recTimer = null;
         function paintRecBar() {
             var bar = document.getElementById('rec-bar');
@@ -2088,7 +2173,8 @@
             var box = document.getElementById('cam-relay');
             if (!box) return;
             // Remote control is for OBSBOT cameras: the line only shows when the account has one
-            box.classList.toggle('hidden', _adminAll || !_cams.some(function(c) { return !c.external && (!c.kind || c.kind === 'obsbot'); }));
+            window.laHasPtz = _cams.some(function(c) { return !c.external && (!c.kind || c.kind === 'obsbot'); });   // the tour only offers moving and zooming then
+            box.classList.toggle('hidden', _adminAll || !window.laHasPtz);
             box.dataset.on = _relay && _relay.online ? '1' : '';
             document.getElementById('cam-relay-text').textContent = _relay && _relay.online ? 'Remote control on · ' + (_relay.app ? 'a™ on the venue\'s Mac' : 'venue relay connected') : _relay && _relay.set ? 'Remote control off · open a™ on the venue\'s Mac' : 'Remote control not set up';
             var btn = box.querySelector('button');

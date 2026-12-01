@@ -46,6 +46,32 @@ export function sessionSources(assets, artist, date) {
   return { cams, audio: audio ? { id: audio.id, pid: audio.playback_ids[0].id, duration: Number(audio.duration), ...clockOf(audio) } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id } : null };
 }
 
+// Sessions filmed by two or more cameras in 4K (long forms of the same artist and date, and so the same
+// session name): each recording is another angle of the same set. Newest first.
+const is4k = a => a.resolution_tier === '2160p' || a.max_stored_resolution === 'UHD';
+export function readySessions(assets, limit = 6) {
+  const groups = new Map();
+  for (const a of assets) {
+    if (a.status !== 'ready' || !(a.playback_ids || [])[0]?.id || !(Number(a.duration) > 60) || !hasTrack(a, 'video') || !is4k(a)) continue;
+    const o = ptOf(a); if (!o || !o.artist || !/^\d{4}-\d{2}-\d{2}$/.test(String(o.date || ''))) continue;
+    const camera = String(o.camera || 'MASTER').toUpperCase();
+    if (SUB.includes(camera)) continue;
+    const artist = String(o.artist).toUpperCase().trim(), k = `${artist}|${o.date}`;
+    const g = groups.get(k) || { artist, date: o.date, cameras: [], edit: false, at: 0 };
+    if (!g.cameras.includes(camera)) g.cameras.push(camera);
+    g.at = Math.max(g.at, Number(a.created_at) || 0);
+    groups.set(k, g);
+  }
+  const edits = new Set(assets.filter(a => a.status === 'ready' && String(ptOf(a)?.camera || '').toUpperCase() === 'EDIT')
+    .map(a => `${String(ptOf(a).artist || '').toUpperCase().trim()}|${ptOf(a).date}`));
+  const decks = new Set(assets.filter(a => a.status === 'ready' && String(ptOf(a)?.camera || '').toUpperCase() === 'AUDIO')
+    .map(a => `${String(ptOf(a).artist || '').toUpperCase().trim()}|${ptOf(a).date}`));
+  return [...groups.entries()].filter(([, g]) => g.cameras.length >= 2)
+    .map(([k, g]) => ({ ...g, edit: edits.has(k), decks: decks.has(k) }))
+    .sort((x, y) => y.date.localeCompare(x.date) || y.at - x.at).slice(0, limit)
+    .map(({ at, ...g }) => g);
+}
+
 // An edit the Mac stopped reporting on (a™ closed, the Mac asleep or offline): it reports every few seconds
 // while it works, so after 10 minutes of silence the edit counts as failed and can be started again
 const STALE_MS = 10 * 60e3;
@@ -109,6 +135,27 @@ export default async function handler(req, res) {
   if (!session?.muxAuth) return res.status(401).json({ error: 'Not signed in' });
   const slug = session.venueSlug;
   const body = req.method === 'POST' ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {})) : {};
+  // Camera Control: the sessions ready for an auto edit (two or more 4K long forms of the same session)
+  if (req.method === 'GET' && !req.query.artist) {
+    try {
+      const assets = await listAllAssets(session.muxAuth);
+      const groups = readySessions(assets);
+      if (!groups.length) return res.status(200).json({ sessions: [] });
+      const out = await withRedis(async r => {
+        const meta = await r.hGetAll(`session_meta:${slug}`).catch(() => ({}));
+        return Promise.all(groups.map(async g => {
+          const jobId = await r.get(sessionKey(slug, g.artist, g.date));
+          const job = jobId ? settleStale(JSON.parse(await r.hGet(jobsKey(slug), jobId) || 'null')) : null;
+          let m = {}; try { m = JSON.parse(meta[`${g.artist}|${g.date}`] || '{}'); } catch {}
+          return { ...g, title: m.title || '', job: job ? { status: job.status, pct: job.pct, stage: job.stage } : null };
+        }));
+      });
+      return res.status(200).json({ sessions: out });
+    } catch (e) {
+      console.error('[multicam] list', slug, e.message);
+      return res.status(500).json({ error: 'Could not check the sessions' });
+    }
+  }
   const artist = String((req.method === 'POST' ? body.artist : req.query.artist) || '').toUpperCase().trim().slice(0, 80);
   const date = String((req.method === 'POST' ? body.date : req.query.date) || '');
   if (!artist || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Choose a session' });
