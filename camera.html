@@ -1267,6 +1267,9 @@
         function deckWaveLevel(id) {
             var an = window.laDeckRec && window.laDeckRec.analyser && window.laDeckRec.analyser(id);
             if (an) return waveLevel(an);
+            // Listening: the waveform follows what you hear, not the levels sent a few seconds late
+            var L = _deckLive[id];
+            if (L && L.playing && L.an) return waveLevel(L.an);
             var w = _deckWave[id];
             if (!w || Date.now() - w.seen > 15000) return null;
             // Start 6 s behind: the device reports every 3 s and this page asks every 5 s, so the next batch is always here in time
@@ -1290,10 +1293,28 @@
         function deckLivePaint(id) {
             document.querySelectorAll('.cam-stage[data-cam="' + id + '"] .cam-listen.remote').forEach(function(b) { deckLiveLabel(b, id); });
         }
+        // What's heard, measured for the waveform: a stream (direct connection) or the player itself (pieces).
+        // The player's own sound then goes out through the measuring; a stream is only measured (its player plays it)
+        function deckLiveTap(L, stream) {
+            try {
+                var ctx = _audioCtx = _audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+                if (ctx.state !== 'running') ctx.resume().catch(function() {});
+                var an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.75;
+                if (stream) {
+                    var mute = ctx.createGain(); mute.gain.value = 0;
+                    ctx.createMediaStreamSource(stream).connect(an); an.connect(mute); mute.connect(ctx.destination);
+                } else {
+                    if (!L.elSrc) L.elSrc = ctx.createMediaElementSource(L.audio);
+                    L.elSrc.connect(an); an.connect(ctx.destination);
+                }
+                L.an = an;
+            } catch (_) { L.an = null; }
+        }
         function deckLiveStop(id) {
             var L = _deckLive[id]; if (!L) return;
             clearInterval(L.ping); clearTimeout(L.poll); clearTimeout(L.rtcWait);
             if (L.pc) try { L.pc.close(); } catch (_) {}
+            try { if (L.elSrc) L.elSrc.disconnect(); if (L.an) L.an.disconnect(); } catch (_) {}
             try { L.audio.pause(); L.audio.srcObject = null; L.audio.removeAttribute('src'); L.audio.load(); L.audio.remove(); } catch (_) {}
             if (L.url) URL.revokeObjectURL(L.url);
             delete _deckLive[id]; deckLivePaint(id);
@@ -1304,6 +1325,8 @@
             audio.disableRemotePlayback = true; audio.playsInline = true; audio.style.display = 'none'; document.body.appendChild(audio);
             // Played once now, during the click: the browser then lets this player start the decks by itself later
             audio.src = SILENT_WAV; audio.play().catch(function() {});
+            // The measuring for the waveform starts during the click too (browsers allow sound only after one)
+            try { _audioCtx = _audioCtx || new (window.AudioContext || window.webkitAudioContext)(); _audioCtx.resume().catch(function() {}); } catch (_) {}
             var L = _deckLive[id] = { audio: audio, after: -1, run: null, q: [], sb: null, playing: false, last: Date.now(), wantInit: true };
             audio.addEventListener('playing', function() { if (audio.srcObject || (L.url && audio.src === L.url)) { L.playing = true; deckLivePaint(id); } });
             deckLivePaint(id);
@@ -1317,7 +1340,9 @@
             pc.addTransceiver('audio', { direction: 'recvonly' });
             pc.ontrack = function(e) {
                 try { e.receiver.jitterBufferTarget = 0; } catch (_) {}   // as little buffering as the network allows
-                audio.removeAttribute('src'); audio.srcObject = e.streams[0] || new MediaStream([e.track]);
+                var ms = e.streams[0] || new MediaStream([e.track]);
+                audio.removeAttribute('src'); audio.srcObject = ms;
+                deckLiveTap(L, ms);
                 audio.play().catch(function() { L.playing = false; deckLivePaint(id); laToast('Tap Listen again to hear the decks'); });
             };
             var fallback = function() {
@@ -1371,6 +1396,7 @@
                 if (L.url) URL.revokeObjectURL(L.url);
                 var ms = new MS(); L.run = init.run; L.after = -1; L.sb = null; L.q = [b64bytes(init.data)];
                 L.url = URL.createObjectURL(ms); audio.srcObject = null; audio.src = L.url;
+                if (!L.an) deckLiveTap(L, null);
                 ms.addEventListener('sourceopen', function() {
                     try { L.sb = ms.addSourceBuffer(init.mime); L.sb.mode = 'sequence'; L.sb.addEventListener('updateend', pump); pump(); } catch (_) { L.wantInit = true; }
                 }, { once: true });
