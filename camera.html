@@ -2002,7 +2002,11 @@
                 // below it, one bar per session ready for an auto edit
                 var own = _cams.filter(function(c) { return !c.external && c.kind !== 'audio'; });
                 var pri = document.getElementById('rec-pri'); if (pri) pri.classList.toggle('hidden', !(d.allowed && own.length >= 2));
-                var html = (d.sessions || []).map(function(g) {
+                // A finished edit leaves this list: it's the session's long form in Upload Asset from then on
+                var html = (d.sessions || []).filter(function(g) {
+                    var j = g.job, busy = j && (j.status === 'queued' || j.status === 'running');
+                    return busy || !(g.edit || (j && j.status === 'done'));
+                }).map(function(g) {
                     var j = g.job, busy = j && (j.status === 'queued' || j.status === 'running'), done = g.edit || (j && j.status === 'done');
                     var meta = [g.date].concat(g.title ? [g.title] : [], [g.cameras.length + ' angles' + (g.quality ? ' \u00b7 ' + g.quality : '')], g.decks ? ['decks sound'] : [])
                         .concat(busy ? [j.status === 'queued' ? 'waiting for a™' : 'editing ' + (j.pct || 0) + '%'] : done ? ['edit ready'] : []);
