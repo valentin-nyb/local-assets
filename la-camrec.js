@@ -62,6 +62,12 @@
             Object.keys(peers).forEach(rtcDrop);   // listeners reconnect to the new picture
         });
     }
+    // What it really films at, as people say it: 4K, 1080p, or the size
+    function quality() {
+        var m = /^(\d+)\u00d7(\d+)$/.exec(st.size || ''); if (!m) return (QUALITY[st.quality] || {}).name || '';
+        var h = Math.min(+m[1], +m[2]);
+        return h >= 2160 ? '4K' : h >= 1440 ? '1440p' : h >= 1080 ? '1080p' : h >= 720 ? '720p' : st.size;
+    }
     function closeCamera() {
         Object.keys(peers).forEach(rtcDrop);
         if (st.stream) st.stream.getTracks().forEach(function(t) { t.stop(); });
@@ -176,7 +182,7 @@
     function here() {
         if (!st.slot || !(st.follow || st.seg) || !st.stream) return;
         laFetch('/api/cameras', { method: 'POST', headers: headers(), body: JSON.stringify({ action: 'deckHere', id: st.slot.id, state: st.seg ? 'recording' : 'ready',
-            input: st.label, device: deviceName(), artist: st.seg ? st.seg.artist : '', level: 0 }) })
+            input: (st.label || 'Camera') + ' \u00b7 ' + quality(), device: deviceName(), artist: st.seg ? st.seg.artist : '', level: 0 }) })
         .then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
             if (d && d.offers) { rtcAnswer(d.offers); setTimeout(here, 1000); }
             var cmd = d && d.cmd; if (!cmd || !(cmd.at > st.lastCmd)) return;

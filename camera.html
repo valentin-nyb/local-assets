@@ -45,7 +45,7 @@
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=106"></script>
     <script src="la-deckrec.js?v=6"></script>
-    <script src="la-camrec.js?v=2"></script>
+    <script src="la-camrec.js?v=3"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -2104,18 +2104,21 @@
                 var l = _macBusy[c.id] ? { state: 'linking' } : st.links[c.id], deck = c.kind === 'audio';
                 // While linking, the devices just picked (not the old link)
                 var cur = _macBusy[c.id] || st.links[c.id] || {};
+                // Not on this Mac but on an iPad or phone right now (Record here / Film here): said in the row
+                var away = !l && c.here && Date.now() - c.here.at < 30e3 ? c.here : null;
+                var awayText = away ? 'On the ' + (away.device || 'device') + (away.input ? ' \u00b7 ' + away.input : '') : '';
                 return '<div class="mac-row' + (deck ? ' deck' : '') + '" data-slot="' + esc(c.id) + '" data-kind="' + (deck ? 'audio' : 'camera') + '" data-name="' + esc(c.name) + '">' +
                     '<div class="mac-name">' + esc(c.name) + '<small>' + (deck ? 'Decks audio' : 'Camera') + '</small></div>' +
                     (deck
-                        ? '<label>Mixer or audio input<select data-mac="audio">' + macOptions(d.audio, cur.audio, 'Not from this Mac') + '</select>' +
+                        ? '<label>Mixer or audio input<select data-mac="audio">' + macOptions(d.audio, cur.audio, away ? awayText : 'Not from this Mac') + '</select>' +
                           // The same input as a camera's sound (a DJI Mic paired to the camera comes in through it): the camera records it
                           (cur.audio && Object.keys(st.links).some(function(o) { var x = st.links[o]; return o !== c.id && x.kind !== 'audio' && (x.sound || x.audio) === cur.audio; })
                               ? '<small style="color:var(--la-bad)">A camera on this Mac already sends this sound. Remove this Decks audio slot: with none, the camera\u2019s sound is saved as each set\u2019s HQ audio.</small>' : '') + '</label>'
-                        : '<label>Camera<select data-mac="video">' + macOptions(d.video, cur.video, 'Not from this Mac') + '</select></label>' +
+                        : '<label>Camera<select data-mac="video">' + macOptions(d.video, cur.video, away ? awayText : 'Not from this Mac') + '</select></label>' +
                           '<label>Sound<select data-mac="audio">' + macOptions(d.audio, cur.audio, 'No sound') + '</select>' +
                           // a™ takes the sound from a wireless mic's receiver (DJI Mic and the like) while it's plugged in
                           (cur.sound && cur.sound !== cur.audio ? '<small style="color:var(--la-accent)">Using ' + esc(cur.sound) + ' while it\u2019s plugged in</small>' : '') + '</label>') +
-                    macChip(l) + '</div>';
+                    (away ? '<span class="mac-chip on">' + (away.state === 'recording' ? 'Recording' : 'Live') + ' on the ' + esc(away.device || 'device') + '</span>' : macChip(l)) + '</div>';
             }).join(''), renderMac);
             macPreviews(st);
         }
