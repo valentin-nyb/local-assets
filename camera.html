@@ -1607,7 +1607,7 @@
             var lastJump = 0;
             var edge = setInterval(function() {
                 if (!mp.isConnected) { clearInterval(edge); return; }
-                try { var sk = mp.seekable; if (sk && sk.length && !mp.paused && mp.currentTime > 0 && Date.now() - lastJump > 20000) { var end = sk.end(sk.length - 1); if (end - mp.currentTime > 25) { lastJump = Date.now(); mp.currentTime = end - 8; } } } catch (_) {}
+                try { var sk = mp.seekable; if (sk && sk.length && !mp.paused && mp.currentTime > 0 && Date.now() - lastJump > 20000 && document.querySelectorAll('#cam-grid mux-player').length < 2) { var end = sk.end(sk.length - 1); if (end - mp.currentTime > 25) { lastJump = Date.now(); mp.currentTime = end - 8; } } } catch (_) {}
             }, 5000);
             // Autoplay blocked (Low Power Mode on a phone): show the player after a while so a tap can start it, but
             // only once it has the video. Until then the colour bars stay: the player's own "waiting for the stream"
@@ -1623,6 +1623,31 @@
             mp.addEventListener('timeupdate', function t() { if (mp.currentTime > 0) { show(); mp.removeEventListener('timeupdate', t); } });
             stage.appendChild(mp);
         }
+        // Every live camera on the page shows the same moment: each picture comes with the time it was filmed
+        // (currentPdt), and each camera arrives with its own delay. All are held at the delay of the slowest one,
+        // which plays as it is: small differences are made up by playing a touch slower, big ones by a jump.
+        setInterval(function syncLive() {
+            var list = Array.prototype.slice.call(document.querySelectorAll('#cam-grid mux-player')).filter(function(mp) {
+                return mp.isConnected && !mp.paused && mp.readyState >= 3;
+            });
+            var now = Date.now(), rows = [];
+            list.forEach(function(mp) {
+                var at = NaN; try { var d = mp.currentPdt; at = d && d.getTime ? d.getTime() : NaN; } catch (_) {}
+                if (at > 1.6e12) rows.push({ mp: mp, lag: now - at });
+                else try { mp.playbackRate = 1; } catch (_) {}
+            });
+            if (rows.length < 2) { rows.forEach(function(r) { try { r.mp.playbackRate = 1; } catch (_) {} }); return; }
+            // The slowest decides, but never more than 30 s behind (a camera that stalled is left to catch up)
+            var target = Math.min(30000, Math.max.apply(null, rows.map(function(r) { return r.lag; })));
+            rows.forEach(function(r) {
+                var err = (r.lag - target) / 1000;   // > 0: this picture is behind the others
+                try {
+                    if (Math.abs(err) > 2) { r.mp.currentTime = r.mp.currentTime + err; r.mp.playbackRate = 1; }
+                    else if (Math.abs(err) > 0.08) r.mp.playbackRate = 1 + Math.max(-0.12, Math.min(0.12, err * 0.5));
+                    else r.mp.playbackRate = 1;
+                } catch (_) {}
+            });
+        }, 1500);
         function cameraCard(c, i) {
             var card = document.createElement('div');
             card.className = 'cam-card';
