@@ -297,7 +297,8 @@ export async function runEdit(job, report) {
     const { beat, phase } = hqEnv ? tempo(hqEnv) : { beat: 0.5, phase: 0 };
     const cuts = planCuts({ length, beat, phase, cams: pieces, seed: job.id });
     const main = cams.find(c => c.main);
-    const W = Math.max(...cams.map(c => c.width)), H = Math.round(W * 9 / 16 / 2) * 2, F = Math.round(main.fps * 100) / 100;
+    // 16:9, big enough for the sharpest camera in either direction (a 4:3 camera's height counts too)
+    const W = Math.round(Math.max(...cams.map(c => Math.max(c.width, c.height * 16 / 9))) / 2) * 2, H = Math.round(W * 9 / 16 / 2) * 2, F = Math.round(main.fps * 100) / 100;
     const hw = hwEncoder(), bitrate = W >= 3000 ? '24M' : '12M';
     console.log(`[multicam] ${job.artist} ${job.date}: ${cams.length} cameras, ${(60 / beat).toFixed(1)} BPM, ${cuts.length} cuts, ${W}x${H}@${F}`, cams.map(c => `${c.camera}@${c.offset?.toFixed(2)}s${c.spans ? `(${c.spans.length} parts)` : ''}`).join(' '));
 
@@ -308,7 +309,9 @@ export async function runEdit(job, report) {
       const c = cuts[k], endFrame = Math.round(c.end * F), frames = endFrame - frameAt;
       if (frames <= 0) continue;
       const out = path.join(dir, `seg${String(k).padStart(5, '0')}.mp4`);
-      const vf = `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,fps=${F},format=yuv420p`;
+      // Every angle fills the whole frame: scaled to cover it and cropped at the edges (a 4:3 camera loses a little
+      // top and bottom), never fitted inside with black bars
+      const vf = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=${F},format=yuv420p`;
       const enc = hw ? ['-c:v', 'h264_videotoolbox', '-b:v', bitrate, '-allow_sw', '1'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18'];
       if (c.cam) {
         const camT = Math.max(0, frameAt / F - c.cam.offset);
