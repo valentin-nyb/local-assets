@@ -256,14 +256,19 @@
     setInterval(here, 3000);
     // The waveform: the sound's level 25 times a second, worked out as the Decks card draws it (−80…0 dB → 0–100).
     // The last 8 s go with each "here", so every screen with Camera Control open draws the same waveform
-    var wave = [], waveAt = 0;
+    var wave = [], waveAt = 0, waveNext = 0;
     setInterval(function() {
-        var an = st.analyser; if (!st.stream || !an) { wave = []; return; }
+        var an = st.analyser; if (!st.stream || !an) { wave = []; waveNext = 0; return; }
         var b = an._lab || (an._lab = new Float32Array(an.fftSize)), sum = 0;
         an.getFloatTimeDomainData(b);
         for (var i = 0; i < b.length; i++) sum += b[i] * b[i];
         var db = 20 * Math.log10(Math.sqrt(sum / b.length) + 1e-9);
-        wave.push(Math.round(Math.max(0, Math.min(1, (db + 80) / 80)) * 100)); waveAt = Date.now();
+        // One value for every 40 ms that really passed: timers on an iPad don't always fire on time, and a
+        // short count made other screens run out and stop
+        var v = Math.round(Math.max(0, Math.min(1, (db + 80) / 80)) * 100), now = Date.now();
+        if (!waveNext || now - waveNext > 2000) waveNext = now;   // first value, or back after a long pause
+        while (waveNext <= now) { wave.push(v); waveNext += 40; }
+        waveAt = waveNext - 40;
         if (wave.length > 200) wave.splice(0, wave.length - 200);
     }, 40);
     // The level for the card, also when the panel is closed

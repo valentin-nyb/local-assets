@@ -44,7 +44,7 @@
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=106"></script>
-    <script src="la-deckrec.js?v=5"></script>
+    <script src="la-deckrec.js?v=6"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -1271,8 +1271,11 @@
             if (!w || Date.now() - w.seen > 15000) return null;
             // Start 6 s behind: the device reports every 3 s and this page asks every 5 s, so the next batch is always here in time
             if (!w.playing) { if (w.q.length < 150) return null; w.q.splice(0, w.q.length - 150); w.playing = true; }
-            if (!w.q.length) { w.playing = false; return null; }
-            return w.q.shift();
+            // Ran out (the next batch is late): keep scrolling, fading, instead of stopping; then catch up
+            if (!w.q.length) { w.starved = true; return (w.prev = (w.prev || 0) * 0.92); }
+            if (w.starved && w.q.length > 150) w.q.splice(0, w.q.length - 150);
+            w.starved = false;
+            return (w.prev = w.q.shift());
         }
         // Listen to decks plugged into an iPad or phone, from another screen: while Listen is on, that device sends
         // its sound 2 s at a time (la-deckrec.js) and this page plays the pieces in order, a few seconds behind.
