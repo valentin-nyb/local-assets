@@ -45,6 +45,7 @@
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=106"></script>
     <script src="la-deckrec.js?v=6"></script>
+    <script src="la-camrec.js?v=1"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -1013,6 +1014,9 @@
                 _relay = data.relay || null; paintRelay(); paintDjLink();
                 _cams = data.cameras || []; _camsLoaded = true;
                 _cams.forEach(function(c) { if (c.kind === 'audio') feedDeckWave(c); });
+                window._camsForRec = _cams;
+                // A camera that stopped filming on its iPad or phone: let its picture go
+                Object.keys(_camLive).forEach(function(id) { var c = _cams.find(function(x) { return x.id === id; }); if (!c || !c.here || Date.now() - c.here.at > 30e3) { try { _camLive[id].pc.close(); } catch (_) {} delete _camLive[id]; } });
                 setTimeout(renderMac); loadRemoteMacs(); paintRecBar(); loadUnsaved();
                 _calSched = data.calendar && data.calendar.connected && !data.calendar.error ? data.calendar.schedule || null : null;
                 renderCalendar(data.calendar || { connected: false });
@@ -1320,6 +1324,45 @@
             delete _deckLive[id]; deckLivePaint(id);
         }
         var RTC_STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+        // A camera filmed on an iPad or phone, seen here: a direct connection to it carrying a preview of its
+        // picture (the recording itself stays on that device until the set ends). Kept while the card is redrawn.
+        var _camLive = {};
+        function camHerePicture(stage, id) {
+            stage.innerHTML = '<video class="mac-live" autoplay muted playsinline></video>';
+            var v = stage.querySelector('video');
+            var own = window.laCamRec && window.laCamRec.stream && window.laCamRec.stream(id);
+            if (own) { v.srcObject = own; return; }
+            var C = _camLive[id];
+            if (C && C.stream && C.pc.connectionState !== 'failed' && C.pc.connectionState !== 'closed') { v.srcObject = C.stream; return; }
+            if (C && Date.now() - C.at < 20000 && C.pc.connectionState !== 'failed') { C.wait = v; return; }   // still connecting
+            if (C) try { C.pc.close(); } catch (_) {}
+            if (!window.RTCPeerConnection) return;
+            var pc = new RTCPeerConnection({ iceServers: RTC_STUN }), lid = Math.random().toString(36).slice(2, 12);
+            C = _camLive[id] = { pc: pc, at: Date.now(), stream: null, wait: v };
+            pc.addTransceiver('video', { direction: 'recvonly' });
+            pc.ontrack = function(e) {
+                C.stream = e.streams[0] || new MediaStream([e.track]);
+                var el = C.wait; if (el && el.isConnected) { el.srcObject = C.stream; el.play().catch(function() {}); }
+                // Cards drawn since: any still waiting for this picture
+                document.querySelectorAll('.cam-stage[data-cam="' + id + '"] video.mac-live').forEach(function(x) { if (!x.srcObject) { x.srcObject = C.stream; x.play().catch(function() {}); } });
+            };
+            var iceDone = new Promise(function(ok) {
+                var t = setTimeout(ok, 2500);
+                pc.addEventListener('icegatheringstatechange', function() { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } });
+            });
+            pc.createOffer().then(function(o) { return pc.setLocalDescription(o); }).then(function() { return iceDone; }).then(function() {
+                return camApi({ action: 'deckRtc', op: 'offer', id: id, lid: lid, sdp: pc.localDescription.sdp });
+            }).then(function() {
+                var t0 = Date.now();
+                (function wait() {
+                    if (_camLive[id] !== C || pc.signalingState !== 'have-local-offer' || Date.now() - t0 > 30000) return;
+                    camApi({ action: 'deckRtc', op: 'get', id: id, lid: lid }).then(function(d) {
+                        if (d && d.sdp) return pc.setRemoteDescription({ type: 'answer', sdp: d.sdp });
+                        setTimeout(wait, 800);
+                    }).catch(function() { setTimeout(wait, 1500); });
+                })();
+            }).catch(function() {});
+        }
         function deckLiveStart(id) {
             var audio = document.createElement('audio');
             audio.disableRemotePlayback = true; audio.playsInline = true; audio.style.display = 'none'; document.body.appendChild(audio);
@@ -1569,15 +1612,15 @@
             var card = document.createElement('div');
             card.className = 'cam-card';
             var isLive = c.status === 'active' && c.playbackId;
-            // Decks on an iPad or phone (la-deckrec.js) that's there now: live on the card, recording or ready
-            var here = c.kind === 'audio' && c.here && Date.now() - c.here.at < 30e3 ? c.here : null;
+            // Decks or a camera on an iPad or phone (la-deckrec.js, la-camrec.js) that's there now: live on the card, recording or ready
+            var here = c.here && Date.now() - c.here.at < 30e3 ? c.here : null;
             var pill = here ? '<span class="cam-pill on">' + (here.state === 'recording' ? 'REC · ' : 'LIVE · ') + esc((here.device || 'device').toUpperCase()) + '</span>' : isLive ? '<span class="cam-pill on">' + (c.inSession ? 'LIVE · REC' : 'LIVE') + '</span>'
                 : c.status === 'missing' ? '<span class="cam-pill warn">STREAM MISSING</span>'
                 : '<span class="cam-pill">OFFLINE</span>';
             var chips = c._venueName ? '<span class="cam-chip acct">' + esc(c._venueName) + '</span>' : '';
             if (c.model && c.kind !== 'audio') chips += '<span class="cam-chip">' + esc(c.model) + '</span>';
             if (c.ndiName) chips += '<span class="cam-chip ndi" title="NDI source name">NDI · ' + esc(c.ndiName) + '</span>';
-            if (here && here.input) chips += '<span class="cam-chip ndi" title="The decks input on the ' + esc(here.device || 'device') + '">' + esc(here.device || '') + ' · ' + esc(here.input) + '</span>';
+            if (here && here.input) chips += '<span class="cam-chip ndi" title="The ' + (c.kind === 'audio' ? 'decks input' : 'camera') + ' on the ' + esc(here.device || 'device') + '">' + esc(here.device || '') + ' · ' + esc(here.input) + '</span>';
             if (c.ip) chips += '<span class="cam-chip">' + esc(c.ip) + '</span>';
             var actions = '';
             if (!c.external && (!c.kind || c.kind === 'obsbot')) actions += '<button type="button" class="cam-link cam-ctl" data-act="control">Control</button>';
@@ -1585,6 +1628,8 @@
             if (c._venue && !c.external && (!c.kind || c.kind === 'obsbot')) actions += '<button type="button" class="cam-link" data-act="relay" title="Remote control through this account\'s venue relay">Relay</button>';
             // Decks into this iPad or computer (USB or the audio jack): recorded here (la-deckrec.js); a™ on a Mac links them in This Mac
             if (!c.external && c.kind === 'audio' && window.laDeckRec && !(window.laApp && window.laApp.mac)) actions += '<button type="button" class="cam-link" data-act="here">Record here</button>';
+            // This iPad's or phone's own camera films as this camera (la-camrec.js); a™ on a Mac links cameras in This Mac
+            if (!c.external && c.kind !== 'audio' && window.laCamRec && !(window.laApp && window.laApp.mac)) actions += '<button type="button" class="cam-link" data-act="film">Film here</button>';
             if (!c.external) {
                 actions += '<button type="button" class="cam-link" data-act="setup">Stream URL &amp; key</button>';
                 actions += '<button type="button" class="cam-link" data-act="edit">Edit</button>';
@@ -1616,6 +1661,9 @@
                 else if (here && !(window.laDeckRec && window.laDeckRec.analyser && window.laDeckRec.analyser(c.id))) deckLiveButton(stage, c.id);
             } else if (isLive) {
                 livePlayer(stage, c.playbackId, 'cover', '');
+            } else if (here) {
+                // Filmed on an iPad or phone: its picture, straight from it (this device's own camera shown as is)
+                camHerePicture(stage, c.id);
             } else {
                 // A missing stream: just the colour bars (the badge already says Stream missing)
                 stage.innerHTML = c.status === 'missing' ? '<div class="cam-bars"></div>' : waitBars(c);
@@ -1626,6 +1674,7 @@
                     var act = b.dataset.act;
                     if (act === 'setup') openStreamSetup(c);
                     if (act === 'here') window.laDeckRec.open(c);
+                    if (act === 'film') window.laCamRec.open(c);
                     if (act === 'edit') openCamForm(c);
                     if (act === 'remove') removeCamera(c, b);
                     if (act === 'stage') openOnStage(c);

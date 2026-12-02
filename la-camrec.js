@@ -1,0 +1,340 @@
+// A camera filmed on this device (an iPad, an iPhone, any browser): its built-in camera, or one plugged in, films
+// each set like the venue's other cameras. A browser can't send a live stream to Cloud Storage itself, so the
+// picture is kept on the device while it records (a few seconds at a time, so a reload or a crash loses nothing)
+// and goes up as that camera's angle of the session when the set ends. Cameras never carry sound: the auto edit
+// lines every angle up with the decks by the time filming started.
+// While it films, other screens with Camera Control open see the picture live, straight from this device.
+// window.laCamRec.open(slot) opens the panel from a camera card; .stream(slotId) is this device's picture for it.
+(function() {
+    if (window.laCamRec) return;
+    var DB = 'la-camrec', STORE = 'chunks', META = 'sets';
+    var st = { slot: null, stream: null, deviceId: '', label: '', quality: '4k', follow: false, seg: null, rec: null,
+        cal: null, lastCmd: 0, uploading: false, wake: null, manualArtist: '' };
+    try { st.quality = localStorage.getItem('la_camrec_q') || '4k'; } catch (_) {}
+
+    // ── Storage on the device (IndexedDB): pieces of picture, and the sets waiting to go up ──
+    var dbp = null;
+    function db() {
+        if (dbp) return dbp;
+        dbp = new Promise(function(ok, bad) {
+            var r = indexedDB.open(DB, 1);
+            r.onupgradeneeded = function() { var d = r.result; d.createObjectStore(STORE, { autoIncrement: true }).createIndex('set', 'set'); d.createObjectStore(META, { keyPath: 'id' }); };
+            r.onsuccess = function() { ok(r.result); }; r.onerror = function() { bad(r.error); };
+        });
+        return dbp;
+    }
+    function tx(store, mode, fn) {
+        return db().then(function(d) { return new Promise(function(ok, bad) {
+            var t = d.transaction(store, mode), out = fn(t.objectStore(store));
+            t.oncomplete = function() { ok(out && out.result !== undefined ? out.result : out); }; t.onerror = function() { bad(t.error); };
+        }); });
+    }
+    var putSet = function(s) { return tx(META, 'readwrite', function(o) { o.put(s); }); };
+    var allSets = function() { return tx(META, 'readonly', function(o) { return o.getAll(); }); };
+    function chunksOf(id) { return tx(STORE, 'readonly', function(o) { return o.index('set').getAll(id); }); }
+    function dropSet(id) {
+        return tx(STORE, 'readwrite', function(o) { var r = o.index('set').openCursor(IDBKeyRange.only(id)); r.onsuccess = function() { var c = r.result; if (c) { c.delete(); c.continue(); } }; })
+            .then(function() { return tx(META, 'readwrite', function(o) { o.delete(id); }); });
+    }
+    var londonDay = function(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(ms)); };
+    var clock = function(ms) { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); };
+    var esc = function(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var deviceName = function() { var u = navigator.userAgent; return /iPad/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : 'Computer'; };
+    function headers() { var h = { 'Content-Type': 'application/json' }; if (st.slot && st.slot._venue) h['X-LA-Venue'] = st.slot._venue; return h; }
+
+    // ── The camera ──
+    var QUALITY = { '4k': { w: 3840, h: 2160, bps: 20e6, name: '4K' }, '1080': { w: 1920, h: 1080, bps: 8e6, name: '1080p' } };
+    function cameras() {
+        // Camera names are only listed once the camera may be used
+        return navigator.mediaDevices.getUserMedia({ video: true }).then(function(s) { s.getTracks().forEach(function(t) { t.stop(); }); })
+            .then(function() { return navigator.mediaDevices.enumerateDevices(); })
+            .then(function(l) { return l.filter(function(d) { return d.kind === 'videoinput'; }); });
+    }
+    function openCamera(deviceId) {
+        closeCamera();
+        var q = QUALITY[st.quality] || QUALITY['4k'];
+        return navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: deviceId ? { exact: deviceId } : undefined,
+            width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: 30 } } })
+        .then(function(stream) {
+            st.stream = stream; st.deviceId = deviceId;
+            var tr = stream.getVideoTracks()[0], set = tr && tr.getSettings ? tr.getSettings() : {};
+            st.label = tr ? tr.label : ''; st.size = set.width && set.height ? set.width + '×' + set.height : '';
+            Object.keys(peers).forEach(rtcDrop);   // listeners reconnect to the new picture
+        });
+    }
+    function closeCamera() {
+        Object.keys(peers).forEach(rtcDrop);
+        if (st.stream) st.stream.getTracks().forEach(function(t) { t.stop(); });
+        st.stream = null;
+    }
+
+    // ── Recording: compressed video (H.264 where the device has it), kept here 4 s at a time ──
+    function recMime() {
+        return ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm']
+            .filter(function(m) { return window.MediaRecorder && MediaRecorder.isTypeSupported(m); })[0] || '';
+    }
+    function startSet(artist, setStart, setEnd, date, fromSession) {
+        if (st.seg || !st.stream) return Promise.resolve();
+        var mime = recMime(), q = QUALITY[st.quality] || QUALITY['4k'];
+        if (!mime) { status('This browser can’t record video.', true); return Promise.resolve(); }
+        var rec;
+        try { rec = new MediaRecorder(st.stream, { mimeType: mime, videoBitsPerSecond: q.bps }); } catch (e) { status('Could not start recording: ' + (e.message || e), true); return Promise.resolve(); }
+        var seg = st.seg = { id: 'cam-' + Date.now(), artist: String(artist || '').toUpperCase().trim(), date: date || londonDay(setStart || Date.now()),
+            setStart: setStart || null, setEnd: setEnd || null, startedAt: Date.now(), bytes: 0, mime: rec.mimeType || mime, camera: camLabel(),
+            input: st.label, size: st.size, state: 'recording', fromSession: !!fromSession };
+        st.rec = rec;
+        rec.ondataavailable = function(e) {
+            if (!e.data || !e.data.size) return;
+            seg.bytes += e.data.size;
+            tx(STORE, 'readwrite', function(o) { o.add({ set: seg.id, at: Date.now(), blob: e.data }); })
+                .then(function() { return putSet(seg); })
+                .catch(function(er) { status('Could not keep the recording on this device (is it full?): ' + (er && er.message || er), true); });
+        };
+        rec.onstop = function() { seg.endedAt = Date.now(); seg.state = 'ready'; putSet(seg).then(function() { render(); uploadAll(); }); };
+        // The moment filming starts, to line this angle up with the decks and the other cameras
+        rec.onstart = function() { seg.startedAt = Date.now(); putSet(seg); };
+        rec.start(4000);
+        keepAwake(true);
+        return putSet(seg).then(render);
+    }
+    function stopSet() {
+        var rec = st.rec; st.rec = null; st.seg = null;
+        if (rec && rec.state !== 'inactive') try { rec.stop(); } catch (_) {}
+        if (!st.follow) keepAwake(false);
+        render();
+        return Promise.resolve();
+    }
+    // The camera's name in the session, like the venue's other cameras: the main one is MASTER
+    function camLabel() {
+        var s = st.slot || {}, cams = (window._camsForRec || []).filter(function(c) { return c.kind !== 'audio'; });
+        if (s.main || (cams.length <= 1)) return 'MASTER';
+        return String(s.name || 'CAMERA').toUpperCase().replace(/\s*\/\/\s*/g, ' - ').replace(/[^A-Z0-9 \-]/g, '').trim().slice(0, 30) || 'CAMERA';
+    }
+
+    // ── Up to Cloud Storage as this camera's angle of the session (in 32 MB parts, so a dropped part is resent) ──
+    var PART = 32 * 1024 * 1024;
+    function uploadAll() {
+        if (st.uploading) return Promise.resolve();
+        st.uploading = true;
+        return allSets().then(function(sets) {
+            var next = sets.filter(function(s) { return s.state === 'ready' || s.state === 'failed'; }).sort(function(a, b) { return a.startedAt - b.startedAt; });
+            return next.reduce(function(p, s) { return p.then(function() { return uploadOne(s); }); }, Promise.resolve());
+        }).then(function() { st.uploading = false; render(); }, function() { st.uploading = false; render(); });
+    }
+    function putPart(url, file, from, total, s) {
+        var to = Math.min(from + PART, total);
+        return new Promise(function(ok, bad) {
+            var x = new XMLHttpRequest(); x.open('PUT', url);
+            x.setRequestHeader('Content-Range', 'bytes ' + from + '-' + (to - 1) + '/' + total);
+            x.upload.onprogress = function(e) { if (e.lengthComputable) { s.progress = Math.round((from + e.loaded) / total * 100); render(); } };
+            x.onload = function() { (x.status >= 200 && x.status < 300) || x.status === 308 ? ok(to) : bad(new Error('upload failed (' + x.status + ')')); };
+            x.onerror = function() { bad(new Error('the connection dropped')); };
+            x.send(file.slice(from, to));
+        });
+    }
+    function uploadOne(s) {
+        if (!s.artist) { s.state = 'failed'; s.error = 'No artist for this recording'; return putSet(s).then(render); }
+        s.state = 'uploading'; s.progress = 0; render();
+        return chunksOf(s.id).then(function(chunks) {
+            chunks.sort(function(a, b) { return a.at - b.at; });
+            if (!chunks.length) return dropSet(s.id);
+            var file = new Blob(chunks.map(function(c) { return c.blob; }), { type: (s.mime || 'video/mp4').split(';')[0] });
+            return laFetch('/api/get-upload-url', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ artist: s.artist, date: s.date, camera: s.camera || 'MASTER', at: s.startedAt }) })
+                .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { if (!r.ok || !d.url) throw new Error(d.error || 'could not start the upload (' + r.status + ')'); return d; }); })
+                .then(function(d) {
+                    var total = file.size, tries = 0;
+                    var go = function(from) {
+                        if (from >= total) return;
+                        return putPart(d.url, file, from, total, s).then(go, function(e) {
+                            if (++tries > 5) throw e;
+                            return new Promise(function(r) { setTimeout(r, 3000 * tries); }).then(function() { return go(from); });
+                        });
+                    };
+                    return go(0);
+                })
+                .then(function() { if (window.laToast) laToast(s.artist + ': ' + (s.camera || 'camera') + ' uploaded'); return dropSet(s.id); });
+        }).catch(function(e) { s.state = 'failed'; s.error = e.message || String(e); return putSet(s); }).then(render);
+    }
+
+    // ── Following the venue calendar, and sessions ──
+    function tick() {
+        return laFetch('/api/cameras').then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
+            if (!d) return;
+            st.cal = d.calendar || null; window._camsForRec = d.cameras || window._camsForRec;
+            if (!st.follow || !st.stream || !(st.cal && st.cal.connected)) return render();
+            var now = Date.now(), cal = st.cal || {}, cur = cal.current, next = (cal.upcoming || [])[0];
+            if (st.seg && st.seg.setEnd && now > st.seg.setEnd) return stopSet();
+            var set = cur && !(cur.endedAt && now > cur.endedAt) ? cur : next && now >= next.start ? next : null;
+            if (!st.seg && set) startSet(set.artist, set.start, set.endedAt || set.end);
+            else if (st.seg && set && st.seg.setStart === set.start) st.seg.setEnd = set.endedAt || set.end;
+            render();
+        }).catch(function() {});
+    }
+    // Every 3 s while on: this device tells the camera's card it's there (and filming), picks up Create a
+    // session / Stop recording for this slot, and answers screens that want to see the picture
+    function here() {
+        if (!st.slot || !(st.follow || st.seg) || !st.stream) return;
+        laFetch('/api/cameras', { method: 'POST', headers: headers(), body: JSON.stringify({ action: 'deckHere', id: st.slot.id, state: st.seg ? 'recording' : 'ready',
+            input: st.label, device: deviceName(), artist: st.seg ? st.seg.artist : '', level: 0 }) })
+        .then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
+            if (d && d.offers) { rtcAnswer(d.offers); setTimeout(here, 1000); }
+            var cmd = d && d.cmd; if (!cmd || !(cmd.at > st.lastCmd)) return;
+            st.lastCmd = cmd.at;
+            if (cmd.op === 'start' && !st.seg && Date.now() - cmd.at < 8 * 3600e3) startSet(cmd.artist, null, null, cmd.date, true);
+            if (cmd.op === 'stop' && st.seg && st.seg.fromSession) stopSet();
+        }).catch(function() {});
+    }
+    setInterval(here, 3000);
+    setInterval(function() { if (st.follow || st.seg || document.getElementById('cr-body')) tick(); }, 5000);
+
+    // ── The picture live on other screens: a direct connection to each (up to 4) ──
+    var peers = {};
+    var STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+    function iceDone(pc) {
+        return new Promise(function(ok) {
+            if (pc.iceGatheringState === 'complete') return ok();
+            var t = setTimeout(ok, 2500);
+            pc.addEventListener('icegatheringstatechange', function() { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } });
+        });
+    }
+    function rtcDrop(lid) { var pc = peers[lid]; if (!pc) return; delete peers[lid]; try { pc.close(); } catch (_) {} }
+    function rtcAnswer(offers) {
+        if (!st.stream || !window.RTCPeerConnection || !st.slot) return;
+        Object.keys(offers).forEach(function(lid) {
+            if (peers[lid] || Object.keys(peers).length >= 4) return;
+            var pc = peers[lid] = new RTCPeerConnection({ iceServers: STUN }), slot = st.slot;
+            st.stream.getVideoTracks().forEach(function(t) {
+                var snd = pc.addTrack(t, st.stream);
+                // A preview, not the recording: at most about 2.5 Mbps each, so filming isn't slowed down
+                try { var p = snd.getParameters(); p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}]; p.encodings[0].maxBitrate = 2.5e6; p.encodings[0].scaleResolutionDownBy = (t.getSettings().width || 1920) > 1920 ? 2 : 1; snd.setParameters(p).catch(function() {}); } catch (_) {}
+            });
+            pc.addEventListener('connectionstatechange', function() {
+                var c = pc.connectionState;
+                if (c === 'failed' || c === 'closed') rtcDrop(lid);
+                if (c === 'disconnected') setTimeout(function() { if (pc.connectionState !== 'connected') rtcDrop(lid); }, 8000);
+            });
+            setTimeout(function() { if (peers[lid] === pc && pc.connectionState !== 'connected') rtcDrop(lid); }, 30000);
+            pc.setRemoteDescription({ type: 'offer', sdp: offers[lid] })
+                .then(function() { return pc.createAnswer(); })
+                .then(function(a) { return pc.setLocalDescription(a); })
+                .then(function() { return iceDone(pc); })
+                .then(function() {
+                    var h = { 'Content-Type': 'application/json' }; if (slot._venue) h['X-LA-Venue'] = slot._venue;
+                    return laFetch('/api/cameras', { method: 'POST', headers: h, body: JSON.stringify({ action: 'deckRtc', op: 'answer', id: slot.id, lid: lid, sdp: pc.localDescription.sdp }) });
+                })
+                .catch(function() { rtcDrop(lid); });
+        });
+    }
+
+    function keepAwake(on) {
+        if (!('wakeLock' in navigator)) return;
+        if (on && !st.wake) navigator.wakeLock.request('screen').then(function(w) { st.wake = w; w.addEventListener('release', function() { st.wake = null; }); }).catch(function() {});
+        if (!on && st.wake) { st.wake.release().catch(function() {}); st.wake = null; }
+    }
+    document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible' && (st.seg || st.follow)) keepAwake(true); });
+    window.addEventListener('beforeunload', function(e) { if (st.seg) { e.preventDefault(); e.returnValue = ''; } });
+
+    // ── The panel, and the bar while it's on ──
+    var css = document.createElement('style');
+    css.textContent = '.cr-bar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 70px);transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-radius:999px;background:var(--la-surface);border:1px solid var(--la-line);box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:13px;color:var(--la-text);max-width:calc(100vw - 32px)}' +
+        '.cr-bar b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cr-bar button{height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--la-line);background:transparent;color:var(--la-text);font-size:12px;cursor:pointer}' +
+        '.cr-dot{width:9px;height:9px;border-radius:50%;background:#ef4444;flex:none;animation:cr-p 1.2s ease-in-out infinite}.cr-dot.idle{background:var(--la-dim);animation:none}@keyframes cr-p{50%{opacity:.35}}' +
+        '.cr-preview{width:100%;aspect-ratio:16/9;border-radius:12px;background:#000;object-fit:cover;margin-top:12px;display:block}' +
+        '.cr-list{display:grid;gap:8px;margin-top:14px}.cr-item{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--la-chip);font-size:12px}' +
+        '.cr-note{font-size:12px;line-height:1.55;color:var(--la-dim);margin-top:10px}.cr-err{color:var(--la-bad)}' +
+        '.cr-field{display:grid;gap:6px;margin-top:12px;font-size:12px;color:var(--la-dim)}.cr-field select,.cr-field input{height:40px;border-radius:10px;border:1px solid var(--la-line);background:var(--la-input);color:var(--la-text);padding:0 10px;font-size:14px}';
+    document.head.appendChild(css);
+    var bar = null, lastMsg = '';
+    function status(msg, bad) { lastMsg = msg ? (bad ? '<span class="cr-err">' + esc(msg) + '</span>' : esc(msg)) : ''; render(); }
+    function fmtLen(ms) { var s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
+    function fmtSize(b) { return b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB'; }
+    function render() {
+        if (st.follow || st.seg) {
+            if (!bar) { bar = document.createElement('div'); bar.className = 'cr-bar'; document.body.appendChild(bar); bar.addEventListener('click', function(e) { if (e.target.closest('[data-cr-open]')) open(st.slot); if (e.target.closest('[data-cr-stop]')) disarm(); }); }
+            bar.innerHTML = '<span class="cr-dot' + (st.seg ? '' : ' idle') + '"></span><b>' + (st.seg ? 'Filming ' + esc(st.seg.artist || 'No artist') + ' · ' + fmtLen(Date.now() - st.seg.startedAt) : 'Camera ready on this ' + deviceName() + ' · films with each session') + '</b>' +
+                '<button type="button" data-cr-open>Open</button><button type="button" data-cr-stop>' + (st.seg ? 'Stop' : 'Turn off') + '</button>';
+        } else if (bar) { bar.remove(); bar = null; }
+        var body = document.getElementById('cr-body');
+        if (!body) return;
+        var v = body.querySelector('video.cr-preview'); if (v && st.stream && v.srcObject !== st.stream) { v.srcObject = st.stream; v.play().catch(function() {}); }
+        allSets().then(function(sets) {
+            var waiting = sets.filter(function(s) { return !st.seg || s.id !== st.seg.id; });
+            var cal = st.cal || {}, cur = cal.current, next = (cal.upcoming || [])[0];
+            var when = cur ? 'On now: ' + esc(cur.artist) + ', until ' + clock(cur.endedAt || cur.end) : next ? 'Next: ' + esc(next.artist) + ', ' + new Date(next.start).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' }) + ' ' + clock(next.start) : '';
+            var el = body.querySelector('[data-cr-state]');
+            if (el) el.innerHTML = st.seg ? 'Filming <b>' + esc(st.seg.artist || 'No artist') + '</b> · ' + fmtLen(Date.now() - st.seg.startedAt) + ' · ' + fmtSize(st.seg.bytes || 0)
+                : st.follow ? 'On: filming starts with <b>Create a session</b> (tick this camera)' + (cal.connected ? ' and with every set in the calendar. ' + when : '.')
+                : 'Turn it on to film with Create a session' + (cal.connected ? ' and every set in the calendar. ' + when : '.');
+            var btns = body.querySelector('[data-cr-btns]');
+            if (btns) btns.innerHTML = !st.stream ? '' : st.seg ? '<button type="button" class="cam-btn" data-cr="stop">Stop and upload</button>'
+                : '<button type="button" class="cam-btn primary" data-cr="' + (st.follow ? 'unfollow' : 'follow') + '">' + (st.follow ? 'Turn off' : 'Turn on') + '</button>' +
+                  (typeof window.openSession === 'function' ? '<button type="button" class="cam-btn" data-cr="session">Create a session</button>' : '');
+            var list = body.querySelector('[data-cr-list]');
+            if (list) list.innerHTML = waiting.length ? waiting.map(function(s) {
+                var what = s.state === 'uploading' ? 'Uploading ' + (s.progress || 0) + '%' : s.state === 'failed' ? '<span class="cr-err">Not uploaded: ' + esc(s.error || '') + '</span>' : s.state === 'recording' ? 'Stopped before the end (kept here)' : 'Waiting to upload';
+                return '<div class="cr-item"><span><b>' + esc(s.artist || 'No artist') + '</b> · ' + esc(s.date) + ' · ' + fmtSize(s.bytes || 0) + '</span><span>' + what + '</span></div>';
+            }).join('') + (waiting.some(function(s) { return s.state !== 'uploading'; }) ? '<button type="button" class="cam-btn" data-cr="upload">Upload now</button>' : '') : '';
+            var msg = body.querySelector('[data-cr-msg]'); if (msg) msg.innerHTML = lastMsg;
+        });
+    }
+    function disarm() { st.follow = false; stopSet(); keepAwake(false); render(); }
+    function open(slot) {
+        st.slot = slot || st.slot;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { openCamDialog('Film here', '<p class="cam-dialog-text">This browser can’t film.</p>'); return; }
+        openCamDialog('Film here', '<div id="cr-body">' +
+            '<p class="cam-dialog-text">This ' + deviceName() + ' films as <b>' + esc((st.slot && st.slot.name) || 'this camera') + '</b>: its own camera, or one plugged in. Set it on a stand facing the booth or the floor. Each set is kept here while it films and goes up as this camera’s angle of the session when it ends. Cameras don’t record sound: the decks give each set its sound.</p>' +
+            '<video class="cr-preview" autoplay muted playsinline></video>' +
+            '<label class="cr-field"><span>Camera</span><select data-cr-in><option>Looking for cameras…</option></select></label>' +
+            '<label class="cr-field"><span>Quality</span><select data-cr-q><option value="4k"' + (st.quality === '4k' ? ' selected' : '') + '>4K (about 9 GB an hour)</option><option value="1080"' + (st.quality === '1080' ? ' selected' : '') + '>1080p (about 3.6 GB an hour)</option></select></label>' +
+            '<p class="cr-note" data-cr-size></p>' +
+            '<p class="cr-note" data-cr-state style="color:var(--la-text);font-size:13px"></p>' +
+            '<div data-cr-btns style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"></div>' +
+            '<p class="cr-note" data-cr-msg></p>' +
+            '<div class="cr-list" data-cr-list></div>' +
+            '<p class="cr-note">Keep this page open on screen and the ' + deviceName() + ' on charge, with enough free space: it films only while the page is showing (the screen stays on by itself).</p></div>');
+        var body = document.getElementById('cr-body'), sel = body.querySelector('[data-cr-in]'), qsel = body.querySelector('[data-cr-q]');
+        var showSize = function() { var n = body.querySelector('[data-cr-size]'); if (n) n.textContent = st.stream && st.size ? 'Filming at ' + st.size + (st.quality === '4k' && !/^3840/.test(st.size) ? ' (this camera’s most)' : '') : ''; };
+        var fill = function() {
+            return cameras().then(function(list) {
+                // The back camera first: it's the better one, and faces away from whoever sets it up
+                var back = list.filter(function(d) { return /back|rear|environment/i.test(d.label); });
+                var cur = st.deviceId && list.find(function(d) { return d.deviceId === st.deviceId; });
+                var pick = cur || back[0] || list[0] || null;
+                sel.innerHTML = list.length ? list.map(function(d, i) { return '<option value="' + esc(d.deviceId) + '"' + (d === pick ? ' selected' : '') + '>' + esc(d.label || 'Camera ' + (i + 1)) + '</option>'; }).join('') : '<option value="">No camera found</option>';
+                if (!pick) return render();
+                return (st.stream && st.deviceId === pick.deviceId ? Promise.resolve() : openCamera(pick.deviceId)).then(function() { showSize(); render(); });
+            }).catch(function(e) { status('Could not open the camera: ' + (e && e.message || e) + '. Allow the camera for this site and try again.', true); });
+        };
+        fill();
+        sel.addEventListener('change', function() {
+            if (st.seg) { status('Stop filming before changing the camera.', true); sel.value = st.deviceId; return; }
+            openCamera(sel.value).then(function() { showSize(); render(); }).catch(function(e) { status('Could not open that camera: ' + (e && e.message || e), true); });
+        });
+        qsel.addEventListener('change', function() {
+            if (st.seg) { status('Stop filming before changing the quality.', true); qsel.value = st.quality; return; }
+            st.quality = qsel.value; try { localStorage.setItem('la_camrec_q', st.quality); } catch (_) {}
+            openCamera(st.deviceId).then(function() { showSize(); render(); });
+        });
+        body.addEventListener('click', function(e) {
+            var b = e.target.closest('[data-cr]'); if (!b) return;
+            var a = b.dataset.cr;
+            if (a === 'follow') { st.follow = true; st.lastCmd = 0; keepAwake(true); tick(); here(); }
+            if (a === 'unfollow') disarm();
+            if (a === 'stop') { st.follow = false; stopSet(); }
+            if (a === 'upload') uploadAll();
+            if (a === 'session') { window.openSession(); return; }
+            render();
+        });
+        tick(); render();
+    }
+    setInterval(function() { if (st.seg) render(); }, 1000);
+    // Anything left from an earlier visit (the page closed while filming or uploading) goes up when the page opens
+    if (window.indexedDB) setTimeout(function() {
+        allSets().then(function(sets) {
+            var left = sets.filter(function(s) { return s.state !== 'ready' && s.state !== 'failed'; });
+            return Promise.all(left.map(function(s) { s.state = 'ready'; return putSet(s); }));
+        }).then(function() { return uploadAll(); }).catch(function() {});
+    }, 5000);
+    window.laCamRec = { open: open, stream: function(id) { return st.stream && st.slot && st.slot.id === id ? st.stream : null; } };
+})();

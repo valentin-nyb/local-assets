@@ -144,7 +144,7 @@ export default async function handler(req, res) {
       Promise.all(saved.map(c => c.streamId ? r.exists(`cam_ended:${c.streamId}`) : 0)),
       Promise.all(saved.map(c => c.streamId ? inSession(r, c.streamId) : false)),
       // Decks on an iPad or phone that said it's there in the last 20 s
-      mget(r, saved.map(c => c.kind === 'audio' ? deckHereKey(vslug, c.id) : null)),
+      mget(r, saved.map(c => deckHereKey(vslug, c.id))),
     ])).catch(() => [[], [], [], []]) : [[], [], [], []];
     const byId = new Map(streams.map(s => [s.id, s]));
     const cameras = saved.map(c => {
@@ -401,7 +401,7 @@ export default async function handler(req, res) {
       const id = String(body.id || '').slice(0, 40);
       return await withRedis(async redis => {
         const cams = await readCameras(redis, slug);
-        if (!cams.some(c => c.id === id && c.kind === 'audio')) return res.status(404).json({ error: 'No such decks slot' });
+        if (!cams.some(c => c.id === id)) return res.status(404).json({ error: 'No such slot' });
         const here = { state: body.state === 'recording' ? 'recording' : 'ready', input: clean(body.input, 80), device: clean(body.device, 40),
           artist: clean(body.artist, 60), level: Math.max(-90, Math.min(0, Number(body.level) || -90)), at: Date.now(),
           // The waveform: the last 8 s of the sound's level, 25 a second (0–100), timed by the device's clock
@@ -514,7 +514,7 @@ export default async function handler(req, res) {
           }
           // Decks recorded on an iPad or phone (la-deckrec.js): that device starts recording now, under this session
           const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? String(body.date) : new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(since));
-          for (const cam of chosen.filter(c => c.kind === 'audio')) await redis.set(deckCmdKey(slug, cam.id), JSON.stringify({ op: 'start', at: since, artist, date }), { EX: 12 * 3600 });
+          for (const cam of chosen) await redis.set(deckCmdKey(slug, cam.id), JSON.stringify({ op: 'start', at: since, artist, date }), { EX: 12 * 3600 });
           return res.status(200).json({ ok: true, since });
         }
         // Stop: the recording ends now and is saved; between sets the stream closes again
@@ -529,7 +529,7 @@ export default async function handler(req, res) {
           // The calendar in Camera Control shows this set as finished, at the time it was stopped
           if (setStart) await redis.set(`cam_set_end:${slug}`, JSON.stringify({ start: setStart, endedAt: Date.now() }), { PX: closesAt - Date.now() + 6 * 3600e3 });
         }
-        for (const cam of chosen.filter(c => c.kind === 'audio')) await redis.set(deckCmdKey(slug, cam.id), JSON.stringify({ op: 'stop', at: Date.now() }), { EX: 12 * 3600 });
+        for (const cam of chosen) await redis.set(deckCmdKey(slug, cam.id), JSON.stringify({ op: 'stop', at: Date.now() }), { EX: 12 * 3600 });
         for (const cam of chosen) {
           await redis.del(manualKey(cam.streamId));
           await redis.del(`cam_preview:${cam.streamId}`);

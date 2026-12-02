@@ -27,7 +27,9 @@ const hasTrack = (a, type) => (a.tracks || []).some(t => t.type === type);
 // file, so the edit needs every part's real start time to show all cameras at the same moment
 const clockOf = a => {
   const segs = (a.recording_times || []).map(t => ({ start: Date.parse(t.started_at), dur: Number(t.duration) || 0, slate: t.type === 'slate' })).filter(t => t.start > 0 && t.dur > 0);
-  const start = segs.find(t => !t.slate)?.start || (ptOf(a)?.start ? Date.parse(ptOf(a).start) : null);
+  // Filmed or recorded on an iPad or phone and uploaded after: the moment it started, sent with the upload
+  const at = Number(ptOf(a)?.at);
+  const start = segs.find(t => !t.slate)?.start || (at > 1.6e12 ? at : null) || (ptOf(a)?.start ? Date.parse(ptOf(a).start) : null);
   return { recStart: start || null, segs };
 };
 
