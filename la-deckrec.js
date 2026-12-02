@@ -63,6 +63,9 @@
             // The level: the analyser goes on to a silent output, or the browser never feeds it
             var mute = ctx.createGain(); mute.gain.value = 0; mute.connect(ctx.destination);
             st.analyser = ctx.createAnalyser(); st.analyser.fftSize = 2048; src.connect(st.analyser); st.analyser.connect(mute);
+            // A copy of the input made here, for Listen on other screens: handing the input itself to a call-style
+            // connection lets iPadOS switch it to call mode (voice processing), and the mixer's sound got a hum
+            try { st.out = ctx.createMediaStreamDestination(); st.out.channelCount = 2; src.connect(st.out); } catch (_) { st.out = null; }
             // Every piece of sound: its loudest point counts towards the level, and it's kept while recording
             var onBlock = function(l, r) {
                 var p = st.peakAcc || 0;
@@ -94,7 +97,8 @@
         if (live) try { live.rec.stop(); } catch (_) {}
         var mime = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].filter(function(m) { return MediaRecorder.isTypeSupported(m); })[0];
         if (!mime) return;
-        var rec; try { rec = new MediaRecorder(st.stream, { mimeType: mime, audioBitsPerSecond: 128000 }); } catch (_) { return; }
+        var src = st.out && st.out.stream.getAudioTracks().length ? st.out.stream : st.stream;   // the copy, not the input itself
+        var rec; try { rec = new MediaRecorder(src, { mimeType: mime, audioBitsPerSecond: 128000 }); } catch (_) { return; }
         var me = live = { rec: rec, stream: st.stream, seq: 0, run: Date.now().toString(36), slot: st.slot, chain: Promise.resolve() };
         rec.ondataavailable = function(e) {
             if (!e.data || !e.data.size || live !== me) return;
@@ -126,7 +130,8 @@
         Object.keys(offers).forEach(function(lid) {
             if (peers[lid] || Object.keys(peers).length >= 8) return;
             var pc = peers[lid] = new RTCPeerConnection({ iceServers: STUN }), slot = st.slot;
-            st.stream.getAudioTracks().forEach(function(t) { pc.addTrack(t, st.stream); });
+            var send = st.out && st.out.stream.getAudioTracks().length ? st.out.stream : st.stream;
+            send.getAudioTracks().forEach(function(t) { pc.addTrack(t, send); });
             pc.addEventListener('connectionstatechange', function() {
                 var c = pc.connectionState;
                 if (c === 'failed' || c === 'closed') rtcDrop(lid);
@@ -151,7 +156,7 @@
         try { if (st.node) st.node.disconnect(); } catch (_) {}
         try { if (st.ctx) st.ctx.close(); } catch (_) {}
         if (st.stream) st.stream.getTracks().forEach(function(t) { t.stop(); });
-        st.stream = st.ctx = st.node = st.analyser = null;
+        st.stream = st.ctx = st.node = st.analyser = st.out = null;
     }
 
     // ── Recording: 16-bit stereo, kept on the device a few seconds at a time ──
