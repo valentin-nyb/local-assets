@@ -171,7 +171,9 @@
       label.textContent = o.confirmText || 'Delete';
       document.body.appendChild(m);
       requestAnimationFrame(function () { m.classList.add('in'); });
-      var ok = function () { return inp.value.trim() === name; };
+      // Capitals and spaces don't count: names show in capitals on the page whatever their saved spelling
+      var norm = function (v) { return String(v || '').trim().replace(/\s+/g, ' ').toLowerCase(); };
+      var ok = function () { return norm(inp.value) === norm(name); };
       var done = function (v) { if (busy) return; document.removeEventListener('keydown', key); m.classList.remove('in'); setTimeout(function () { m.remove(); }, 150); resolve(v); };
       var submit = async function () {
         if (!ok() || busy) return;
