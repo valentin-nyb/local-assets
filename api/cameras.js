@@ -457,8 +457,12 @@ export default async function handler(req, res) {
       const id = String(body.id || '').slice(0, 40);
       if (!/^[\w-]{1,40}$/.test(id)) return res.status(400).json({ error: 'Bad slot' });
       const wave = (Array.isArray(body.wave) ? body.wave.slice(-200) : []).map(n => Math.max(0, Math.min(100, Math.round(Number(n) || 0))));
-      await withRedis(r => r.set(deckWaveKey(slug, id), JSON.stringify({ wave, waveAt: Number(body.waveAt) || 0, at: Date.now() }), { EX: 20 }));
-      return res.status(200).json({ ok: true });
+      // ...and the screens asking to listen (Listen, a direct connection): answered by that Mac
+      const offers = await withRedis(async r => {
+        await r.set(deckWaveKey(slug, id), JSON.stringify({ wave, waveAt: Number(body.waveAt) || 0, at: Date.now() }), { EX: 20 });
+        return (await r.get(deckListenKey(slug, id))) === 'rtc' ? await r.hGetAll(deckRtcKey(slug, id)) : null;
+      });
+      return res.status(200).json({ ok: true, offers: offers && Object.keys(offers).length ? offers : null });
     }
 
     if (body.action === 'deckListen' || body.action === 'deckAudio' || body.action === 'deckAudioGet') {
