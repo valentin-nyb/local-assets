@@ -49,11 +49,17 @@
     }
     // The device's own microphone is never the decks: something plugged in is chosen first
     var builtIn = /built-in|iphone|ipad|macbook|default|internal/i;
+    // Only the newest opening counts: two at once (the list refreshing while the input still opens) left two
+    // sound feeds writing into the same recording, which then played slowed down and garbled
+    var openSeq = 0;
     function openInput(deviceId) {
         closeInput();
+        var seq = ++openSeq;
         return navigator.mediaDevices.getUserMedia({ audio: { deviceId: deviceId ? { exact: deviceId } : undefined,
             echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } } })
         .then(function(stream) {
+            if (seq !== openSeq) { stream.getTracks().forEach(function(t) { t.stop(); }); return; }
+            closeInput();
             st.stream = stream; st.deviceId = deviceId;
             var tr = stream.getAudioTracks()[0]; st.label = tr ? tr.label : '';
             var AC = window.AudioContext || window.webkitAudioContext;
@@ -68,6 +74,7 @@
             try { st.out = ctx.createMediaStreamDestination(); st.out.channelCount = 2; src.connect(st.out); } catch (_) { st.out = null; }
             // Every piece of sound: its loudest point counts towards the level, and it's kept while recording
             var onBlock = function(l, r) {
+                if (st.ctx !== ctx) return;   // a feed from an input that was closed or replaced
                 var p = st.peakAcc || 0;
                 for (var i = 0; i < l.length; i++) { var v = Math.abs(l[i]); if (v > p) p = v; v = Math.abs(r[i]); if (v > p) p = v; }
                 st.peakAcc = p;
