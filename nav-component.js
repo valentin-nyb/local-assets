@@ -1308,6 +1308,6 @@ document.addEventListener("DOMContentLoaded", () => {
 // The page walkthrough (la-tour.js): opens the first time each page is seen, and from "Replay tour" in the menu
 (function() {
     if (document.getElementById('la-tour-js')) return;
-    var s = document.createElement('script'); s.id = 'la-tour-js'; s.src = '/la-tour.js?v=9'; s.async = true;
+    var s = document.createElement('script'); s.id = 'la-tour-js'; s.src = '/la-tour.js?v=10'; s.async = true;
     document.head.appendChild(s);
 })();

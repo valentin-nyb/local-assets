@@ -43,7 +43,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=107"></script>
+    <script src="nav-component.js?v=108"></script>
     <script src="la-deckrec.js?v=11"></script>
     <script src="la-camrec.js?v=4"></script>
     <style>
@@ -753,7 +753,7 @@
                     <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Create a session</button>
                     <button type="button" class="cam-btn primary rec-stop" id="rec-stop">Stop and save</button>
                 </div>
-                <!-- Auto edit: a session filmed by two or more cameras in 4K, cut into one set from every angle -->
+                <!-- Auto edit: a session filmed by two or more cameras, cut into one set from every angle -->
                 <div id="mc-box" class="mc-box"></div>
                 <!-- Sets streamed while no session was running: kept 7 days here only, to save under who played -->
                 <div id="unsaved-box" class="uns-box hidden"></div>
@@ -1951,12 +1951,12 @@
                 // Accounts with auto edits: the auto edit's own bar, with the camera order it follows
                 var own = _cams.filter(function(c) { return !c.external && c.kind !== 'audio'; });
                 var head = d.allowed && own.length >= 2 ? '<div class="rec-bar idle mc-bar"><span class="rec-dot"></span>' +
-                    '<div class="rec-text"><b>Auto edit</b><span>' + esc((d.sessions || []).length ? 'Every 4K angle of a session, cut into one set' : 'Sessions filmed by two or more cameras in 4K show here') +
+                    '<div class="rec-text"><b>Auto edit</b><span>' + esc((d.sessions || []).length ? 'Every angle of a session, cut into one set' : 'Sessions filmed by two or more cameras show here') +
                     ' · shown most: ' + own.slice(0, 3).map(function(c) { return c.name; }).join(' · ') + '</span></div>' +
                     '<button type="button" class="cam-btn ghost" onclick="openCamPriority()">Camera priority</button></div>' : '';
                 var html = head + (d.sessions || []).map(function(g) {
                     var j = g.job, busy = j && (j.status === 'queued' || j.status === 'running'), done = g.edit || (j && j.status === 'done');
-                    var meta = [g.date].concat(g.title ? [g.title] : [], [g.cameras.length + ' angles in 4K'], g.decks ? ['decks sound'] : [])
+                    var meta = [g.date].concat(g.title ? [g.title] : [], [g.cameras.length + ' angles' + (g.quality ? ' \u00b7 ' + g.quality : '')], g.decks ? ['decks sound'] : [])
                         .concat(busy ? [j.status === 'queued' ? 'waiting for a™' : 'editing ' + (j.pct || 0) + '%'] : done ? ['edit ready'] : []);
                     return '<div class="rec-bar idle mc-bar' + (busy ? ' busy' : '') + (done && !busy ? ' done' : '') + '"><span class="rec-dot"></span>' +
                         '<div class="rec-text"><b>Auto edit · ' + esc(g.artist) + '</b><span>' + esc(meta.join(' · ')) + '</span></div>' +

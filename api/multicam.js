@@ -48,19 +48,24 @@ export function sessionSources(assets, artist, date) {
   return { cams, audio: audio ? { id: audio.id, pid: audio.playback_ids[0].id, duration: Number(audio.duration), ...clockOf(audio) } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id } : null };
 }
 
-// Sessions filmed by two or more cameras in 4K (long forms of the same artist and date, and so the same
+// Sessions filmed by two or more cameras, any quality (long forms of the same artist and date, and so the same
 // session name): each recording is another angle of the same set. Newest first.
-const is4k = a => a.resolution_tier === '2160p' || a.max_stored_resolution === 'UHD';
+// A recording's quality as people say it (the session shows its lowest angle's)
+const QUAL = ['SD', '720p', '1080p', '1440p', '4K'];
+const qualityOf = a => { const t = String(a.resolution_tier || ''), m = String(a.max_stored_resolution || '');
+  return t === '2160p' || m === 'UHD' ? '4K' : t === '1440p' ? '1440p' : t === '1080p' || m === 'FHD' ? '1080p' : t === '720p' || m === 'HD' ? '720p' : 'SD'; };
 export function readySessions(assets, limit = 6) {
   const groups = new Map();
   for (const a of assets) {
-    if (a.status !== 'ready' || !(a.playback_ids || [])[0]?.id || !(Number(a.duration) > 60) || !hasTrack(a, 'video') || !is4k(a)) continue;
+    // Any quality: two or more angles of a set over a minute each (the bar says the quality)
+    if (a.status !== 'ready' || !(a.playback_ids || [])[0]?.id || !(Number(a.duration) > 60) || !hasTrack(a, 'video')) continue;
     const o = ptOf(a); if (!o || !o.artist || !/^\d{4}-\d{2}-\d{2}$/.test(String(o.date || ''))) continue;
     const camera = String(o.camera || 'MASTER').toUpperCase();
     if (SUB.includes(camera)) continue;
     const artist = String(o.artist).toUpperCase().trim(), k = `${artist}|${o.date}`;
-    const g = groups.get(k) || { artist, date: o.date, cameras: [], edit: false, at: 0 };
+    const g = groups.get(k) || { artist, date: o.date, cameras: [], edit: false, at: 0, quality: '4K' };
     if (!g.cameras.includes(camera)) g.cameras.push(camera);
+    if (QUAL.indexOf(qualityOf(a)) < QUAL.indexOf(g.quality)) g.quality = qualityOf(a);
     g.at = Math.max(g.at, Number(a.created_at) || 0);
     groups.set(k, g);
   }
@@ -137,7 +142,7 @@ export default async function handler(req, res) {
   if (!session?.muxAuth) return res.status(401).json({ error: 'Not signed in' });
   const slug = session.venueSlug;
   const body = req.method === 'POST' ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {})) : {};
-  // Camera Control: the sessions ready for an auto edit (two or more 4K long forms of the same session)
+  // Camera Control: the sessions ready for an auto edit (two or more camera recordings of the same session)
   if (req.method === 'GET' && !req.query.artist) {
     try {
       const assets = await listAllAssets(session.muxAuth);
