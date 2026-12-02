@@ -423,5 +423,5 @@
         }).then(function() { return uploadAll(); }).catch(function() {});
     }, 4000);
     // analyser(slotId): this device's own input for that Decks slot, while it's open (the card draws it with no delay)
-    window.laDeckRec = { open: open, analyser: function(id) { return st.stream && st.analyser && st.slot && st.slot.id === id ? st.analyser : null; } };
+    window.laDeckRec = { open: open, busy: function() { return !!((st.stream && (st.follow || st.seg)) || st.uploading); }, analyser: function(id) { return st.stream && st.analyser && st.slot && st.slot.id === id ? st.analyser : null; } };
 })();

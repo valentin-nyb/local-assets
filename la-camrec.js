@@ -368,6 +368,6 @@
             return Promise.all(left.map(function(s) { s.state = 'ready'; return putSet(s); }));
         }).then(function() { return uploadAll(); }).catch(function() {});
     }, 5000);
-    window.laCamRec = { open: open, stream: function(id) { return st.stream && st.slot && st.slot.id === id ? st.stream : null; },
+    window.laCamRec = { open: open, busy: function() { return !!((st.stream && (st.follow || st.seg)) || st.uploading); }, stream: function(id) { return st.stream && st.slot && st.slot.id === id ? st.stream : null; },
         linked: function(id) { var L = savedLink(); return !!(L && L.slotId === id); } };
 })();

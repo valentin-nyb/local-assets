@@ -592,7 +592,7 @@ document.addEventListener("DOMContentLoaded", () => {
         var session = _getAdminSession();
         if (!session || !session.webToken || _refreshing) return;
         // Only while someone is using a page: an idle browser runs out after 10 minutes like a closed one
-        if (!_isApp() && Date.now() - _lastActive() > _SESSION_MS && !_mediaPlaying()) return;
+        if (!_isApp() && Date.now() - _lastActive() > _SESSION_MS && !_mediaPlaying() && !_deviceBusy()) return;
         _refreshing = true;
         try {
             var res = await fetch('/api/switch-venue', {
@@ -682,6 +682,11 @@ document.addEventListener("DOMContentLoaded", () => {
         var list = Array.prototype.slice.call(document.querySelectorAll('video, audio, mux-player'));
         return list.some(function(m) { return !m.paused && !m.ended && !m.muted && m.volume > 0; });
     }
+    // This device is recording the decks or filming as one of the cameras (Record here / Film here), or still
+    // uploading a set: it stays signed in like the Mac app, however long nobody touches it
+    function _deviceBusy() {
+        try { return !!((window.laDeckRec && window.laDeckRec.busy && window.laDeckRec.busy()) || (window.laCamRec && window.laCamRec.busy && window.laCamRec.busy())); } catch (_) { return false; }
+    }
     var _markedAt = 0;
     function _markActive(e) {
         if (e && e.isTrusted === false) return;   // only a person's own input, not events a page makes
@@ -699,7 +704,7 @@ document.addEventListener("DOMContentLoaded", () => {
         _markActive();
         // Taps, clicks, keys and the wheel: not 'scroll', which pages also cause by themselves
         ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function(ev) { window.addEventListener(ev, _markActive, { passive: true, capture: true }); });
-        setInterval(function() { if (_mediaPlaying()) _markActive(null); _checkSignedIn(); }, 20000);
+        setInterval(function() { if (_mediaPlaying() || _deviceBusy()) _markActive(null); _checkSignedIn(); }, 20000);
         window.addEventListener('storage', function(e) { if (e.key === 'la_admin' && !e.newValue) _checkSignedIn(); });
         window.addEventListener('pageshow', function(e) { if (e.persisted) _checkSignedIn(); });
     }
