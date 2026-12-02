@@ -1280,11 +1280,12 @@
         var _deckLive = {};
         var SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
         function b64bytes(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+        function deckLiveLabel(b, id) {
+            var L = _deckLive[id];
+            b.textContent = !L ? 'Listen' : L.playing ? 'Mute' : 'Connecting\u2026'; b.classList.toggle('on', !!L);
+        }
         function deckLivePaint(id) {
-            document.querySelectorAll('.cam-stage[data-cam="' + id + '"] .cam-listen.remote').forEach(function(b) {
-                var L = _deckLive[id];
-                b.textContent = !L ? 'Listen' : L.playing ? 'Mute' : 'Connecting\u2026'; b.classList.toggle('on', !!L);
-            });
+            document.querySelectorAll('.cam-stage[data-cam="' + id + '"] .cam-listen.remote').forEach(function(b) { deckLiveLabel(b, id); });
         }
         function deckLiveStop(id) {
             var L = _deckLive[id]; if (!L) return;
@@ -1347,8 +1348,9 @@
             var btn = document.createElement('button');
             btn.type = 'button'; btn.className = 'cam-listen remote';
             stage.appendChild(btn);
-            btn.addEventListener('click', function(e) { e.stopPropagation(); if (_deckLive[id]) deckLiveStop(id); else deckLiveStart(id); });
-            deckLivePaint(id);
+            btn.addEventListener('click', function(e) { e.stopPropagation(); if (_deckLive[id]) deckLiveStop(id); else deckLiveStart(id); deckLiveLabel(btn, id); });
+            // Labelled here: the card isn't on the page yet, so a search of the page wouldn't find this button
+            deckLiveLabel(btn, id);
         }
         var _deckMeters = [], _audioCtx = null;
         function deckMeter(stage, pid) {
