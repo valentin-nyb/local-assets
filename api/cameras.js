@@ -67,7 +67,8 @@ const _streamMapSeen = new Map();   // account → the stream list last written 
 const deckCmdKey = (slug, id) => `deck_cmd:${slug}:${id}`;
 const deckListenKey = (slug, id) => `deck_listen:${slug}:${id}`;   // someone is listening to that iPad's decks now
 const deckAudioKey = (slug, id) => `deck_audio:${slug}:${id}`;
-const deckRtcKey = (slug, id) => `deck_rtc:${slug}:${id}`;         // listeners' connection requests (and :ans, the answers)     // its last ~20 s of sound, 2 s a piece
+const deckRtcKey = (slug, id) => `deck_rtc:${slug}:${id}`;
+const deckWaveKey = (slug, id) => `deck_wave:${slug}:${id}`;       // the decks' levels from the Mac they're plugged into (a™)         // listeners' connection requests (and :ans, the answers)     // its last ~20 s of sound, 2 s a piece
 
 async function withRedis(fn) {
   const redis = redisClient();
@@ -139,18 +140,20 @@ export default async function handler(req, res) {
     }
     // One read for all the cameras' manual starts, one for the decks' devices, instead of one per camera
     const mget = (r, keys) => keys.some(Boolean) ? r.mGet(keys.map(k => k || '_none')).then(v => keys.map((k, i) => k ? v[i] : null)) : keys.map(() => null);
-    const [manual, ended, sess, here] = saved.length ? await withRedis(r => Promise.all([
+    const [manual, ended, sess, here, waves] = saved.length ? await withRedis(r => Promise.all([
       mget(r, saved.map(c => c.streamId ? manualKey(c.streamId) : null)),
       Promise.all(saved.map(c => c.streamId ? r.exists(`cam_ended:${c.streamId}`) : 0)),
       Promise.all(saved.map(c => c.streamId ? inSession(r, c.streamId) : false)),
       // Decks on an iPad or phone that said it's there in the last 20 s
       mget(r, saved.map(c => deckHereKey(vslug, c.id))),
-    ])).catch(() => [[], [], [], []]) : [[], [], [], []];
+      mget(r, saved.map(c => c.kind === 'audio' ? deckWaveKey(vslug, c.id) : null)),
+    ])).catch(() => [[], [], [], [], []]) : [[], [], [], [], []];
     const byId = new Map(streams.map(s => [s.id, s]));
     const cameras = saved.map(c => {
       const s = byId.get(c.streamId);
       byId.delete(c.streamId);
-      return { ...c, manual: Number(manual[saved.indexOf(c)]) || null, ended: !!ended[saved.indexOf(c)], status: s ? s.status : 'missing', playbackId: s?.playbackId || null, liveSince: s?.liveSince || null, recording: s ? s.recording : true, inSession: !!sess[saved.indexOf(c)], here: (() => { try { return JSON.parse(here[saved.indexOf(c)] || 'null'); } catch { return null; } })() };
+      return { ...c, manual: Number(manual[saved.indexOf(c)]) || null, ended: !!ended[saved.indexOf(c)], status: s ? s.status : 'missing', playbackId: s?.playbackId || null, liveSince: s?.liveSince || null, recording: s ? s.recording : true, inSession: !!sess[saved.indexOf(c)], here: (() => { try { return JSON.parse(here[saved.indexOf(c)] || 'null'); } catch { return null; } })(),
+        wave: (() => { try { return JSON.parse((waves || [])[saved.indexOf(c)] || 'null'); } catch { return null; } })() };
     });
     // Streams created directly in Mux still show up, without camera details.
     for (const s of byId.values()) {
@@ -445,6 +448,17 @@ export default async function handler(req, res) {
         const ans = await redis.hGet(deckRtcKey(slug, id) + ':ans', lid);
         return res.status(200).json({ sdp: ans || null });
       });
+    }
+
+    // The decks' levels from the Mac they're plugged into (a™, while Camera Control is open there): every 3 s
+    // the last 8 s, so every other screen (an iPad, a phone) draws the waveform without reading the stream
+    if (body.action === 'deckWave') {
+      if (session.member) return res.status(403).json({ error: 'Not available' });
+      const id = String(body.id || '').slice(0, 40);
+      if (!/^[\w-]{1,40}$/.test(id)) return res.status(400).json({ error: 'Bad slot' });
+      const wave = (Array.isArray(body.wave) ? body.wave.slice(-200) : []).map(n => Math.max(0, Math.min(100, Math.round(Number(n) || 0))));
+      await withRedis(r => r.set(deckWaveKey(slug, id), JSON.stringify({ wave, waveAt: Number(body.waveAt) || 0, at: Date.now() }), { EX: 20 }));
+      return res.status(200).json({ ok: true });
     }
 
     if (body.action === 'deckListen' || body.action === 'deckAudio' || body.action === 'deckAudioGet') {
