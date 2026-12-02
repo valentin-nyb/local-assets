@@ -44,7 +44,7 @@
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=106"></script>
-    <script src="la-deckrec.js?v=2"></script>
+    <script src="la-deckrec.js?v=3"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -1012,6 +1012,7 @@
                 if (data.admin) { renderAdminCameras(data.venues || []); return; }
                 _relay = data.relay || null; paintRelay(); paintDjLink();
                 _cams = data.cameras || []; _camsLoaded = true;
+                _cams.forEach(function(c) { if (c.kind === 'audio') feedDeckWave(c); });
                 setTimeout(renderMac); loadRemoteMacs(); paintRecBar(); loadUnsaved();
                 _calSched = data.calendar && data.calendar.connected && !data.calendar.error ? data.calendar.schedule || null : null;
                 renderCalendar(data.calendar || { connected: false });
@@ -1252,6 +1253,27 @@
             })(performance.now());
             return view;
         }
+        // Decks plugged into an iPad or phone (la-deckrec.js): that device sends its sound's level, 25 a second, the
+        // last 8 s with each "here". Every other screen plays those back in order, about 6 s behind, so the card's
+        // waveform moves everywhere; the device itself draws its own input straight away
+        var _deckWave = {};
+        function feedDeckWave(c) {
+            var h = c.here; if (!h || !h.wave || !h.wave.length || !h.waveAt) return;
+            var w = _deckWave[c.id] || (_deckWave[c.id] = { q: [], last: 0, seen: 0, playing: false });
+            w.seen = Date.now();
+            for (var i = 0, n = h.wave.length; i < n; i++) { var t = h.waveAt - (n - 1 - i) * 40; if (t > w.last) { w.q.push(h.wave[i] / 100); w.last = t; } }
+            if (w.q.length > 250) w.q.splice(0, w.q.length - 75);   // fell far behind (a hidden tab): back to 6 s late
+        }
+        function deckWaveLevel(id) {
+            var an = window.laDeckRec && window.laDeckRec.analyser && window.laDeckRec.analyser(id);
+            if (an) return waveLevel(an);
+            var w = _deckWave[id];
+            if (!w || Date.now() - w.seen > 15000) return null;
+            // Start 6 s behind: the device reports every 3 s and this page asks every 5 s, so the next batch is always here in time
+            if (!w.playing) { if (w.q.length < 150) return null; w.q.splice(0, w.q.length - 150); w.playing = true; }
+            if (!w.q.length) { w.playing = false; return null; }
+            return w.q.shift();
+        }
         var _deckMeters = [], _audioCtx = null;
         function deckMeter(stage, pid) {
             // Video.js's <mux-audio> plays the stream through Media Source; where there is none (older iPhones)
@@ -1320,7 +1342,9 @@
                     // The waveform takes the stream's real sound; no sound for 3 seconds: the stream has stopped
                     // (shown straight away, not when Mux catches up)
                     if (box && box._wave) box._wave.level = function() {
-                        var v = waveLevel(an);
+                        // Decks plugged into this very device: its own input, not the stream seconds behind
+                        var own = window.laDeckRec && window.laDeckRec.analyser && window.laDeckRec.analyser(m.stage.dataset.cam);
+                        var v = waveLevel(own || an);
                         if (v < 0.12) { quietSince = quietSince || Date.now(); } else quietSince = 0;   // under about −70 dB
                         var silent = quietSince && Date.now() - quietSince > 3000;
                         box.classList.toggle('silent', !!silent); if (lbl) lbl.textContent = silent ? 'Stream stopped · no sound' : 'Decks audio · live';
@@ -1427,7 +1451,9 @@
                 // The decks: a level look instead of a picture, and the sound to listen in when live
                 var on = isLive || !!(here && here.level > -60);
                 stage.innerHTML = '<div class="cam-audio wave' + (on ? ' on' : '') + '"><span>' + (here ? (here.state === 'recording' ? 'Recording ' + esc(here.artist || '') + ' on the ' + esc(here.device || 'device') : 'Decks live on the ' + esc(here.device || 'device')) + (here.level > -60 ? '' : ' · no sound coming in') : isLive ? 'Decks audio · live' : 'Waiting for the mixer') + '</span></div>';
-                waveView(stage.querySelector('.cam-audio'), isLive && c.liveSince ? c.liveSince * 1000 : 0);
+                var wv = waveView(stage.querySelector('.cam-audio'), isLive && c.liveSince ? c.liveSince * 1000 : here ? here.at - 6000 : 0);
+                // Decks on an iPad or phone: their own sound (the live stream's sound takes over once it plays)
+                wv.level = (function(id) { return function() { return deckWaveLevel(id); }; })(c.id);
                 if (isLive) deckMeter(stage, c.playbackId);
             } else if (isLive) {
                 livePlayer(stage, c.playbackId, 'cover', '');

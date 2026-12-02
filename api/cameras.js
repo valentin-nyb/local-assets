@@ -395,7 +395,10 @@ export default async function handler(req, res) {
         const cams = await readCameras(redis, slug);
         if (!cams.some(c => c.id === id && c.kind === 'audio')) return res.status(404).json({ error: 'No such decks slot' });
         const here = { state: body.state === 'recording' ? 'recording' : 'ready', input: clean(body.input, 80), device: clean(body.device, 40),
-          artist: clean(body.artist, 60), level: Math.max(-90, Math.min(0, Number(body.level) || -90)), at: Date.now() };
+          artist: clean(body.artist, 60), level: Math.max(-90, Math.min(0, Number(body.level) || -90)), at: Date.now(),
+          // The waveform: the last 8 s of the sound's level, 25 a second (0–100), timed by the device's clock
+          wave: (Array.isArray(body.wave) ? body.wave.slice(-200) : []).map(n => Math.max(0, Math.min(100, Math.round(Number(n) || 0)))),
+          waveAt: Number(body.waveAt) || 0 };
         await redis.set(deckHereKey(slug, id), JSON.stringify(here), { EX: 20 });
         let cmd = null; try { cmd = JSON.parse(await redis.get(deckCmdKey(slug, id)) || 'null'); } catch {}
         return res.status(200).json({ ok: true, cmd });

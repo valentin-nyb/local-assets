@@ -181,7 +181,7 @@
         if (!st.slot || !(st.follow || st.seg) || !st.stream) return;
         var h = { 'Content-Type': 'application/json' }; if (st.slot._venue) h['X-LA-Venue'] = st.slot._venue;
         laFetch('/api/cameras', { method: 'POST', headers: h, body: JSON.stringify({ action: 'deckHere', id: st.slot.id, state: st.seg ? 'recording' : 'ready',
-            input: st.label, device: deviceName(), artist: st.seg ? st.seg.artist : '', level: Math.round(st.levelDb == null ? -90 : st.levelDb) }) })
+            input: st.label, device: deviceName(), artist: st.seg ? st.seg.artist : '', level: Math.round(st.levelDb == null ? -90 : st.levelDb), wave: wave.slice(-200), waveAt: waveAt }) })
         .then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
             var cmd = d && d.cmd; if (!cmd || !(cmd.at > st.lastCmd)) return;
             st.lastCmd = cmd.at;
@@ -190,6 +190,18 @@
         }).catch(function() {});
     }
     setInterval(here, 3000);
+    // The waveform: the sound's level 25 times a second, worked out as the Decks card draws it (−80…0 dB → 0–100).
+    // The last 8 s go with each "here", so every screen with Camera Control open draws the same waveform
+    var wave = [], waveAt = 0;
+    setInterval(function() {
+        var an = st.analyser; if (!st.stream || !an) { wave = []; return; }
+        var b = an._lab || (an._lab = new Float32Array(an.fftSize)), sum = 0;
+        an.getFloatTimeDomainData(b);
+        for (var i = 0; i < b.length; i++) sum += b[i] * b[i];
+        var db = 20 * Math.log10(Math.sqrt(sum / b.length) + 1e-9);
+        wave.push(Math.round(Math.max(0, Math.min(1, (db + 80) / 80)) * 100)); waveAt = Date.now();
+        if (wave.length > 200) wave.splice(0, wave.length - 200);
+    }, 40);
     // The level for the card, also when the panel is closed
     // (the loudest point of the last second, from the sound itself)
     setInterval(function() {
@@ -202,6 +214,9 @@
         if (on && !st.wake) navigator.wakeLock.request('screen').then(function(w) { st.wake = w; w.addEventListener('release', function() { st.wake = null; }); }).catch(function() {});
         if (!on && st.wake) { st.wake.release().catch(function() {}); st.wake = null; }
     }
+    // iPadOS and iOS hold the sound back (suspended or interrupted) until a touch: any touch lets it run again,
+    // or the level and waveform stay flat although the mixer is playing
+    document.addEventListener('pointerdown', function() { if (st.ctx && st.ctx.state !== 'running') st.ctx.resume().catch(function() {}); }, { passive: true });
     document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible' && (st.seg || st.follow)) { keepAwake(true); if (st.ctx) st.ctx.resume(); } });
     window.addEventListener('beforeunload', function(e) { if (st.seg) { flush(); e.preventDefault(); e.returnValue = ''; } });
 
@@ -338,5 +353,6 @@
             return Promise.all(left.map(function(s) { s.state = 'ready'; return putSet(s); }));
         }).then(function() { return uploadAll(); }).catch(function() {});
     }, 4000);
-    window.laDeckRec = { open: open };
+    // analyser(slotId): this device's own input for that Decks slot, while it's open (the card draws it with no delay)
+    window.laDeckRec = { open: open, analyser: function(id) { return st.stream && st.analyser && st.slot && st.slot.id === id ? st.analyser : null; } };
 })();
