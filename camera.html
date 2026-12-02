@@ -75,6 +75,14 @@
         .cam-wave { position:absolute; inset:0; width:100%; height:100%; display:block; }
         .cam-audio.wave > span { position:absolute; left:14px; top:12px; z-index:1; }
         .cam-audio.wave ~ .cam-listen { top:10px; bottom:auto; }
+        /* The decks' level: how loud the sound is now, and the zone to aim for */
+        .deck-vu { position:absolute; left:14px; right:14px; bottom:36px; z-index:1; display:flex; align-items:center; gap:10px; font:500 11px/1.2 'Helvetica Neue', Helvetica, Arial, sans-serif; color:#f2f2f7; pointer-events:none; }
+        .deck-vu .vu-track { position:relative; flex:0 1 240px; min-width:110px; height:6px; border-radius:3px; background:rgba(255,255,255,.14); overflow:hidden; }
+        .deck-vu .vu-best { position:absolute; z-index:1; top:0; bottom:0; left:66.7%; width:16.7%; background:rgba(48,209,88,.28); box-shadow:inset 2px 0 0 rgba(255,255,255,.85), inset -2px 0 0 rgba(255,255,255,.85); }
+        .deck-vu .vu-track i { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:3px; background:#30d158; }
+        .deck-vu.quiet .vu-track i { background:#ffd60a; } .deck-vu.loud .vu-track i { background:#ff453a; }
+        .deck-vu b { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 2px rgba(0,0,0,.6); }
+        .deck-vu.loud b { color:#ff6961; } .deck-vu.quiet b { color:#ffd60a; } .deck-vu.ok b { color:#30d158; } .deck-vu.off { display:none; }
         .cam-wave-note { position:absolute; left:14px; right:14px; top:30px; z-index:1; font:500 11px/1.4 'Helvetica Neue', Helvetica, Arial, sans-serif; color:var(--la-warn); }
         .cam-bars { position:absolute; inset:0; background:linear-gradient(90deg, #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%, #00c000 0 57.14%, #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0); }
         .cam-bars::after { content:""; position:absolute; left:0; right:0; bottom:0; height:22%; background:linear-gradient(90deg, #00214c 0 18%, #fff 0 36%, #32006a 0 54%, #131313 0 72%, #090909 0 81%, #1d1d1d 0); }
@@ -1213,6 +1221,23 @@
             var view = box._wave = { level: null }, hist = [], at = performance.now(), t0 = since || Date.now();
             for (var i = 0; i < 400; i++) hist.push(0);
             var ctx = cv.getContext('2d'), shown = false, made = performance.now();
+            // The level meter: the sound's level now (fast), and what to do about it (from the last 1.5 s, so the
+            // words don't flicker). Green band: the best level for the HQ audio
+            var vu = document.createElement('div'); vu.className = 'deck-vu off';
+            vu.innerHTML = '<div class="vu-track" title="Aim for the green zone"><span class="vu-best"></span><i></i></div><b></b>';
+            box.appendChild(vu);
+            var vuFill = vu.querySelector('i'), vuTxt = vu.querySelector('b'), vuDb = -90, vuSay = '', vuAt = 0;
+            function vuDraw(live) {
+                if (!live) { if (vu.className !== 'deck-vu off') vu.className = 'deck-vu off'; return; }
+                var last = hist[hist.length - 1] * 80 - 80;
+                vuDb = Math.max(last, vuDb - 0.6);   // falls back gently, like a real meter
+                vuFill.style.width = Math.max(0, Math.min(100, (vuDb + 60) / 60 * 100)) + '%';
+                var t = performance.now(); if (t - vuAt < 400) return; vuAt = t;
+                var top = -90; for (var q = Math.max(0, hist.length - 37); q < hist.length; q++) top = Math.max(top, hist[q] * 80 - 80);
+                var k = top < -55 ? ['quiet', 'No sound coming in'] : top < -30 ? ['quiet', 'Too quiet \u00b7 turn the mixer\u2019s REC up'] : top < -20 ? ['quiet', 'A little quiet \u00b7 turn it up a bit']
+                    : top <= -10 ? ['ok', 'Good level'] : top <= -6 ? ['loud', 'A little loud \u00b7 turn it down a bit'] : ['loud', 'Too loud \u00b7 turn the mixer\u2019s REC down'];
+                if (k[1] !== vuSay) { vuSay = k[1]; vu.className = 'deck-vu ' + k[0]; vuTxt.textContent = k[1]; }
+            }
             (function draw(now) {
                 // The card is drawn before it's put on the page: wait for it (up to 10 s), stop once it's gone
                 if (!box.isConnected) { if (!shown && now - made < 10000) requestAnimationFrame(draw); return; }
@@ -1226,6 +1251,7 @@
                     hist.push(v); at += 1000 / WAVE_HZ;
                 }
                 if (hist.length > 1500) hist.splice(0, hist.length - 1500);
+                vuDraw(moving);
                 var dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
                 if (!W || !H) return;
                 if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
