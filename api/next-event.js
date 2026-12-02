@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import { redisClient } from './_redis.js';
-import { getWebSessionAuth } from './_venues.js';
+import { getWebSessionAuth, getVenuesConfig } from './_venues.js';
 import { calendarKey, fetchEvents, withEventArtists } from './_calendar.js';
 
 export const artKey = slug => `event_art:${slug}`;
@@ -70,7 +70,13 @@ export default async function handler(req, res) {
     // ?all=1: every set in the next two months (to pick one for "Add to event"), else the next three
     const art = await readArt(session.venueSlug);
     const r = redisClient(); await r.connect();
-    let read; try { read = await withEventArtists(r, session.venueSlug, await fetchEvents(calUrl, now, now + 60 * 86400e3)); } finally { await r.quit().catch(() => {}); }
+    let read, here = '';
+    try {
+      read = await withEventArtists(r, session.venueSlug, await fetchEvents(calUrl, now, now + 60 * 86400e3));
+      // Where: the event's own place, else this venue (it's the venue's own calendar; one shared as free/busy
+      // only leaves the place out too)
+      here = (await r.get(`brand_org_name:${session.venueSlug}`).catch(() => null)) || getVenuesConfig()[session.venueSlug]?.name || '';
+    } finally { await r.quit().catch(() => {}); }
     const events = read
       .filter(ev => ev.end > now)
       .slice(0, req.query?.all ? 200 : 3)
@@ -79,7 +85,7 @@ export default async function handler(req, res) {
         art: art[eventKey(ev)] || [],
         title: ev.title || ev.artist,
         artist: ev.artist,
-        location: ev.location || null,
+        location: ev.location || ev.venue || here || null,
         start: new Date(ev.start).toISOString(),
         end: new Date(ev.end).toISOString(),
         onNow: ev.start <= now,
