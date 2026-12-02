@@ -88,6 +88,39 @@ export default async function handler(req, res) {
       console.log('[session-meta] main camera', slug, artist, date, '→', nameOf(pick), pick.id);
       return res.status(200).json({ ok: true });
     }
+    // ── Who played: every recording of this session (this artist and date, and nothing else) goes under another
+    // artist; it joins that artist's session of the same date, if there is one. Its name and venue go with it.
+    if (req.method === 'POST' && (req.body || {}).action === 'moveArtist') {
+      if (session.member) return res.status(403).json({ error: 'Only the account can do this' });
+      const b = req.body, artist = clean(b.artist, 80).toUpperCase(), date = String(b.date || ''), to = clean(b.to, 60).toUpperCase().replace(/\s*\/\/\s*/g, ' ');
+      const auth = venueAuth(slug);
+      if (!auth || !artist || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid session' });
+      if (!to || to === artist) return res.status(400).json({ error: 'Choose who played' });
+      const pt = a => { try { const o = JSON.parse(a.passthrough || ''); return o && typeof o === 'object' ? o : null; } catch { return null; } };
+      const day = a => { const ms = Number(a.created_at) * 1000; return isNaN(ms) ? '' : new Date(ms).toISOString().slice(0, 10); };
+      const moves = [];
+      for (const a of await listAllAssets(auth)) {
+        const o = pt(a);
+        if (o) { if (String(o.artist || '').toUpperCase().trim() === artist && o.date === date) moves.push([a, JSON.stringify({ ...o, artist: to })]); continue; }
+        // Older labels ("ARTIST // SOCIALRAW // 01"): by the artist and the day it was made
+        const t = String(a.passthrough || '');
+        if (t.toUpperCase().startsWith(artist + ' // ') && day(a) === date) moves.push([a, to + t.slice(artist.length)]);
+      }
+      if (!moves.length) return res.status(404).json({ error: 'No recordings in this session' });
+      for (const [a, passthrough] of moves) {
+        const r = await fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(a.id)}`, { method: 'PATCH', headers: { Authorization: auth, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passthrough }), signal: AbortSignal.timeout(15000) });
+        if (!r.ok && r.status !== 404) return res.status(502).json({ error: 'Cloud Storage error (' + r.status + '): moved ' + moves.indexOf(moves.find(m => m[0] === a)) + ' of ' + moves.length });
+      }
+      // The session's details go with it, unless the other session already has its own
+      await withRedis(async r => {
+        const from = await r.hGet(key, `${artist}|${date}`), there = await r.hGet(key, `${to}|${date}`);
+        if (from && !there) await r.hSet(key, `${to}|${date}`, from);
+        if (from) await r.hDel(key, `${artist}|${date}`);
+      });
+      console.log('[session-meta] session moved', slug, artist, date, '→', to, moves.length, 'recordings');
+      return res.status(200).json({ ok: true, moved: moves.length, artist: to });
+    }
     if (req.method === 'GET') {
       // A venue or label saved by name reads as that account's current name (it may have been renamed since)
       const [raw, nowName] = await withRedis(r => Promise.all([r.hGetAll(key), nameResolver(r, slug).catch(() => t => t)]));

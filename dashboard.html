@@ -1213,6 +1213,9 @@
                 '<div class="se-head"><p class="se-title">Edit session</p><button type="button" class="se-x" aria-label="Close"><iconify-icon icon="solar:close-circle-linear"></iconify-icon></button></div>' +
                 '<p class="se-sub">' + escHtml(artist) + '</p>' +
                 (camRecs.length > 1 ? '<label>Main camera<select name="smain">' + camRecs.map(function(x) { return '<option value="' + escHtml(x.a.id) + '"' + (mainNow && x.a.id === mainNow.id ? ' selected' : '') + '>' + escHtml(camLabel(x)) + '</option>'; }).join('') + '</select><small>Its recording is the 4K long form. Vertical clips already made stay as they are: make them again for the new view.</small></label>' : '') +
+                // Who played: the whole session (every recording of it) moves to that artist
+                '<label>Who played<input name="sartist" maxlength="60" list="se-artists" value="' + escHtml(artist) + '" autocapitalize="characters"><small>Change it to move every recording of this session to that artist (it joins their session on this date).</small></label>' +
+                '<datalist id="se-artists">' + Object.keys(Object.keys(_sessionAll || {}).reduce(function(o, k) { o[k.split('|')[0]] = 1; return o; }, {})).sort().map(function(n) { return '<option value="' + escHtml(n) + '">'; }).join('') + '</datalist>' +
                 '<label>Session name<input name="sname" maxlength="80" placeholder="e.g. Friday Night Session" value="' + escHtml(meta.title || '') + '"><small>Optional. Leave empty to show the date.</small></label>' +
                 '<label>Date<input name="sdate" type="date" value="' + escHtml(meta.shownDate) + '"><small>When the set happened.</small></label>' +
                 sePick('svenue', 'Venue', 'No venue', 'New venue', venues, meta.venue, accountVenueName(artist)) +
@@ -1238,6 +1241,15 @@
                     if (form.smain && (!mainNow || form.smain.value !== mainNow.id)) {
                         var mr = await laFetch('/api/session-meta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setMain', artist: artist, date: date, assetId: form.smain.value }) });
                         var md = await mr.json().catch(function() { return {}; }); if (!mr.ok) throw new Error(md.error || mr.status);
+                    }
+                    // A different artist: the recordings move first, then the details are saved under that artist
+                    var who = String(form.sartist.value || '').trim().toUpperCase();
+                    if (who && who !== String(artist).toUpperCase().trim()) {
+                        var ar = await laFetch('/api/session-meta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'moveArtist', artist: artist, date: date, to: who }) });
+                        var ad = await ar.json().catch(function() { return {}; }); if (!ar.ok) throw new Error(ad.error || ar.status);
+                        delete _sessionMeta[String(artist).toUpperCase().trim() + '|' + date];
+                        laToast(ad.moved + ' recording' + (ad.moved === 1 ? '' : 's') + ' moved to ' + who);
+                        artist = who;
                     }
                     var r = await laFetch('/api/session-meta', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ artist: artist, date: date, title: form.sname.value, venue: form.svenue.value, label: form.slabel.value, shownDate: form.sdate.value }) });
