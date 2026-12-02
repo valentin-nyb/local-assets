@@ -44,7 +44,7 @@
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=106"></script>
-    <script src="la-deckrec.js?v=3"></script>
+    <script src="la-deckrec.js?v=4"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -1274,6 +1274,82 @@
             if (!w.q.length) { w.playing = false; return null; }
             return w.q.shift();
         }
+        // Listen to decks plugged into an iPad or phone, from another screen: while Listen is on, that device sends
+        // its sound 2 s at a time (la-deckrec.js) and this page plays the pieces in order, a few seconds behind.
+        // The player lives outside the card, so it keeps playing when the card is drawn again.
+        var _deckLive = {};
+        var SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+        function b64bytes(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+        function deckLivePaint(id) {
+            document.querySelectorAll('.cam-stage[data-cam="' + id + '"] .cam-listen.remote').forEach(function(b) {
+                var L = _deckLive[id];
+                b.textContent = !L ? 'Listen' : L.playing ? 'Mute' : 'Connecting\u2026'; b.classList.toggle('on', !!L);
+            });
+        }
+        function deckLiveStop(id) {
+            var L = _deckLive[id]; if (!L) return;
+            clearInterval(L.ping); clearTimeout(L.poll);
+            try { L.audio.pause(); L.audio.removeAttribute('src'); L.audio.load(); L.audio.remove(); } catch (_) {}
+            if (L.url) URL.revokeObjectURL(L.url);
+            delete _deckLive[id]; deckLivePaint(id);
+        }
+        function deckLiveStart(id) {
+            var MS = window.ManagedMediaSource || window.MediaSource;
+            if (!MS) { laToast('This browser can\u2019t play the decks live'); return; }
+            var audio = document.createElement('audio');
+            audio.disableRemotePlayback = true; audio.style.display = 'none'; document.body.appendChild(audio);
+            // Played once now, during the click: the browser then lets this player start the decks by itself later
+            audio.src = SILENT_WAV; audio.play().catch(function() {});
+            var L = _deckLive[id] = { audio: audio, after: -1, run: null, q: [], sb: null, playing: false, last: Date.now(), wantInit: true };
+            audio.addEventListener('playing', function() { if (L.url && audio.src === L.url) { L.playing = true; deckLivePaint(id); } });
+            var listen = function() { camApi({ action: 'deckListen', id: id }).catch(function() {}); };
+            listen(); L.ping = setInterval(listen, 10000);
+            function pump() {
+                if (!L.sb || L.sb.updating || !L.q.length) return;
+                try { L.sb.appendBuffer(L.q.shift()); } catch (e) { L.q = []; L.wantInit = true; }
+                // Stay close to live: never more than 6 s behind what has arrived
+                var b = audio.buffered; if (b.length && b.end(b.length - 1) - audio.currentTime > 6) audio.currentTime = b.end(b.length - 1) - 2;
+            }
+            function begin(init) {
+                // Safari names its recordings just "audio/mp4": they're AAC, which some browsers need said
+                if (/^audio\/mp4\s*$/.test(init.mime)) init.mime = 'audio/mp4; codecs="mp4a.40.2"';
+                if (!MS.isTypeSupported(init.mime)) { deckLiveStop(id); laToast('This browser can\u2019t play the sound the device sends (' + init.mime + ')'); return; }
+                if (L.url) URL.revokeObjectURL(L.url);
+                var ms = new MS(); L.run = init.run; L.after = -1; L.sb = null; L.q = [b64bytes(init.data)];
+                L.url = URL.createObjectURL(ms); audio.src = L.url;
+                ms.addEventListener('sourceopen', function() {
+                    try { L.sb = ms.addSourceBuffer(init.mime); L.sb.mode = 'sequence'; L.sb.addEventListener('updateend', pump); pump(); } catch (_) { L.wantInit = true; }
+                }, { once: true });
+                audio.play().catch(function() {});
+            }
+            (function poll() {
+                if (_deckLive[id] !== L) return;
+                camApi({ action: 'deckAudioGet', id: id, after: L.after, withInit: L.wantInit }).then(function(d) {
+                    if (_deckLive[id] !== L) return;
+                    if (d.init && (L.wantInit || d.init.run !== L.run)) { L.wantInit = false; if (d.init.run !== L.run || !L.sb) begin(d.init); }
+                    var mine = (d.pieces || []).filter(function(p) { return p.run === L.run; }).sort(function(a, b) { return a.seq - b.seq; });
+                    if ((d.pieces || []).some(function(p) { return p.run !== L.run; })) L.wantInit = true;   // the device started again
+                    // Just arrived: from the newest two pieces, not 20 s back
+                    if (L.after < 0 && mine.length > 2) mine = mine.slice(-2);
+                    mine.forEach(function(p) { if (p.seq > L.after) { L.q.push(b64bytes(p.data)); L.after = p.seq; } });
+                    if (mine.length) L.last = Date.now();
+                    pump();
+                }).catch(function() {}).then(function() {
+                    if (_deckLive[id] !== L) return;
+                    // Nothing for 40 s (the device went away): stop listening
+                    if (Date.now() - L.last > 40000) { deckLiveStop(id); laToast('The decks stopped sending sound'); return; }
+                    L.poll = setTimeout(poll, 2000);
+                });
+            })();
+            deckLivePaint(id);
+        }
+        function deckLiveButton(stage, id) {
+            var btn = document.createElement('button');
+            btn.type = 'button'; btn.className = 'cam-listen remote';
+            stage.appendChild(btn);
+            btn.addEventListener('click', function(e) { e.stopPropagation(); if (_deckLive[id]) deckLiveStop(id); else deckLiveStart(id); });
+            deckLivePaint(id);
+        }
         var _deckMeters = [], _audioCtx = null;
         function deckMeter(stage, pid) {
             // Video.js's <mux-audio> plays the stream through Media Source; where there is none (older iPhones)
@@ -1455,6 +1531,8 @@
                 // Decks on an iPad or phone: their own sound (the live stream's sound takes over once it plays)
                 wv.level = (function(id) { return function() { return deckWaveLevel(id); }; })(c.id);
                 if (isLive) deckMeter(stage, c.playbackId);
+                // Decks plugged into another iPad or phone (not this one): Listen asks it to send its sound
+                else if (here && !(window.laDeckRec && window.laDeckRec.analyser && window.laDeckRec.analyser(c.id))) deckLiveButton(stage, c.id);
             } else if (isLive) {
                 livePlayer(stage, c.playbackId, 'cover', '');
             } else {

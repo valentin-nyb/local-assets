@@ -84,7 +84,34 @@
             }).then(function() { return ctx.resume(); });
         });
     }
+    // ── Listen from another screen: while someone listens, the sound goes up 2 s at a time (compressed) ──
+    // Only then: nothing is sent while nobody listens. The first piece starts the stream (it carries the format),
+    // so a listener who arrives later starts from it and then the newest pieces.
+    var live = null;
+    function liveSound(on) {
+        if (!on || !st.stream || !window.MediaRecorder) { if (live) { try { live.rec.stop(); } catch (_) {} live = null; } return; }
+        if (live && live.stream === st.stream) return;
+        if (live) try { live.rec.stop(); } catch (_) {}
+        var mime = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].filter(function(m) { return MediaRecorder.isTypeSupported(m); })[0];
+        if (!mime) return;
+        var rec; try { rec = new MediaRecorder(st.stream, { mimeType: mime, audioBitsPerSecond: 128000 }); } catch (_) { return; }
+        var me = live = { rec: rec, stream: st.stream, seq: 0, run: Date.now().toString(36), slot: st.slot, chain: Promise.resolve() };
+        rec.ondataavailable = function(e) {
+            if (!e.data || !e.data.size || live !== me) return;
+            var seq = me.seq++, first = seq === 0;
+            me.chain = me.chain.then(function() { return e.data.arrayBuffer(); }).then(function(buf) {
+                var b = new Uint8Array(buf), bin = '';
+                for (var i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+                var h = { 'Content-Type': 'application/json' }; if (me.slot._venue) h['X-LA-Venue'] = me.slot._venue;
+                return laFetch('/api/cameras', { method: 'POST', headers: h, body: JSON.stringify({ action: 'deckAudio', id: me.slot.id,
+                    seq: seq, run: me.run, mime: rec.mimeType || mime, init: first, data: btoa(bin) }) })
+                    .then(function(r) { return r.ok ? r.json() : null; }).then(function(d) { if (d && d.listen === false && live === me) liveSound(false); });
+            }).catch(function() {});
+        };
+        try { rec.start(2000); } catch (_) { live = null; }
+    }
     function closeInput() {
+        liveSound(false);
         try { if (st.node) st.node.disconnect(); } catch (_) {}
         try { if (st.ctx) st.ctx.close(); } catch (_) {}
         if (st.stream) st.stream.getTracks().forEach(function(t) { t.stop(); });
@@ -183,6 +210,7 @@
         laFetch('/api/cameras', { method: 'POST', headers: h, body: JSON.stringify({ action: 'deckHere', id: st.slot.id, state: st.seg ? 'recording' : 'ready',
             input: st.label, device: deviceName(), artist: st.seg ? st.seg.artist : '', level: Math.round(st.levelDb == null ? -90 : st.levelDb), wave: wave.slice(-200), waveAt: waveAt }) })
         .then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
+            if (d) liveSound(!!d.listen);
             var cmd = d && d.cmd; if (!cmd || !(cmd.at > st.lastCmd)) return;
             st.lastCmd = cmd.at;
             if (cmd.op === 'start' && !st.seg && Date.now() - cmd.at < 8 * 3600e3) startSet(cmd.artist, null, null, cmd.date, true);
