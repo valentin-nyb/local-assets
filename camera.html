@@ -988,8 +988,14 @@
             // Google's public link with "See only free/busy" hides every title as "Busy"
             var busy = sets.length && sets.every(function(e) { return e.artist === 'BUSY'; });
             note.hidden = !(cal.connected && !cal.error && (!rows.length || busy));
+            // Said by the link that's connected: the public one can't show names; a secret one that still says Busy
+            // belongs to another calendar than the one the sets are in, or the events themselves are hidden
             note.textContent = busy
-                ? 'Every set shows as "Busy": the calendar shares only free/busy times, without the DJ names. In Google Calendar open Settings, choose the calendar, copy "Secret address in iCal format" and connect it here instead (or under Access permissions change "See only free/busy" to "See all event details").'
+                ? (cal.linkKind === 'public'
+                    ? 'Every set shows as "Busy" because the PUBLIC address is connected (it ends in /public/basic.ics), which shares only free/busy times. In Google Calendar open Settings, click the calendar the sets are in, and under Integrate calendar copy "Secret address in iCal format" (it contains private-…). Disconnect here and connect that one.'
+                    : cal.linkKind === 'secret'
+                    ? 'Every set shows as "Busy" although the secret address is connected. Check it\u2019s the secret address of the calendar the sets are in (each calendar has its own), and that the events aren\u2019t set to "Busy" only in their own visibility settings.'
+                    : 'Every set shows as "Busy": the calendar shares only free/busy times, without the DJ names. In Google Calendar open Settings, choose the calendar, copy "Secret address in iCal format" and connect it here instead.')
                 : 'No sets in the next two months. Add one event per set, titled with the DJ\'s name.';
             if (cal.error) document.getElementById('cal-error').textContent = cal.error;
         }

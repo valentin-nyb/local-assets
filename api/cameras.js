@@ -182,7 +182,11 @@ export default async function handler(req, res) {
       let calendar = { connected: false };
       const calUrl = await withRedis(r => r.get(calendarKey(slug))).catch(() => null);
       if (calUrl) {
-        calendar = { connected: true, host: new URL(calUrl).hostname };
+        // Which kind of link it is, never the link itself: Google's public address shares only free/busy unless the
+        // calendar is public with details; its secret address shares every title
+        const cu = new URL(calUrl);
+        const linkKind = cu.hostname !== 'calendar.google.com' ? 'other' : /\/private-[^/]+\/basic\.ics$/i.test(cu.pathname) ? 'secret' : /\/public\/basic\.ics$/i.test(cu.pathname) ? 'public' : 'other';
+        calendar = { connected: true, host: cu.hostname, linkKind };
         try {
           const now = Date.now();
           const events = await withRedis(r => fetchEvents(calUrl, now - 12 * 3600e3, now + 60 * 86400e3).then(ev => withEventArtists(r, slug, ev)));
