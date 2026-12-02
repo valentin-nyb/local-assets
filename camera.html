@@ -1014,6 +1014,8 @@
                 _relay = data.relay || null; paintRelay(); paintDjLink();
                 _cams = data.cameras || []; _camsLoaded = true;
                 _cams.forEach(function(c) { if (c.kind === 'audio') feedDeckWave(c); });
+                var _recs = _cams.filter(function(c) { return c.manual; }).map(function(c) { return c.manual; });
+                _waveT0 = _recs.length ? Math.min.apply(null, _recs) : 0;
                 window._camsForRec = _cams;
                 // A camera that stopped filming on its iPad or phone: let its picture go
                 Object.keys(_camLive).forEach(function(id) { var c = _cams.find(function(x) { return x.id === id; }); if (!c || !c.here || Date.now() - c.here.at > 30e3) { try { _camLive[id].pc.close(); } catch (_) {} delete _camLive[id]; } });
@@ -1201,6 +1203,10 @@
             var db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-9);
             return Math.max(0, Math.min(1, (db + 80) / 80));   // −80 dB … 0 dB, drawn relative to the loudest recently
         }
+        // Every waveform counts from the same moment, so the same second has the same time on every card (and
+        // in the recording): the running session's start, else when this page opened
+        var _wavePageT0 = Date.now(), _waveT0 = 0;
+        function waveOrigin() { return _waveT0 || _wavePageT0; }
         function waveView(box, since) {
             if (!box) return { level: null };
             var cv = document.createElement('canvas'); cv.className = 'cam-wave'; box.insertBefore(cv, box.firstChild);
@@ -1242,7 +1248,8 @@
                 }
                 // The ruler: seconds since the decks went live (m:ss), quarter-second ticks
                 // (still while nothing moves: offline, or before the sound can be read)
-                var pps = WAVE_HZ * WAVE_GAP, el = moving ? (view.el = (Date.now() - t0) / 1000) : (view.el || 0);
+                // view.lag: how long ago the sound drawn at the playhead was heard (levels sent from an iPad arrive late)
+                var pps = WAVE_HZ * WAVE_GAP, el = moving ? (view.el = (Date.now() - (view.lag ? view.lag() : 0) - waveOrigin()) / 1000) : (view.el || 0);
                 ctx.fillStyle = '#48484a'; ctx.fillRect(0, H - R, W, 1);
                 ctx.font = '11px -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif'; ctx.textAlign = 'center';
                 for (var q = Math.floor((el - P / pps) * 4); q <= Math.ceil((el + (W - P) / pps) * 4); q++) {
@@ -1265,8 +1272,14 @@
             var h = c.here; if (!h || !h.wave || !h.wave.length || !h.waveAt) return;
             var w = _deckWave[c.id] || (_deckWave[c.id] = { q: [], last: 0, seen: 0, playing: false });
             w.seen = Date.now();
-            for (var i = 0, n = h.wave.length; i < n; i++) { var t = h.waveAt - (n - 1 - i) * 40; if (t > w.last) { w.q.push(h.wave[i] / 100); w.last = t; } }
+            for (var i = 0, n = h.wave.length; i < n; i++) { var t = h.waveAt - (n - 1 - i) * 40; if (t > w.last) { w.q.push({ v: h.wave[i] / 100, t: t }); w.last = t; } }
             if (w.q.length > 250) w.q.splice(0, w.q.length - 75);   // fell far behind (a hidden tab): back to 6 s late
+        }
+        // How late the waveform drawn for a slot is: 0 when it's this device's own input or the Listen sound
+        function deckWaveLag(id) {
+            if (window.laDeckRec && window.laDeckRec.analyser && window.laDeckRec.analyser(id)) return 0;
+            var L = _deckLive[id]; if (L && L.playing && L.an) return 0;
+            var w = _deckWave[id]; return w && w.playing ? (w.lag || 0) : 0;
         }
         function deckWaveLevel(id) {
             var an = window.laDeckRec && window.laDeckRec.analyser && window.laDeckRec.analyser(id);
@@ -1282,7 +1295,8 @@
             if (!w.q.length) { w.starved = true; return (w.prev = (w.prev || 0) * 0.92); }
             if (w.starved && w.q.length > 150) w.q.splice(0, w.q.length - 150);
             w.starved = false;
-            return (w.prev = w.q.shift());
+            var it = w.q.shift(); w.lag = Math.max(0, Date.now() - it.t);
+            return (w.prev = it.v);
         }
         // Listen to decks plugged into an iPad or phone, from another screen: while Listen is on, that device sends
         // its sound 2 s at a time (la-deckrec.js) and this page plays the pieces in order, a few seconds behind.
@@ -1656,6 +1670,7 @@
                 var wv = waveView(stage.querySelector('.cam-audio'), isLive && c.liveSince ? c.liveSince * 1000 : here ? here.at - 6000 : 0);
                 // Decks on an iPad or phone: their own sound (the live stream's sound takes over once it plays)
                 wv.level = (function(id) { return function() { return deckWaveLevel(id); }; })(c.id);
+                wv.lag = (function(id) { return function() { return deckWaveLag(id); }; })(c.id);
                 if (isLive) deckMeter(stage, c.playbackId);
                 // Decks plugged into another iPad or phone (not this one): Listen asks it to send its sound
                 else if (here && !(window.laDeckRec && window.laDeckRec.analyser && window.laDeckRec.analyser(c.id))) deckLiveButton(stage, c.id);
