@@ -56,14 +56,18 @@
         closeInput();
         var seq = ++openSeq;
         return navigator.mediaDevices.getUserMedia({ audio: { deviceId: deviceId ? { exact: deviceId } : undefined,
-            echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } } })
+            echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } } })
         .then(function(stream) {
             if (seq !== openSeq) { stream.getTracks().forEach(function(t) { t.stop(); }); return; }
             closeInput();
             st.stream = stream; st.deviceId = deviceId;
             var tr = stream.getAudioTracks()[0]; st.label = tr ? tr.label : '';
             var AC = window.AudioContext || window.webkitAudioContext;
-            var ctx = st.ctx = new AC({ sampleRate: 48000, latencyHint: 'playback' });
+            // At the rate the input really runs at (the Behringer's own), so the sound is never converted on the way
+            var native = tr && tr.getSettings ? Number(tr.getSettings().sampleRate) || 0 : 0, ctx;
+            try { ctx = new AC(native >= 8000 ? { sampleRate: native, latencyHint: 'playback' } : { latencyHint: 'playback' }); }
+            catch (_) { ctx = new AC({ latencyHint: 'playback' }); }
+            st.ctx = ctx;
             st.rate = ctx.sampleRate;
             var src = ctx.createMediaStreamSource(stream);
             // The level: the analyser goes on to a silent output, or the browser never feeds it
