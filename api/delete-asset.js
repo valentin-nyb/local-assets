@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { bdel as del } from './_brandstore.js';
+import { bdel as del, canon } from './_brandstore.js';
 import { getWebSessionAuth } from './_venues.js';
 import { thumbnailPrefix } from './_thumbnails.js';
 
@@ -24,15 +24,17 @@ export default async function handler(req, res) {
       if (!session.venueSlug || !pathname.startsWith(thumbnailPrefix(session.venueSlug)) || pathname.includes('..')) {
         return res.status(403).json({ error: 'Not your file' });
       }
-      const url = String(body.url || '');
+      let url = String(body.url || '');
       let ok = false;
       try { const u = new URL(url); ok = /\.public\.blob\.vercel-storage\.com$/.test(u.hostname) && decodeURIComponent(u.pathname.slice(1)) === pathname; } catch {}
-      if (!ok) return res.status(400).json({ error: 'File link missing' });
+      // No link sent (Delete session lists some files by id only): the file's address from its path, which was
+      // checked above to be in this account's own thumbnails folder
+      if (!ok) url = canon(pathname);
       await del(url);
       return res.status(200).json({ ok: true });
     }
 
-    if (!/^[A-Za-z0-9]{10,64}$/.test(id)) return res.status(400).json({ error: 'Invalid asset' });
+    if (!/^[A-Za-z0-9]{10,64}$/.test(id)) { console.warn('[delete-asset] not a file id:', id.slice(0, 40)); return res.status(400).json({ error: 'Invalid asset' }); }
     if (!session.muxAuth) return res.status(403).json({ error: 'No video account for this venue' });
 
     const check = await fetch(`https://api.mux.com/video/v1/assets/${id}`, {
