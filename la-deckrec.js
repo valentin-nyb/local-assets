@@ -110,8 +110,44 @@
         };
         try { rec.start(2000); } catch (_) { live = null; }
     }
+    // ── Listen with no delay: each listener gets a direct connection (WebRTC) carrying the input as it plays ──
+    var peers = {};
+    var STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+    function iceDone(pc) {
+        return new Promise(function(ok) {
+            if (pc.iceGatheringState === 'complete') return ok();
+            var t = setTimeout(ok, 2500);
+            pc.addEventListener('icegatheringstatechange', function() { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } });
+        });
+    }
+    function rtcDrop(lid) { var pc = peers[lid]; if (!pc) return; delete peers[lid]; try { pc.close(); } catch (_) {} }
+    function rtcAnswer(offers) {
+        if (!st.stream || !window.RTCPeerConnection || !st.slot) return;
+        Object.keys(offers).forEach(function(lid) {
+            if (peers[lid] || Object.keys(peers).length >= 8) return;
+            var pc = peers[lid] = new RTCPeerConnection({ iceServers: STUN }), slot = st.slot;
+            st.stream.getAudioTracks().forEach(function(t) { pc.addTrack(t, st.stream); });
+            pc.addEventListener('connectionstatechange', function() {
+                var c = pc.connectionState;
+                if (c === 'failed' || c === 'closed') rtcDrop(lid);
+                if (c === 'disconnected') setTimeout(function() { if (pc.connectionState !== 'connected') rtcDrop(lid); }, 8000);
+            });
+            // Nobody connected within 30 s: let it go
+            setTimeout(function() { if (peers[lid] === pc && pc.connectionState !== 'connected') rtcDrop(lid); }, 30000);
+            pc.setRemoteDescription({ type: 'offer', sdp: offers[lid] })
+                .then(function() { return pc.createAnswer(); })
+                .then(function(a) { return pc.setLocalDescription(a); })
+                .then(function() { return iceDone(pc); })
+                .then(function() {
+                    var h = { 'Content-Type': 'application/json' }; if (slot._venue) h['X-LA-Venue'] = slot._venue;
+                    return laFetch('/api/cameras', { method: 'POST', headers: h, body: JSON.stringify({ action: 'deckRtc', op: 'answer', id: slot.id, lid: lid, sdp: pc.localDescription.sdp }) });
+                })
+                .catch(function() { rtcDrop(lid); });
+        });
+    }
     function closeInput() {
         liveSound(false);
+        Object.keys(peers).forEach(rtcDrop);
         try { if (st.node) st.node.disconnect(); } catch (_) {}
         try { if (st.ctx) st.ctx.close(); } catch (_) {}
         if (st.stream) st.stream.getTracks().forEach(function(t) { t.stop(); });
@@ -210,7 +246,7 @@
         laFetch('/api/cameras', { method: 'POST', headers: h, body: JSON.stringify({ action: 'deckHere', id: st.slot.id, state: st.seg ? 'recording' : 'ready',
             input: st.label, device: deviceName(), artist: st.seg ? st.seg.artist : '', level: Math.round(st.levelDb == null ? -90 : st.levelDb), wave: wave.slice(-200), waveAt: waveAt }) })
         .then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
-            if (d) liveSound(!!d.listen);
+            if (d) { liveSound(!!d.listen); if (d.offers) { rtcAnswer(d.offers); setTimeout(here, 1000); } }
             var cmd = d && d.cmd; if (!cmd || !(cmd.at > st.lastCmd)) return;
             st.lastCmd = cmd.at;
             if (cmd.op === 'start' && !st.seg && Date.now() - cmd.at < 8 * 3600e3) startSet(cmd.artist, null, null, cmd.date, true);

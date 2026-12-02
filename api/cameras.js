@@ -66,7 +66,8 @@ const deckHereKey = (slug, id) => `deck_here:${slug}:${id}`;
 const _streamMapSeen = new Map();   // account → the stream list last written to STREAM_MAP by this function
 const deckCmdKey = (slug, id) => `deck_cmd:${slug}:${id}`;
 const deckListenKey = (slug, id) => `deck_listen:${slug}:${id}`;   // someone is listening to that iPad's decks now
-const deckAudioKey = (slug, id) => `deck_audio:${slug}:${id}`;     // its last ~20 s of sound, 2 s a piece
+const deckAudioKey = (slug, id) => `deck_audio:${slug}:${id}`;
+const deckRtcKey = (slug, id) => `deck_rtc:${slug}:${id}`;         // listeners' connection requests (and :ans, the answers)     // its last ~20 s of sound, 2 s a piece
 
 async function withRedis(fn) {
   const redis = redisClient();
@@ -407,10 +408,12 @@ export default async function handler(req, res) {
           wave: (Array.isArray(body.wave) ? body.wave.slice(-200) : []).map(n => Math.max(0, Math.min(100, Math.round(Number(n) || 0)))),
           waveAt: Number(body.waveAt) || 0 };
         await redis.set(deckHereKey(slug, id), JSON.stringify(here), { EX: 20 });
-        const [cmdRaw, listen] = await Promise.all([redis.get(deckCmdKey(slug, id)), redis.exists(deckListenKey(slug, id))]);
+        const [cmdRaw, listen] = await Promise.all([redis.get(deckCmdKey(slug, id)), redis.get(deckListenKey(slug, id))]);
         let cmd = null; try { cmd = JSON.parse(cmdRaw || 'null'); } catch {}
-        // listen: someone pressed Listen on another screen, so the device sends its sound (deckAudio) until they stop
-        return res.status(200).json({ ok: true, cmd, listen: !!listen });
+        // Someone pressed Listen on another screen: 'rtc' → the connections they asked for (offers), answered by the
+        // device straight to them; 'chunks' (their network can't connect directly) → the device sends 2 s pieces
+        const offers = listen === 'rtc' ? await redis.hGetAll(deckRtcKey(slug, id)) : null;
+        return res.status(200).json({ ok: true, cmd, listen: listen === 'chunks' || listen === '1', offers: offers && Object.keys(offers).length ? offers : null });
       });
     }
 
@@ -418,13 +421,39 @@ export default async function handler(req, res) {
     //   deckListen    {id}                         the listener, every 10 s while Listen is on
     //   deckAudio     {id, seq, mime, data, init}  the device: 2 s of sound (base64), the first piece also as init
     //   deckAudioGet  {id, after}                  the listener: the pieces after seq `after` (the last ~20 s are kept)
+    // Listen with no delay: a direct connection between the two screens (WebRTC). Only its setup passes here:
+    //   deckRtc {id, op:'offer', lid, sdp}   the listener asks (the device picks it up with its next "here")
+    //   deckRtc {id, op:'answer', lid, sdp}  the device answers
+    //   deckRtc {id, op:'get', lid}          the listener waits for that answer
+    if (body.action === 'deckRtc') {
+      if (session.member) return res.status(403).json({ error: 'Not available' });
+      const id = String(body.id || '').slice(0, 40), lid = String(body.lid || '');
+      if (!/^[\w-]{1,40}$/.test(id) || !/^[a-z0-9]{6,24}$/.test(lid)) return res.status(400).json({ error: 'Bad request' });
+      const sdp = String(body.sdp || '');
+      if ((body.op === 'offer' || body.op === 'answer') && (!sdp.startsWith('v=0') || sdp.length > 20000)) return res.status(400).json({ error: 'Bad description' });
+      return await withRedis(async redis => {
+        if (body.op === 'offer') {
+          await redis.hSet(deckRtcKey(slug, id), lid, sdp); await redis.expire(deckRtcKey(slug, id), 60);
+          await redis.set(deckListenKey(slug, id), 'rtc', { EX: 15 });
+          return res.status(200).json({ ok: true });
+        }
+        if (body.op === 'answer') {
+          await redis.hSet(deckRtcKey(slug, id) + ':ans', lid, sdp); await redis.expire(deckRtcKey(slug, id) + ':ans', 60);
+          await redis.hDel(deckRtcKey(slug, id), lid);
+          return res.status(200).json({ ok: true });
+        }
+        const ans = await redis.hGet(deckRtcKey(slug, id) + ':ans', lid);
+        return res.status(200).json({ sdp: ans || null });
+      });
+    }
+
     if (body.action === 'deckListen' || body.action === 'deckAudio' || body.action === 'deckAudioGet') {
       if (session.member) return res.status(403).json({ error: 'Not available' });
       const id = String(body.id || '').slice(0, 40);
       if (!/^[\w-]{1,40}$/.test(id)) return res.status(400).json({ error: 'Bad slot' });
       return await withRedis(async redis => {
         if (body.action === 'deckListen') {
-          await redis.set(deckListenKey(slug, id), '1', { EX: 15 });
+          await redis.set(deckListenKey(slug, id), body.mode === 'rtc' ? 'rtc' : 'chunks', { EX: 15 });
           return res.status(200).json({ ok: true });
         }
         if (body.action === 'deckAudio') {
@@ -436,7 +465,8 @@ export default async function handler(req, res) {
             await redis.rPush(k, JSON.stringify({ seq, run: String(body.run || '').slice(0, 20), data }));
             await redis.lTrim(k, -10, -1); await redis.expire(k, 30);
           }
-          return res.status(200).json({ ok: true, listen: !!(await redis.exists(deckListenKey(slug, id))) });
+          const l = await redis.get(deckListenKey(slug, id));
+          return res.status(200).json({ ok: true, listen: l === 'chunks' || l === '1' });
         }
         const after = Number(body.after);
         const k = deckAudioKey(slug, id);

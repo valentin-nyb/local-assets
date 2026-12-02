@@ -44,7 +44,7 @@
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=106"></script>
-    <script src="la-deckrec.js?v=4"></script>
+    <script src="la-deckrec.js?v=5"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -1289,22 +1289,72 @@
         }
         function deckLiveStop(id) {
             var L = _deckLive[id]; if (!L) return;
-            clearInterval(L.ping); clearTimeout(L.poll);
-            try { L.audio.pause(); L.audio.removeAttribute('src'); L.audio.load(); L.audio.remove(); } catch (_) {}
+            clearInterval(L.ping); clearTimeout(L.poll); clearTimeout(L.rtcWait);
+            if (L.pc) try { L.pc.close(); } catch (_) {}
+            try { L.audio.pause(); L.audio.srcObject = null; L.audio.removeAttribute('src'); L.audio.load(); L.audio.remove(); } catch (_) {}
             if (L.url) URL.revokeObjectURL(L.url);
             delete _deckLive[id]; deckLivePaint(id);
         }
+        var RTC_STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
         function deckLiveStart(id) {
-            var MS = window.ManagedMediaSource || window.MediaSource;
-            if (!MS) { laToast('This browser can\u2019t play the decks live'); return; }
             var audio = document.createElement('audio');
-            audio.disableRemotePlayback = true; audio.style.display = 'none'; document.body.appendChild(audio);
+            audio.disableRemotePlayback = true; audio.playsInline = true; audio.style.display = 'none'; document.body.appendChild(audio);
             // Played once now, during the click: the browser then lets this player start the decks by itself later
             audio.src = SILENT_WAV; audio.play().catch(function() {});
             var L = _deckLive[id] = { audio: audio, after: -1, run: null, q: [], sb: null, playing: false, last: Date.now(), wantInit: true };
-            audio.addEventListener('playing', function() { if (L.url && audio.src === L.url) { L.playing = true; deckLivePaint(id); } });
+            audio.addEventListener('playing', function() { if (audio.srcObject || (L.url && audio.src === L.url)) { L.playing = true; deckLivePaint(id); } });
+            deckLivePaint(id);
+            if (window.RTCPeerConnection) deckLiveRtc(id, L); else deckLiveChunks(id, L);
+        }
+        // The direct connection: the sound as it plays (a fraction of a second). Its setup goes through the site; if
+        // it doesn't connect within 15 s (a network that blocks it), the 2 s pieces instead
+        function deckLiveRtc(id, L) {
+            var audio = L.audio, lid = Math.random().toString(36).slice(2, 12), done = false;
+            var pc = L.pc = new RTCPeerConnection({ iceServers: RTC_STUN });
+            pc.addTransceiver('audio', { direction: 'recvonly' });
+            pc.ontrack = function(e) {
+                try { e.receiver.jitterBufferTarget = 0; } catch (_) {}   // as little buffering as the network allows
+                audio.removeAttribute('src'); audio.srcObject = e.streams[0] || new MediaStream([e.track]);
+                audio.play().catch(function() { L.playing = false; deckLivePaint(id); laToast('Tap Listen again to hear the decks'); });
+            };
+            var fallback = function() {
+                if (done || _deckLive[id] !== L) return; done = true;
+                try { pc.close(); } catch (_) {} L.pc = null; clearInterval(L.ping); clearTimeout(L.rtcWait);
+                deckLiveChunks(id, L);
+            };
+            pc.addEventListener('connectionstatechange', function() {
+                if (_deckLive[id] !== L) return;
+                if (pc.connectionState === 'connected') { done = true; clearTimeout(L.rtcWait); }
+                if (pc.connectionState === 'failed') { if (done && L.playing) { deckLiveStop(id); laToast('The decks connection dropped'); } else fallback(); }
+            });
+            var listen = function() { camApi({ action: 'deckListen', id: id, mode: 'rtc' }).catch(function() {}); };
+            L.ping = setInterval(listen, 10000);
+            L.rtcWait = setTimeout(fallback, 15000);
+            var iceDone = new Promise(function(ok) {
+                var t = setTimeout(ok, 2500);
+                pc.addEventListener('icegatheringstatechange', function() { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } });
+            });
+            pc.createOffer().then(function(o) {
+                // Stereo, full quality: it's the music, not a voice
+                o.sdp = o.sdp.replace(/(a=fmtp:\d+ [^\r\n]*useinbandfec=1)/, '$1;stereo=1;sprop-stereo=1;maxaveragebitrate=256000');
+                return pc.setLocalDescription(o);
+            }).then(function() { return iceDone; }).then(function() {
+                return camApi({ action: 'deckRtc', op: 'offer', id: id, lid: lid, sdp: pc.localDescription.sdp });
+            }).then(function() {
+                (function wait() {
+                    if (_deckLive[id] !== L || done || pc.signalingState === 'closed') return;
+                    camApi({ action: 'deckRtc', op: 'get', id: id, lid: lid }).then(function(d) {
+                        if (d && d.sdp && pc.signalingState === 'have-local-offer') return pc.setRemoteDescription({ type: 'answer', sdp: d.sdp });
+                        setTimeout(wait, 700);
+                    }).catch(function() { setTimeout(wait, 1500); });
+                })();
+            }).catch(fallback);
+        }
+        function deckLiveChunks(id, L) {
+            var audio = L.audio, MS = window.ManagedMediaSource || window.MediaSource;
+            if (!MS) { deckLiveStop(id); laToast('This browser can\u2019t play the decks live'); return; }
             var listen = function() { camApi({ action: 'deckListen', id: id }).catch(function() {}); };
-            listen(); L.ping = setInterval(listen, 10000);
+            listen(); L.ping = setInterval(listen, 10000); L.last = Date.now();
             function pump() {
                 if (!L.sb || L.sb.updating || !L.q.length) return;
                 try { L.sb.appendBuffer(L.q.shift()); } catch (e) { L.q = []; L.wantInit = true; }
@@ -1317,7 +1367,7 @@
                 if (!MS.isTypeSupported(init.mime)) { deckLiveStop(id); laToast('This browser can\u2019t play the sound the device sends (' + init.mime + ')'); return; }
                 if (L.url) URL.revokeObjectURL(L.url);
                 var ms = new MS(); L.run = init.run; L.after = -1; L.sb = null; L.q = [b64bytes(init.data)];
-                L.url = URL.createObjectURL(ms); audio.src = L.url;
+                L.url = URL.createObjectURL(ms); audio.srcObject = null; audio.src = L.url;
                 ms.addEventListener('sourceopen', function() {
                     try { L.sb = ms.addSourceBuffer(init.mime); L.sb.mode = 'sequence'; L.sb.addEventListener('updateend', pump); pump(); } catch (_) { L.wantInit = true; }
                 }, { once: true });
