@@ -28,9 +28,14 @@ export default async function handler(req, res) {
     await redis.connect();
     let cams = [];
     const rec = {};   // streamId → in a session now (what's streamed outside one isn't recorded)
+    const here = {};  // slot id → an iPad or phone filming or recording it now (Film here / Record here)
     try {
       cams = JSON.parse(await redis.get(`cameras:${session.venueSlug}`) || '[]');
       for (const c of cams) if (c.streamId) rec[c.streamId] = !(await isManaged(redis, c.streamId)) || await inSession(redis, c.streamId);
+      if (cams.length) {
+        const hs = await redis.mGet(cams.map(c => `deck_here:${session.venueSlug}:${c.id}`));
+        cams.forEach((c, i) => { try { const h = JSON.parse(hs[i] || 'null'); if (h && Date.now() - h.at < 30e3) here[c.id] = { device: h.device || '', state: h.state || '', at: h.at }; } catch {} });
+      }
       // Pro DJ Link: the CDJs the venue relay saw on the DJ network (it reports every 30 s)
       if (djlinkOn(session.venueSlug)) {
         const dj = JSON.parse(await redis.get(djStatusKey(session.venueSlug)) || 'null');
@@ -41,7 +46,7 @@ export default async function handler(req, res) {
     // In Camera Control's order (CAM 01 first): the dashboard banner shows the first one live
     const order = new Map(cams.map((c, i) => [c.streamId, i]));
     return all.filter(s => byId.has(s.id)).sort((a, b) => order.get(a.id) - order.get(b.id))
-      .map(s => ({ ...s, name: byId.get(s.id).name || s.name, kind: byId.get(s.id).kind || '', main: !!byId.get(s.id).main, recording: rec[s.id] !== false }));
+      .map(s => { const c = byId.get(s.id); return { ...s, camId: c.id, name: c.name || s.name, kind: c.kind || '', main: !!c.main, recording: rec[s.id] !== false, here: here[c.id] || null }; });
   };
   const [cameras, clips] = await Promise.all([
     session.muxAuth && session.venueSlug

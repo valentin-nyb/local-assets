@@ -2887,7 +2887,8 @@
             var all = _health.cameras || [];
             var streams = all.filter(function(s) { return s.kind !== 'audio'; });
             var decksLive = all.some(function(s) { return s.kind === 'audio' && s.status === 'active'; });
-            var live = streams.filter(function(s) { return s.status === 'active'; });
+            // Live: streaming, or filmed on an iPad or phone right now (Film here: its picture comes straight from it)
+            var live = streams.filter(function(s) { return s.status === 'active' || (s.here && s.kind !== 'audio'); });
             if (!live.length && decksLive) live = all.filter(function(s) { return s.kind === 'audio' && s.status === 'active'; });
             if (camEl) {
                 camEl.textContent = _health.cameras == null ? '—' : streams.length ? live.length + '/' + streams.length + ' LIVE' : 'NONE';
@@ -2931,7 +2932,8 @@
                 var tick = function() { v1.textContent = since ? fmtDuration((Date.now() - since) / 1000) : '—'; };
                 tick(); _heroTimer = setInterval(tick, 1000);
                 setImg(s.playbackId ? laMux('https://image.mux.com/' + s.playbackId + '/thumbnail.jpg?width=1600&height=280&fit_mode=smartcrop') + '&_=' + Math.floor(Date.now() / 30000) : '');
-                if (s.playbackId) playHeroLive(s.playbackId); else stopHeroLoop();
+                if (s.status !== 'active' && s.here) { setImg(''); playHeroRtc(s.camId); }
+                else if (s.playbackId) playHeroLive(s.playbackId); else stopHeroLoop();
                 return;
             }
 
@@ -3159,10 +3161,42 @@
         function stopHeroLoop() {
             var wrap = document.getElementById('live-feed-player-wrap');
             if (wrap) { wrap.style.opacity = '0'; wrap.innerHTML = ''; }
+            if (_heroLoop && _heroLoop.pc) try { _heroLoop.pc.close(); } catch (_) {}
             _heroLoop = null; _heroAlways = false;
         }
         // While a camera is live the banner plays what it's recording, muted (the still stays under it until the
         // first frame, and if the stream can't play). Paused out of sight like the loop: live minutes are paid for too.
+        // A camera filmed on an iPad or phone (Film here): its picture straight from that device, like Camera Control
+        function playHeroRtc(camId) {
+            var wrap = document.getElementById('live-feed-player-wrap');
+            if (!wrap || !camId || !window.RTCPeerConnection) return;
+            if (_heroLoop && _heroLoop.key === 'rtc|' + camId && _heroLoop.el.isConnected && _heroLoop.pc.connectionState !== 'failed' && _heroLoop.pc.connectionState !== 'closed') return;
+            stopHeroLoop();
+            var v = document.createElement('video');
+            v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+            v.style.cssText = 'display:block;width:100%;height:100%;object-fit:cover;background:transparent;';
+            wrap.appendChild(v);
+            var pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] });
+            var me = _heroLoop = { key: 'rtc|' + camId, el: v, pc: pc, play: function() { if (heroCanPlay()) v.play().catch(function() {}); }, vid: function() { return v; } };
+            pc.addTransceiver('video', { direction: 'recvonly' });
+            pc.ontrack = function(e) { v.srcObject = e.streams[0] || new MediaStream([e.track]); v.play().catch(function() {}); };
+            v.addEventListener('playing', function() { wrap.style.opacity = '1'; });
+            var api = function(b) { return laFetch('/api/cameras', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(function(r) { return r.json(); }); };
+            var lid = Math.random().toString(36).slice(2, 12);
+            var iceDone = new Promise(function(ok) { var t = setTimeout(ok, 2500); pc.addEventListener('icegatheringstatechange', function() { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
+            pc.createOffer().then(function(o) { return pc.setLocalDescription(o); }).then(function() { return iceDone; })
+                .then(function() { return api({ action: 'deckRtc', op: 'offer', id: camId, lid: lid, sdp: pc.localDescription.sdp }); })
+                .then(function() {
+                    var t0 = Date.now();
+                    (function wait() {
+                        if (_heroLoop !== me || pc.signalingState !== 'have-local-offer' || Date.now() - t0 > 30000) return;
+                        api({ action: 'deckRtc', op: 'get', id: camId, lid: lid }).then(function(d) {
+                            if (d && d.sdp) return pc.setRemoteDescription({ type: 'answer', sdp: d.sdp });
+                            setTimeout(wait, 800);
+                        }).catch(function() { setTimeout(wait, 1500); });
+                    })();
+                }).catch(function() {});
+        }
         function playHeroLive(pid) {
             var wrap = document.getElementById('live-feed-player-wrap');
             if (!wrap || (_heroLoop && _heroLoop.key === 'live|' + pid && _heroLoop.el.isConnected)) return;
