@@ -2913,9 +2913,9 @@
             var hmx = document.getElementById('hero-meta'); if (hmx) hmx.innerHTML = '';
             var hmvx = document.getElementById('hero-move'); if (hmvx) hmvx.classList.add('hidden');
             if (live.length) {
-                // The main camera leads: one named like the main room (Main Floor, Main Stage), else CAM 01, the
-                // first in Camera Control (the list comes in that order)
-                var s = live.find(function(x) { return x.main && x.kind !== 'audio'; }) || live.find(function(x) { return x.kind !== 'audio' && /\bmain\b/i.test(x.name || ''); }) || live[0];
+                // Camera priority decides (Camera Control → Auto edit → Camera priority; the list comes in that order):
+                // its first camera that's live leads; the decks only when no camera is
+                var s = live.find(function(x) { return x.kind !== 'audio'; }) || live[0];
                 badge.style.background = '';
                 badge.className = 'inline-flex items-center gap-2 px-3 py-1 bg-red-500 text-white rounded-full text-[10px] font-bold uppercase tracking-widest animate-pulse';
                 badge.innerHTML = ' LIVE';
