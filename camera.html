@@ -1421,7 +1421,9 @@
             });
             pc.createOffer().then(function(o) {
                 // Stereo, full quality: it's the music, not a voice
-                o.sdp = o.sdp.replace(/(a=fmtp:\d+ [^\r\n]*useinbandfec=1)/, '$1;stereo=1;sprop-stereo=1;maxaveragebitrate=256000');
+                // and no "silence" mode: in quiet moments the sender would stop and this browser would play made-up
+                // background noise (comfort noise) instead of the real silence
+                o.sdp = o.sdp.replace(/(a=fmtp:\d+ [^\r\n]*useinbandfec=1)/, '$1;stereo=1;sprop-stereo=1;maxaveragebitrate=256000;usedtx=0');
                 return pc.setLocalDescription(o);
             }).then(function() { return iceDone; }).then(function() {
                 return camApi({ action: 'deckRtc', op: 'offer', id: id, lid: lid, sdp: pc.localDescription.sdp });
