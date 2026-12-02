@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { platformSlug, getWebSessionAuth } from './_venues.js';
 import { refreshScToken } from './_soundcloud.js';
 
@@ -20,7 +20,7 @@ export default async function handler(req, res) {
   const venueSlug = platformSlug(session);
   if (!venueSlug) return res.status(200).json({ connected: false, plays: 0, estimatedRevenue: 0 });
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     const raw = await redis.get(`sc_tokens:${venueSlug}`);

@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { pausedBy, sendPaused } from './_suspend.js';
 import crypto from 'crypto';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { platformSlug, memberOwnsPlayback, getWebSessionAuth } from './_venues.js';
 import { muxUrlAuto } from './_signing.js';
 
@@ -29,7 +29,7 @@ async function refreshYtToken(venueSlug, stored) {
     refresh_token: data.refresh_token || stored.refresh_token,
     expires_at:    Date.now() + (data.expires_in || 3600) * 1000,
   };
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   try {
     await redis.connect();
     await redis.set(`youtube_token:${venueSlug}`, JSON.stringify(updated), { EX: 60 * 60 * 24 * 365 });
@@ -139,7 +139,7 @@ async function putChunk(uploadUrl, accessToken, muxVideoUrl, start, end, total) 
 }
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   try { await redis.connect(); return await fn(redis); }
   finally { await redis.quit().catch(() => {}); }
 }
@@ -185,7 +185,7 @@ export default async function handler(req, res) {
   if (!venueSlug) return res.status(403).json({ error: 'No venue associated with this account' });
   if (isThumbnail && (!upload || upload.videoId !== videoId)) return res.status(403).json({ error: 'Cover can only be set right after uploading' });
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   let stored;
   try {
     await redis.connect();

@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import crypto from 'crypto';
-import { createClient } from 'redis';
+import { redisClient as sharedRedis } from './_redis.js';
 import { verifyWebToken, getWebSessionAuth, freshVenues } from './_venues.js';
 import { relayKeyHash, tokenKey } from './camera-relay.js';
 import { djlinkOn, playsKey, djStatusKey, KEEP_MS, cleanPlay } from './_djlink.js';
@@ -13,7 +13,7 @@ import { djlinkOn, playsKey, djStatusKey, KEEP_MS, cleanPlay } from './_djlink.j
 export const config = { maxDuration: 15 };
 
 const redisClient = async () => {
-  const r = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const r = sharedRedis();
   await r.connect();
   return r;
 };

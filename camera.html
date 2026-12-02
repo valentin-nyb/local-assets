@@ -2125,7 +2125,7 @@
             laFetch('/api/mac-state').then(function(r) { return r.ok ? r.json() : null; })
                 .then(function(d) { if (d) { _rmacs = d.macs || []; renderRemoteMacs(); } }).catch(function() {});
         }
-        setInterval(loadRemoteMacs, 4000);
+        setInterval(function() { if (!document.hidden) loadRemoteMacs(); }, 4000);
         document.addEventListener('visibilitychange', loadRemoteMacs);
         function renderRemoteMacs() {
             var wrap = document.getElementById('rmac-wrap');
@@ -2925,7 +2925,9 @@
         }
 
         loadCameras();
-        setInterval(loadCameras, 5000);
+        // Only while the page is in view (each check reads the database); straight away when it comes back
+        setInterval(function() { if (!document.hidden) loadCameras(); }, 5000);
+        document.addEventListener('visibilitychange', function() { if (!document.hidden) { loadCameras(); loadRemoteMacs(); } });
         // Camera Control open and in view: the cameras stay live (closed a few minutes after it's left).
         // Every account shown here (the admin view lists several) is told, once a minute.
         if (!CAL_VIEW) {

@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { gzipSync } from 'node:zlib';
 import * as blob from '@vercel/blob';
 import { dumpRedis } from './_redis-backup.js';
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   const token = process.env.LA_PRIVATE_READ_WRITE_TOKEN;
   if (!token) { console.error('[backup-redis] no private Blob store (LA_PRIVATE_READ_WRITE_TOKEN): no backup made'); return res.status(503).json({ error: 'No private store' }); }
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   try {
     await redis.connect();
     const data = await dumpRedis(redis);

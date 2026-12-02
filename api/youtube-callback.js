@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { appHandoffPage } from './google-callback.js';
 
 const REDIRECT_URI = 'https://local-assets.com/api/youtube-callback';
@@ -23,7 +23,7 @@ export function backFrom(res, platform, result, app) {
 export default async function handler(req, res) {
   const { code, state, error } = req.query;
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     const app = state ? await redis.get(`yt_oauth_app:${state}`).catch(() => null) : null;

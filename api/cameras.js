@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import { pausedBy, sendPaused } from './_suspend.js';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth, getVenuesConfig, getMuxAuthForVenue, platformAdmins, isAdminVenue, framePass, sameArtist, memberSees } from './_venues.js';
 import { calendarKey, cleanCalendarUrl, fetchEvents } from './_calendar.js';
 import { listLiveStreams } from './_live.js';
@@ -63,10 +63,11 @@ const validHost = v => !v || /^[a-zA-Z0-9.-]{1,63}(:\d{1,5})?$/.test(v);
 export const manualKey = streamId => `cam_manual:${streamId}`;
 // Decks recorded on an iPad or phone (la-deckrec.js): its last word (20 s), and what a session asked of it
 const deckHereKey = (slug, id) => `deck_here:${slug}:${id}`;
+const _streamMapSeen = new Map();   // account → the stream list last written to STREAM_MAP by this function
 const deckCmdKey = (slug, id) => `deck_cmd:${slug}:${id}`;
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return await fn(redis); } finally { await redis.quit().catch(() => {}); }
 }
@@ -128,15 +129,19 @@ export default async function handler(req, res) {
       withRedis(r => readCameras(r, vslug)),
       listLiveStreams(auth, { includeDisabled: true }),
     ]);
-    if (saved.length) {
-      await withRedis(r => r.hSet(STREAM_MAP, Object.fromEntries(saved.map(c => [c.streamId, vslug])))).catch(() => {});
+    // Which account each stream belongs to: written only when it changed (this list is asked for every few seconds)
+    const map = Object.fromEntries(saved.filter(c => c.streamId).map(c => [c.streamId, vslug])), mapSig = JSON.stringify(map);
+    if (saved.length && _streamMapSeen.get(vslug) !== mapSig) {
+      await withRedis(r => r.hSet(STREAM_MAP, map)).then(() => _streamMapSeen.set(vslug, mapSig)).catch(() => {});
     }
+    // One read for all the cameras' manual starts, one for the decks' devices, instead of one per camera
+    const mget = (r, keys) => keys.some(Boolean) ? r.mGet(keys.map(k => k || '_none')).then(v => keys.map((k, i) => k ? v[i] : null)) : keys.map(() => null);
     const [manual, ended, sess, here] = saved.length ? await withRedis(r => Promise.all([
-      Promise.all(saved.map(c => c.streamId ? r.get(manualKey(c.streamId)) : null)),
+      mget(r, saved.map(c => c.streamId ? manualKey(c.streamId) : null)),
       Promise.all(saved.map(c => c.streamId ? r.exists(`cam_ended:${c.streamId}`) : 0)),
       Promise.all(saved.map(c => c.streamId ? inSession(r, c.streamId) : false)),
       // Decks on an iPad or phone that said it's there in the last 20 s
-      Promise.all(saved.map(c => c.kind === 'audio' ? r.get(deckHereKey(vslug, c.id)) : null)),
+      mget(r, saved.map(c => c.kind === 'audio' ? deckHereKey(vslug, c.id) : null)),
     ])).catch(() => [[], [], [], []]) : [[], [], [], []];
     const byId = new Map(streams.map(s => [s.id, s]));
     const cameras = saved.map(c => {

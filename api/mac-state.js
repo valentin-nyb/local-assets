@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth } from './_venues.js';
 
 // THIS MAC from anywhere: the a™ app on a venue Mac reports the cameras and mixer plugged into it and which
@@ -18,7 +18,7 @@ const validMac = v => /^[a-f0-9]{16,40}$/.test(String(v || ''));
 const names = list => (Array.isArray(list) ? list : []).slice(0, 40).map(n => clean(n, 120)).filter(Boolean);
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return await fn(redis); } finally { await redis.quit().catch(() => {}); }
 }

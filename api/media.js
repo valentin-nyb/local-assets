@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import crypto from 'crypto';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth, findVenueByEmail, findVenuesByEmail, freshVenues, getVenuesConfig, getMuxAuthForVenue, platformAdmins, isAdminVenue, artistOf, sameArtist, memberSees, appSecret } from './_venues.js';
 import { signingFor, signUrl, playerTickets } from './_signing.js';
 import sharp from 'sharp';
@@ -124,7 +124,7 @@ export default async function handler(req, res) {
   const session = method === 'POST' ? getWebSessionAuth(req) : null;
   if (method === 'POST' && !session?.email && !shareMode) return res.status(401).json({ error: 'Not signed in' });
   await freshVenues();
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     // <img>, video and download addresses: the media key in the address

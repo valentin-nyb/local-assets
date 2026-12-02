@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import crypto from 'crypto';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { verifyWebToken, getWebSessionAuth, freshVenues, getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { muxUrl } from './_signing.js';
 import { djlinkOn, djStatusKey } from './_djlink.js';
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   const slug = app ? app.venueSlug : dot > 0 ? raw.slice(0, dot) : '', secret = app ? '' : dot > 0 ? raw.slice(dot + 1) : '';
   if (!slug || !/^[A-Za-z0-9-]{1,60}$/.test(slug) || (!app && secret.length < 20)) return res.status(401).json({ error: 'Relay key missing' });
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     if (!app) {

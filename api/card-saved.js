@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { stripeClient } from './_billing.js';
 
 // Where Stripe's card page sends people back (card-saved.html): the card becomes the payment card of the account
@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   const checkout = await stripe.checkout.sessions.retrieve(cs, { expand: ['setup_intent'] }).catch(() => null);
   const slug = checkout?.metadata?.venueSlug || '';
   if (!checkout || checkout.mode !== 'setup' || checkout.metadata?.kind !== 'card' || !slug) return res.status(404).json({ error: 'This isn\'t a card saved for local / assets™' });
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   let mine = null;
   try { await redis.connect(); mine = await redis.get(`billing_customer:${slug}`); } finally { await redis.quit().catch(() => {}); }
   if (!mine || checkout.customer !== mine) return res.status(404).json({ error: 'This isn\'t a card saved for local / assets™' });

@@ -98,8 +98,8 @@ export async function muxUrlAuto(auth, url, ttlSec) {
   const env = storageOf(auth);
   if (_policy.get(pid) === 'public') return url;
   if (_policy.get(pid) === 'signed' && _mem.has(env)) return signUrl(_mem.get(env), url, ttlSec);
-  const { createClient } = await import('redis');
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const { redisClient } = await import('./_redis.js');
+  const redis = redisClient();
   await redis.connect();
   try { return await muxUrl(redis, auth, url, ttlSec); } finally { await redis.quit().catch(() => {}); }
 }

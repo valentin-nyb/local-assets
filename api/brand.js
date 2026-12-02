@@ -3,7 +3,7 @@ import { videoQuality } from './_video-quality.js';
 import { pausedBy, sendPaused } from './_suspend.js';
 import { blist as list, bdel as del, bcopy as copy, bput as put, privateBrand, readUrl, brandBytes } from './_brandstore.js';
 import crypto from 'crypto';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { handleUpload } from '@vercel/blob/client';
 import { findVenuesByEmail, platformAdmins, getWebSessionAuth, MEMBERS_KEY, refreshRegistry, getVenuesConfig, accountLogins, venueChoicesTyped } from './_venues.js';
 import { Resend } from 'resend';
@@ -48,7 +48,7 @@ const prefixFor = slug => `brand/${slug}/`;
 const ORG_TYPES = ['venue', 'artist', 'label', 'management'];
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return await fn(redis); } finally { await redis.quit().catch(() => {}); }
 }

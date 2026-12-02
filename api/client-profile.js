@@ -1,9 +1,9 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import Stripe from 'stripe';
 
 async function getRedis() {
-  const client = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const client = redisClient();
   await client.connect();
   return client;
 }

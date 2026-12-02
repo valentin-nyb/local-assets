@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth, memberSees, platformAdmins, labelUploads } from './_venues.js';
 import { nameResolver } from './_names.js';
 import { venueAuth, startAudioOnly, listAllAssets } from './_verticals.js';
@@ -10,7 +10,7 @@ import { UNSAVED_KEY } from './_camera-recording.js';
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return await fn(redis); } finally { await redis.quit().catch(() => {}); }
 }

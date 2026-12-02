@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import crypto from 'crypto';
 import { findVenueByEmail, getWebSessionAuth } from './_venues.js';
 
@@ -12,7 +12,7 @@ export default async function handler(req, res) {
   if (!email) {
     const sid = /(?:^|;\s*)la_session=([^;]+)/.exec(req.headers.cookie || '')?.[1];
     if (sid) {
-      const r = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+      const r = redisClient();
       await r.connect();
       try {
         const clientId = await r.get(`session:${decodeURIComponent(sid)}`);
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
   const state         = crypto.randomBytes(16).toString('hex');
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     await redis.set(`sc_state:${state}`, JSON.stringify({ venueSlug: venue.slug, codeVerifier }), { EX: 600 });

@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import { bhead as head, readUrl, canon } from './_brandstore.js';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 
 // Branded links for brand-kit files: local-assets.com/asset/<venue>/<owner>/<category>/<file>
 // (rewritten here as ?path=brand/...). Opening a link shows the file on a local-assets.com page,
@@ -58,7 +58,7 @@ function viewer(blob, path, s) {
 // A link opens only with its share id (s), made by Copy link in Brand Kit and ending after its days
 async function shareOf(id) {
   if (!/^[A-Za-z0-9_-]{16,32}$/.test(String(id || ''))) return null;
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return JSON.parse(await redis.get(`share:${id}`) || 'null'); } finally { await redis.quit().catch(() => {}); }
 }

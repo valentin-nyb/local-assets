@@ -1,6 +1,6 @@
 // Shared helper: authenticates the request via la_session cookie,
 // returns the client profile (including per-client MUX credentials).
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 
 function parseCookie(str) {
   const obj = {};
@@ -17,7 +17,7 @@ export async function getClientSession(req) {
   const sessionToken = parseCookie(req.headers.cookie || '').la_session;
   if (!sessionToken) return null;
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     const clientId = await redis.get(`session:${sessionToken}`);

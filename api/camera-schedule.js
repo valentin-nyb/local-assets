@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { calendarKey, fetchEvents } from './_calendar.js';
 import { pendingKey, sweepUnsaved } from './_camera-recording.js';
@@ -43,7 +43,7 @@ export default async function handler(req, res) {
   const ok = secret ? req.headers.authorization === `Bearer ${secret}` : /vercel-cron/i.test(req.headers['user-agent'] || '');
   if (!ok) return res.status(401).json({ error: 'Cron only' });
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   const changes = [];
   // Accounts waiting for video storage take any that's ready (and get their "account is ready" email)

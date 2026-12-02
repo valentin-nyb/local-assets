@@ -8,7 +8,7 @@ import path from 'path';
 import { waitUntil } from '@vercel/functions';
 import { bput as put, bdel as delBlob, readUrl } from './_brandstore.js';
 import sharp from 'sharp';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth } from './_venues.js';
 import { resolveWatermark } from './_watermark.js';
 import { isFreePlan } from './_billing.js';
@@ -87,7 +87,7 @@ async function removeWatermark(redis, slug, auth, artist, date, only = null) {
 // A moving (GIF) logo: Mux overlays only take still images, so the clip is drawn again with ffmpeg,
 // the GIF looping in the logo's place over the clean clip, the text as a still layer. One clip per call.
 async function animateClip(job) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   const out = path.join(os.tmpdir(), `wm-${job.oldId}-${Date.now()}.mp4`);
   const auth = venueAuthFor(job.slug);
@@ -141,7 +141,7 @@ async function animateClip(job) {
 // The sound alone is copied out (no re-encoding) and saved as an audio-only recording with an M4A file;
 // the video version is deleted once that copy is ready (api/mux-webhook.js).
 async function audioOnly(job) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   const out = path.join(os.tmpdir(), `aud-${job.assetId}-${Date.now()}.m4a`);
   try {
@@ -198,7 +198,7 @@ export default async function handler(req, res) {
   if (body.action === 'macNext' || body.action === 'macReport' || body.action === 'macList') {
     if (session.member) return res.status(403).json({ error: 'Only the account can do this' });
     const slugs = platformAdmins().includes(session.email) ? Object.keys(getVenuesConfig()) : [slug];
-    const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+    const redis = redisClient();
     await redis.connect();
     try {
       if (body.action === 'macList') return res.status(200).json({ jobs: await macRenders(redis, slugs) });
@@ -289,7 +289,7 @@ export default async function handler(req, res) {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     if (body.action === 'sweep') {

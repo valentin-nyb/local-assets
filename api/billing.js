@@ -3,7 +3,7 @@ import { listPool, addToPool, removeFromPool, activateFromPool, poolSize, fillWa
 import { mailFrom, mailError } from './_emails.js';
 import { weeklyMetrics, metricsEmail, METRICS_KEY } from './_metrics.js';
 import { unpaidKey, readUnpaid } from './_suspend.js';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth, getVenuesConfig, readRegistryRaw, saveRegistryEntry, sealSecret, freshVenues, isAdminVenue } from './_venues.js';
 import { venueAuth } from './_verticals.js';
 import { createCheckout } from './_checkout.js';
@@ -56,7 +56,7 @@ const cleanDetails = d => {
 };
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return await fn(redis); } finally { await redis.quit().catch(() => {}); }
 }

@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth } from './_venues.js';
 import { maxResolution } from './_video-quality.js';
 
@@ -16,7 +16,7 @@ export default async function handler(req, res) {
   if (!session?.email) return res.status(401).json({ error: 'Not authenticated' });
   if (req.method !== 'GET' && req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return res.status(405).json({ error: 'Method not allowed' }); }
   const key = `ui_prefs:${session.email}`;
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     if (req.method === 'POST') {

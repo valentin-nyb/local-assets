@@ -1,4 +1,4 @@
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 
 // Mux video quality per account: Basic (Mux encodes it for free) unless local / assets turns on Premium for the
 // account in Accounts (Redis hash video_quality: slug → 'premium'). Read at most every 30 seconds per instance.
@@ -10,7 +10,7 @@ let _cache = null, _4k = null, _at = 0;
 
 async function read() {
   if (_cache && Date.now() - _at <= 30000) return;
-  const r = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const r = redisClient();
   try { await r.connect(); _cache = (await r.hGetAll(VIDEO_QUALITY_KEY)) || {}; _4k = (await r.hGetAll(VIDEO_4K_KEY)) || {}; _at = Date.now(); }
   catch { _cache = _cache || {}; _4k = _4k || {}; }
   finally { r.quit().catch(() => {}); }

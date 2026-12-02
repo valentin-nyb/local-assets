@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { backFrom } from './youtube-callback.js';
 
 const CALLBACK_URI = 'https://local-assets.com/api/soundcloud-venue-callback';
@@ -7,7 +7,7 @@ const CALLBACK_URI = 'https://local-assets.com/api/soundcloud-venue-callback';
 export default async function handler(req, res) {
   const { code, state, error } = req.query;
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     const raw = state ? await redis.get(`sc_oauth_state:${state}`) : null;

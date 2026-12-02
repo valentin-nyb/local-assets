@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { Resend } from 'resend';
 import { getWebSessionAuth, getVenuesConfig, refreshRegistry, accountLogins, LOGINS_KEY, ROLES_KEY, EDITS_KEY } from './_venues.js';
 import { readAssignments, stripeClient, SEAT_PRICE, SEATS_KEY, seatsIncluded, isSeatItem, planItemOf } from './_billing.js';
@@ -22,7 +22,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SEAT_LOOKUP = 'la_team_seat_gbp_' + SEAT_PRICE * 100;
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return await fn(redis); } finally { await redis.quit().catch(() => {}); }
 }

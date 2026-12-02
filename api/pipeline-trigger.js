@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { getWebSessionAuth, labelUploads } from './_venues.js';
 import crypto from 'crypto';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { intakeKey } from './_verticals.js';
 
 export default async function handler(req, res) {
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
   // recording is ready (the old worker, which used shared keys, is retired).
   const venueSlug = session.venueSlug || '';
   if (!venueSlug) return res.status(403).json({ error: 'No Cloud Storage for this account' });
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   try {
     await redis.connect();
     await redis.hSet(intakeKey(venueSlug), String(uploadId), JSON.stringify({ artist, at: Date.now() }));

@@ -1,7 +1,7 @@
 import { personSlug } from './_kits.js';
 import crypto from 'crypto';
 import JSON5 from 'json5';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 
 // ── Client accounts created by sign-ups (Redis "la_venues"), alongside VENUES_CONFIG ──
 // Each entry: { name, emails, type, plan, status: 'pending'|'active', mux: <encrypted "id:secret">,
@@ -49,7 +49,7 @@ export function openSecret(sealed) {
 export async function refreshRegistry(redis = null) {
   const own = !redis;
   try {
-    if (own) { redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) }); await redis.connect(); }
+    if (own) { redis = redisClient(); await redis.connect(); }
     const raw = await redis.hGetAll(REGISTRY_KEY);
     const out = {};
     for (const [slug, v] of Object.entries(raw || {})) {
@@ -263,7 +263,7 @@ export async function venueChoicesTyped(email) {
   const list = venueChoices(email);
   if (!(process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) || !list.length) return list;
   const isAdmin = v => v.slug === (process.env.BILLING_ADMIN_VENUE || 'local-assets-admin') || /^local\s*[\/-]?\s*assets\b/i.test(String(v.name || '').trim());
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   try {
     await redis.connect();
     const brand = await redis.mGet(list.map(v => `brand_org_type:${v.slug}`));

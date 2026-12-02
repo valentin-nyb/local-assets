@@ -1,4 +1,4 @@
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 
 // SoundCloud access tokens expire after about an hour; swap the refresh token
 // for a new one and store it for the venue.
@@ -17,7 +17,7 @@ export async function refreshScToken(venueSlug, refreshToken) {
   const data = await res.json();
   if (!data.access_token) return null;
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   try {
     await redis.connect();
     await redis.set(`sc_tokens:${venueSlug}`, JSON.stringify({

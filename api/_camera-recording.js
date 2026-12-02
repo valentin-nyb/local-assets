@@ -1,5 +1,5 @@
 import { videoQuality } from './_video-quality.js';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { venueEvents } from './_calendar.js';
 import { startAudioOnly } from './_verticals.js';
@@ -97,7 +97,7 @@ export async function processCameraRecording(event) {
   const assetId  = event?.id;
   if (!streamId || !assetId) return;
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     const slug = await redis.hGet('camera_streams', streamId);

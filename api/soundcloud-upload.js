@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import { pausedBy, sendPaused } from './_suspend.js';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { platformSlug, memberOwnsPlayback, getWebSessionAuth, getVenuesConfig } from './_venues.js';
 import { refreshScToken } from './_soundcloud.js';
 import { muxUrlAuto } from './_signing.js';
@@ -82,7 +82,7 @@ export default async function handler(req, res) {
   if (!playbackId) return res.status(400).json({ error: 'playbackId required' });
   if (!(await memberOwnsPlayback(session, playbackId).catch(() => false))) return res.status(403).json({ error: 'Only your own sets' });
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   let accessToken, refreshToken;
   try {
     await redis.connect();

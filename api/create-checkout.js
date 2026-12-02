@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import Stripe from 'stripe';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { readPlans, planForType, commitEndFor, TRIAL_FEES, TRIAL_REQUESTS_KEY, TRIAL_INVITES_KEY } from './_billing.js';
 import { randomBytes } from 'node:crypto';
 import { Resend } from 'resend';
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   // The home page asks whether the trial link it was opened with still works: a person's own, from an accepted
   // "Get invited" request (with the type they asked as)
   if (body?.action === 'checkTrial') {
-    const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+    const redis = redisClient();
     try {
       await redis.connect();
       let inv = null; try { inv = trialCode ? JSON.parse(await redis.hGet(TRIAL_INVITES_KEY, trialCode) || 'null') : null; } catch {}
@@ -48,7 +48,7 @@ export default async function handler(req, res) {
     const type = TYPES.includes(body.type) ? body.type : 'artist';
     if (!first || !last) return res.status(400).json({ error: 'Enter your name and surname' });
     if (!/^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(email)) return res.status(400).json({ error: 'Enter a valid email' });
-    const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+    const redis = redisClient();
     try {
       await redis.connect();
       const all = Object.values(await redis.hGetAll(TRIAL_REQUESTS_KEY) || {}).map(v => { try { return JSON.parse(v); } catch { return null; } }).filter(Boolean);
@@ -111,7 +111,7 @@ export default async function handler(req, res) {
   const accountName = String(body?.accountName || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 60);
   if (!accountType || !accountName) return res.status(400).json({ error: 'Choose the account type and enter its name' });
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   let plan, invited = false;
   try {
     await redis.connect(); plan = (await readPlans(redis)).find(p => p.id === body?.tier);

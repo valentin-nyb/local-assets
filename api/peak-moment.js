@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { spawn } from 'node:child_process';
 import ffmpegPath from 'ffmpeg-static';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth, platformAdmins } from './_venues.js';
 import { muxUrlAuto } from './_signing.js';
 
@@ -18,7 +18,7 @@ const EDGE         = 0.1;   // ignore the first and last 10% (intro / outro)
 const ASSET_ID     = /^[A-Za-z0-9]{10,64}$/;
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return await fn(redis); } finally { await redis.quit().catch(() => {}); }
 }

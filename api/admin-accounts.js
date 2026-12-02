@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { VIDEO_QUALITY_KEY, VIDEO_4K_KEY } from './_video-quality.js';
 import { blist as list, bdel as del } from './_brandstore.js';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { propagateRename } from './_names.js';
 import { getWebSessionAuth, getVenuesConfig, isAdminVenue, refreshRegistry, getMuxAuthForVenue, MEMBERS_KEY, freshVenues, LOGINS_KEY, EDITS_KEY, accountLogins } from './_venues.js';
 import { readAssignments, readPlans, stripeClient, accountTypeOf, DISCOUNTS_KEY, assignKey, MULTICAM_SWITCH_KEY, multicamByPlan, TRIAL_REQUESTS_KEY, TRIAL_INVITES_KEY } from './_billing.js';
@@ -57,7 +57,7 @@ const KEYS = [
 const admins = () => (process.env.BILLING_ADMINS || 'info@local-assets.com').split(/[\s,]+/).map(s => s.toLowerCase()).filter(Boolean);
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return await fn(redis); } finally { await redis.quit().catch(() => {}); }
 }

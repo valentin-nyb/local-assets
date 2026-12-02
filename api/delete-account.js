@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import { blist as list, bdel as del } from './_brandstore.js';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth, getVenuesConfig, isAdminVenue, refreshRegistry } from './_venues.js';
 import { thumbnailPrefix } from './_thumbnails.js';
 import { forgetAccountLinks } from './_links.js';
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
   if (isAdminVenue({ slug, ...venue })) return res.status(400).json({ error: 'The admin account cannot be deleted' });
 
   const prefixes = [`brand/${slug}/`, thumbnailPrefix(slug), `watermarks/${slug}/`];
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     // Every Redis record of the account: the named keys plus any "<key>:<slug>:…" variants

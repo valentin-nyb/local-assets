@@ -1,6 +1,6 @@
 import './_report.js';   // errors go to Rollbar
 import crypto from 'crypto';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth, framePass } from './_venues.js';
 
 // A camera's live picture for Camera Control, sent by the a™ app every few seconds while the camera is
@@ -12,7 +12,7 @@ const key = (slug, camId) => `cam_frame:${slug}:${camId}`;
 const MAX = 400 * 1024;
 
 async function withRedis(fn) {
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try { return await fn(redis); } finally { await redis.quit().catch(() => {}); }
 }

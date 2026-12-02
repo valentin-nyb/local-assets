@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { sweepOrphans } from './_orphans.js';
 import { refreshRegistry } from './_venues.js';
 
@@ -10,7 +10,7 @@ export default async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
   const ok = secret ? req.headers.authorization === `Bearer ${secret}` : /vercel-cron/i.test(req.headers['user-agent'] || '');
   if (!ok) return res.status(401).json({ error: 'Cron only' });
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   try {
     await redis.connect();
     await refreshRegistry(redis);

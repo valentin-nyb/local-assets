@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 
 const REDIRECT_URI = 'https://local-assets.com/api/soundcloud-callback';
 
@@ -13,7 +13,7 @@ export default async function handler(req, res) {
 
   if (!code || !state) return res.status(400).send('Missing parameters');
 
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   await redis.connect();
   try {
     const raw = await redis.get(`sc_state:${state}`);

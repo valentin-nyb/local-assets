@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { videoQuality, maxResolution } from './_video-quality.js';
 import crypto from 'crypto';
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth } from './_venues.js';
 import { listAllAssets } from './_verticals.js';
 import { seenKey } from './camera-relay.js';
@@ -124,7 +124,7 @@ export async function startMulticam(r, slug, auth, artist, date, src, { title = 
 }
 
 async function withRedis(fn) {
-  const r = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const r = redisClient();
   await r.connect();
   try { return await fn(r); } finally { await r.quit().catch(() => {}); }
 }

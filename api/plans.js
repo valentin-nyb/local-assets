@@ -1,12 +1,12 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { readPlans, planForType, SITE_PLANS } from './_billing.js';
 
 // Public plan list for the home page (names, prices and what each includes), as edited in Billing → Plans.
 // Nothing private: the same numbers the pricing section shows. Cached at the edge for a minute.
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).end();
-  const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+  const redis = redisClient();
   try {
     await redis.connect();
     const plans = (await readPlans(redis)).filter(p => p.id !== 'payg').map(p => ({

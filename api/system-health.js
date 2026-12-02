@@ -1,5 +1,5 @@
 import './_report.js';   // errors go to Rollbar
-import { createClient } from 'redis';
+import { redisClient } from './_redis.js';
 import { getWebSessionAuth } from './_venues.js';
 import { listLiveStreams } from './_live.js';
 import { verticalsHealth } from './_verticals.js';
@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   if (!session?.email) return res.status(401).json({ error: 'Not authenticated' });
 
   const verticals = async () => {
-    const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+    const redis = redisClient();
     await redis.connect();
     try { return await verticalsHealth(redis, session.venueSlug); } finally { await redis.quit().catch(() => {}); }
   };
@@ -24,7 +24,7 @@ export default async function handler(req, res) {
   let djPlayers = null;   // null: no Pro DJ Link on this account
   const ownCameras = async () => {
     const all = await listLiveStreams(session.muxAuth, { includeDisabled: true });   // closed ones count as off
-    const redis = createClient({ url: (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) });
+    const redis = redisClient();
     await redis.connect();
     let cams = [];
     const rec = {};   // streamId → in a session now (what's streamed outside one isn't recorded)
