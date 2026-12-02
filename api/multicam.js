@@ -33,19 +33,48 @@ const clockOf = a => {
   return { recStart: start || null, segs };
 };
 
-// The session's camera recordings and its HQ audio
+// When a recording ran, by the clock: [start, end] in ms (null when its start time isn't known)
+const spanOf = x => {
+  if (x.segs && x.segs.length) { const ok = x.segs.filter(t => !t.slate); if (ok.length) return [ok[0].start, Math.max(...ok.map(t => t.start + t.dur * 1000))]; }
+  return x.recStart ? [x.recStart, x.recStart + (Number(x.duration) || 0) * 1000] : null;
+};
+const overlapMs = (a, b) => (a && b ? Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0])) : 0);
+
+// The session's camera recordings and its HQ audio. Several takes can share an artist and a day (tests, a set
+// recorded twice): the HQ audio is the one most cameras were filming during, and only the camera recordings
+// filmed during it are its angles (taking the newest audio and every recording of the day left one angle that
+// overlapped it, and dropped the rest). Without HQ audio: the largest group of recordings filmed at the same time.
 export function sessionSources(assets, artist, date) {
   const ready = assets.filter(a => a.status === 'ready' && (a.playback_ids || [])[0]?.id && Number(a.duration) > 10);
-  const cams = ready.filter(a => { const o = ptOf(a); return o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date && !SUB.includes(String(o.camera || 'MASTER').toUpperCase()) && hasTrack(a, 'video'); })
+  let cams = ready.filter(a => { const o = ptOf(a); return o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date && !SUB.includes(String(o.camera || 'MASTER').toUpperCase()) && hasTrack(a, 'video'); })
     .map(a => ({ id: a.id, pid: a.playback_ids[0].id, camera: String(ptOf(a).camera || 'MASTER').toUpperCase(), duration: Number(a.duration),
-      hasAudio: hasTrack(a, 'audio'), ...clockOf(a) }))
-    .sort((x, y) => (x.camera === 'MASTER' ? -1 : 0) - (y.camera === 'MASTER' ? -1 : 0) || x.camera.localeCompare(y.camera));
-  const audio = ready.filter(a => { const o = ptOf(a); return o ? String(o.artist || '').toUpperCase().trim() === artist && o.date === date && String(o.camera || '').toUpperCase() === 'AUDIO'
+      hasAudio: hasTrack(a, 'audio'), created: Number(a.created_at) || 0, ...clockOf(a) }));
+  const audios = ready.filter(a => { const o = ptOf(a); return o ? String(o.artist || '').toUpperCase().trim() === artist && o.date === date && String(o.camera || '').toUpperCase() === 'AUDIO'
     : String(a.passthrough || '').trim().toUpperCase() === `${artist} // AUDIO`; })
-    .sort((a, b) => (ptOf(b) ? 1 : 0) - (ptOf(a) ? 1 : 0) || Number(b.created_at) - Number(a.created_at))[0];
+    .map(a => ({ a, id: a.id, pid: a.playback_ids[0].id, duration: Number(a.duration), ...clockOf(a) }));
+  const MIN = 10e3;   // filmed together for at least 10 s
+  const during = ref => cams.filter(c => { const sc = spanOf(c); return !sc || !ref || overlapMs(sc, ref) >= MIN; });
+  let audio = null;
+  if (audios.length) {
+    // The audio with the most cameras filmed during it; then the most time together; then the newest
+    const scored = audios.map(x => { const r = spanOf(x); return { x, n: r ? cams.filter(c => overlapMs(spanOf(c), r) >= MIN).length : 0, t: r ? cams.reduce((t, c) => t + overlapMs(spanOf(c), r), 0) : 0 }; })
+      .sort((p, q) => q.n - p.n || q.t - p.t || (ptOf(q.x.a) ? 1 : 0) - (ptOf(p.x.a) ? 1 : 0) || Number(q.x.a.created_at) - Number(p.x.a.created_at));
+    audio = scored[0].x;
+    if (scored[0].n) cams = during(spanOf(audio));
+  } else if (cams.length > 1) {
+    // No HQ audio: the camera recording that the most others were filming alongside, and those
+    const best = cams.map(c => ({ c, n: cams.filter(o => o !== c && overlapMs(spanOf(o), spanOf(c)) >= MIN).length }))
+      .sort((p, q) => q.n - p.n || q.c.created - p.c.created)[0];
+    if (best.n) cams = during(spanOf(best.c));
+  }
+  // One recording per camera: a camera filmed twice in this window keeps its longest
+  const per = new Map();
+  for (const c of cams) { const k = c.camera; if (!per.has(k) || per.get(k).duration < c.duration) per.set(k, c); }
+  cams = [...per.values()].sort((x, y) => (x.camera === 'MASTER' ? -1 : 0) - (y.camera === 'MASTER' ? -1 : 0) || x.camera.localeCompare(y.camera));
   const edit = ready.find(a => { const o = ptOf(a); return o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date && String(o.camera || '').toUpperCase() === 'EDIT'; });
   if (cams.length) { const m = cams.find(c => c.camera === 'MASTER') || cams[0]; cams.forEach(c => { c.main = c === m; }); }
-  return { cams, audio: audio ? { id: audio.id, pid: audio.playback_ids[0].id, duration: Number(audio.duration), ...clockOf(audio) } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id } : null };
+  cams.forEach(c => { delete c.created; });
+  return { cams, audio: audio ? { id: audio.id, pid: audio.pid, duration: audio.duration, recStart: audio.recStart, segs: audio.segs } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id } : null };
 }
 
 // Sessions filmed by two or more cameras, any quality (long forms of the same artist and date, and so the same
