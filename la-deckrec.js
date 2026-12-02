@@ -54,7 +54,7 @@
         return navigator.mediaDevices.getUserMedia({ audio: { deviceId: deviceId ? { exact: deviceId } : undefined,
             echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } } })
         .then(function(stream) {
-            st.stream = stream; st.deviceId = deviceId;
+            st.stream = stream; st.deviceId = deviceId; st.stereoSeen = st.monoSeen = 0;
             var tr = stream.getAudioTracks()[0]; st.label = tr ? tr.label : '';
             var AC = window.AudioContext || window.webkitAudioContext;
             var ctx = st.ctx = new AC({ sampleRate: 48000, latencyHint: 'playback' });
@@ -71,6 +71,10 @@
                 var p = st.peakAcc || 0;
                 for (var i = 0; i < l.length; i++) { var v = Math.abs(l[i]); if (v > p) p = v; v = Math.abs(r[i]); if (v > p) p = v; }
                 st.peakAcc = p;
+                // Stereo or not: how different left and right are (the same on both sides is mono sound)
+                var m = 0, d = 0;
+                for (var j = 0; j < l.length; j += 4) { var a = l[j] + r[j], b = l[j] - r[j]; m += a * a; d += b * b; }
+                st.midE = (st.midE || 0) + m; st.sideE = (st.sideE || 0) + d;
                 if (st.seg) take(l, r);
             };
             // Pieces of sound off the audio thread (an AudioWorklet); older browsers: a ScriptProcessor
@@ -282,7 +286,24 @@
         if (!st.stream) { st.levelDb = null; return; }
         var peak = st.peakAcc || 0; st.peakAcc = 0;
         st.levelDb = peak > 0 ? Math.max(-90, 20 * Math.log10(peak)) : -90;
+        // Judged only while music plays (silence says nothing): truly stereo once left and right differ
+        var side = (st.sideE || 0) / ((st.midE || 0) + 1e-12); st.sideE = st.midE = 0;
+        if (st.levelDb > -45) { st.stereoSeen = (st.stereoSeen || 0) + (side > 0.0005 ? 1 : 0); st.monoSeen = (st.monoSeen || 0) + (side > 0.0005 ? 0 : 1); }
+        fmtLine();
     }, 1000);
+    // What this device really records: the rate and channels it gives the page, and whether the sound is stereo
+    function fmtLine() {
+        var el = document.querySelector('#dr-body [data-dr-fmt]'); if (!el) return;
+        if (!st.stream) { el.innerHTML = ''; return; }
+        var tr = st.stream.getAudioTracks()[0], set = tr && tr.getSettings ? tr.getSettings() : {};
+        var rate = Math.round((set.sampleRate || st.rate || 48000) / 100) / 10 + ' kHz', ch = set.channelCount;
+        var head = '<b>Recording ' + rate + ' \u00b7 16-bit WAV</b> \u00b7 ';
+        if (ch === 1) { el.innerHTML = head + '<span class="dr-err">mono: this ' + deviceName() + ' gives the page one channel from this input.</span>'; return; }
+        var s2 = st.stereoSeen || 0, m2 = st.monoSeen || 0;
+        el.innerHTML = head + (s2 + m2 < 3 ? 'play some music to check stereo\u2026'
+            : s2 >= m2 ? '<span style="color:var(--la-ok)">stereo: left and right are different.</span>'
+            : '<span class="dr-err">left and right are the same (mono). Check both RCA plugs (red and white) are in, and the mixer isn\u2019t set to MONO.</span>');
+    }
     function keepAwake(on) {
         if (!('wakeLock' in navigator)) return;
         if (on && !st.wake) navigator.wakeLock.request('screen').then(function(w) { st.wake = w; w.addEventListener('release', function() { st.wake = null; }); }).catch(function() {});
@@ -358,6 +379,7 @@
             '<label class="cam-field" style="margin-top:14px"><span>Decks input</span><select data-dr-in style="height:40px;border-radius:10px;border:1px solid var(--la-line);background:var(--la-input);color:var(--la-text);padding:0 10px"><option>Looking for inputs…</option></select></label>' +
             '<div data-dr-warn></div>' +
             '<div class="dr-meter" aria-hidden="true"><i></i></div><p class="dr-note" style="margin-top:2px">The bar moves with the music. Red means too loud: turn the mixer’s output down a little.</p>' +
+            '<p class="dr-note" data-dr-fmt style="color:var(--la-text)"></p>' +
             '<p class="dr-note" data-dr-state style="color:var(--la-text);font-size:13px"></p>' +
             '<label class="cam-field" style="margin-top:10px"><span>Artist (when there\u2019s no set in the calendar)</span><input data-dr-artist maxlength="60" placeholder="DJ name" value="' + esc(st.manualArtist || (st.slot && st.slot.artist) || '') + '" style="height:40px;border-radius:10px;border:1px solid var(--la-line);background:var(--la-input);color:var(--la-text);padding:0 12px;font-size:14px"></label>' +
             '<div data-dr-btns style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"></div>' +
