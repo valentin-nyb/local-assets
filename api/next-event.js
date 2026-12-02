@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { redisClient } from './_redis.js';
 import { getWebSessionAuth } from './_venues.js';
-import { calendarKey, fetchEvents } from './_calendar.js';
+import { calendarKey, fetchEvents, withEventArtists } from './_calendar.js';
 
 export const artKey = slug => `event_art:${slug}`;
 // The Brand Kit artist an event is linked to (chosen in the event's details on the Calendar page): event key → artist-<slug>
@@ -11,7 +11,8 @@ export async function readLinks(slug) {
   try { await redis.connect(); return (await redis.hGetAll(linkKey(slug))) || {}; }
   catch { return {}; } finally { await redis.quit().catch(() => {}); }
 }
-export const eventKey = ev => `${ev.start}|${String(ev.artist || ev.title || '').toUpperCase().trim()}`;
+// (an event named by the artist linked to it keeps the key of its calendar name)
+export const eventKey = ev => ev.key || `${ev.start}|${String(ev.artist || ev.title || '').toUpperCase().trim()}`;
 // event key → the artworks added to it (a list; an early version kept one URL)
 const artList = v => { try { const a = JSON.parse(v); return Array.isArray(a) ? a : [String(a)]; } catch { return v ? [String(v)] : []; } };
 export async function readArt(slug) {
@@ -68,7 +69,9 @@ export default async function handler(req, res) {
     const now = Date.now();
     // ?all=1: every set in the next two months (to pick one for "Add to event"), else the next three
     const art = await readArt(session.venueSlug);
-    const events = (await fetchEvents(calUrl, now, now + 60 * 86400e3))
+    const r = redisClient(); await r.connect();
+    let read; try { read = await withEventArtists(r, session.venueSlug, await fetchEvents(calUrl, now, now + 60 * 86400e3)); } finally { await r.quit().catch(() => {}); }
+    const events = read
       .filter(ev => ev.end > now)
       .slice(0, req.query?.all ? 200 : 3)
       .map(ev => ({

@@ -2,7 +2,7 @@ import './_report.js';   // errors go to Rollbar
 import { pausedBy, sendPaused } from './_suspend.js';
 import { redisClient } from './_redis.js';
 import { getWebSessionAuth, getVenuesConfig, getMuxAuthForVenue, platformAdmins, isAdminVenue, framePass, sameArtist, memberSees } from './_venues.js';
-import { calendarKey, cleanCalendarUrl, fetchEvents } from './_calendar.js';
+import { calendarKey, cleanCalendarUrl, fetchEvents, withEventArtists } from './_calendar.js';
 import { listLiveStreams } from './_live.js';
 import crypto from 'crypto';
 import dns from 'dns';
@@ -185,7 +185,7 @@ export default async function handler(req, res) {
         calendar = { connected: true, host: new URL(calUrl).hostname };
         try {
           const now = Date.now();
-          const events = await fetchEvents(calUrl, now - 12 * 3600e3, now + 60 * 86400e3);
+          const events = await withRedis(r => fetchEvents(calUrl, now - 12 * 3600e3, now + 60 * 86400e3).then(ev => withEventArtists(r, slug, ev)));
           const cur = events.find(e => e.start <= now && e.end > now);
           calendar.current = cur ? { artist: cur.artist, venue: cur.venue, start: cur.start, end: cur.end } : null;
           // A set stopped early with Stop set: finished, at the time it was stopped

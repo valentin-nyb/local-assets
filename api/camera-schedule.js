@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { redisClient } from './_redis.js';
 import { getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
-import { calendarKey, fetchEvents } from './_calendar.js';
+import { calendarKey, fetchEvents, withEventArtists } from './_calendar.js';
 import { pendingKey, sweepUnsaved } from './_camera-recording.js';
 import { sessionSources, startMulticam } from './multicam.js';
 import { listAllAssets } from './_verticals.js';
@@ -61,7 +61,7 @@ export default async function handler(req, res) {
       const url = await redis.get(calendarKey(slug));
       let win = null;
       if (url) {
-        try { win = scheduleWindow(await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3), now); }
+        try { win = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3)), now); }
         catch (e) { console.error('[camera-schedule] calendar', slug, e.message); continue; }   // unreadable calendar: change nothing
       }
       // Someone has Camera Control open (api/cameras.js "viewing", renewed every minute)

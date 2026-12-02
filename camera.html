@@ -2757,8 +2757,10 @@
             var DL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>';
             var CHEV = '<svg class="ev-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
             var card = function(f, kind) {
-                var dl = f.link ? f.link + '?download' : (f.downloadUrl || f.url);
-                return '<div class="ev-file ' + kind + '"><div class="pv"><img src="' + esc(f.url) + '" alt="" loading="lazy"' + (kind === 'logo' ? ' crossorigin="anonymous" data-tone' : '') + '></div>' +
+                // Brand Kit files are private: shown and downloaded through signed links, like on the Brand Kit page
+                var see = window.laMux ? laMux(f.url) : f.url;
+                var dl = f.link ? f.link + '?download' : window.laMux ? laMux(f.url, { dl: f.name || 'file' }) : (f.downloadUrl || f.url);
+                return '<div class="ev-file ' + kind + '"><div class="pv"><img src="' + esc(see) + '" alt="" loading="lazy"' + (kind === 'logo' ? ' crossorigin="anonymous" data-tone' : '') + '></div>' +
                     '<div class="ft"><span class="nm" title="' + esc(f.name) + '">' + esc(f.name) + '</span><a href="' + esc(dl) + '" download title="Download ' + esc(f.name) + '" aria-label="Download ' + esc(f.name) + '">' + DL + '</a></div></div>';
             };
             try {

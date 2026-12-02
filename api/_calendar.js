@@ -35,11 +35,25 @@ export function artistFromTitle(title) {
   return String(title || '').split(/\s+(?:@|–|—|-|\|)\s+/)[0].replace(/[<>]/g, '').trim().toUpperCase().slice(0, 60);
 }
 
+// The artist chosen for an event (its details on the Calendar page, kept by its start and calendar name) names
+// the set everywhere: a calendar shared as free/busy only calls every event "Busy". Each event keeps its key.
+export async function withEventArtists(redis, slug, events) {
+  if (!events.length) return events;
+  const [links, names] = await Promise.all([redis.hGetAll(`event_artist:${slug}`), redis.hGetAll(`brand_owner_names:${slug}`)]).catch(() => [{}, {}]);
+  if (!links || !Object.keys(links).length) return events;
+  return events.map(ev => {
+    const key = `${ev.start}|${String(ev.artist || ev.title || '').toUpperCase().trim()}`, owner = links[key];
+    if (!owner) return ev;
+    const name = String((names || {})[owner] || owner.replace(/^artist-/, '').replace(/-/g, ' ')).replace(/[<>]/g, '').trim();
+    return { ...ev, key, artist: name.toUpperCase().slice(0, 60), title: name, calendarTitle: ev.title };
+  });
+}
+
 // Events overlapping [fromMs, toMs], sorted by start, as { artist, title, start, end } (ms)
 export async function venueEvents(redis, slug, fromMs, toMs) {
   const url = await redis.get(calendarKey(slug));
   if (!url) return [];
-  return fetchEvents(url, fromMs, toMs);
+  return withEventArtists(redis, slug, await fetchEvents(url, fromMs, toMs));
 }
 
 // Downloads and parses the calendar; throws when the link isn't a calendar
