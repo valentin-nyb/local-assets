@@ -1574,10 +1574,13 @@
                 m.el = el;
                 m.started = true;
                 try {
-                    el.crossOrigin = 'anonymous'; el.muted = false;
+                    // Muted until its sound is routed through the meter (where the volume is 0 until Listen): if the
+                    // routing fails (iPad Safari can refuse it), the player must not start playing out loud by itself
+                    el.crossOrigin = 'anonymous'; el.muted = true;
                     var src = _audioCtx.createMediaElementSource(el), an = _audioCtx.createAnalyser(), g = _audioCtx.createGain();
                     an.fftSize = 2048; an.smoothingTimeConstant = 0.75; g.gain.value = m.on ? 1 : 0;
                     src.connect(an); an.connect(g); g.connect(_audioCtx.destination);
+                    el.muted = false;   // routed: what's heard is the gain's (silent until Listen)
                     m.gain = g; m.an = an;
                     el.play().catch(function(e) { deckNote(m.stage, 'The decks stream won\u2019t play: ' + (e && (e.name + ' ' + e.message))); });
                     var quietSince = 0, box = m.stage.querySelector('.cam-audio'), lbl = box && box.querySelector('span');
@@ -1592,7 +1595,7 @@
                         box.classList.toggle('silent', !!silent); if (lbl) lbl.textContent = silent ? 'Stream stopped · no sound' : 'Decks audio · live';
                         return v;
                     };
-                } catch (e) { m.failed = true; deckNote(m.stage, 'Sound not readable: ' + ((e && (e.name + ' ' + e.message)) || e)); }
+                } catch (e) { m.failed = true; try { el.muted = !m.on; } catch (_) {} deckNote(m.stage, 'Sound not readable: ' + ((e && (e.name + ' ' + e.message)) || e)); }
             });
         }
         document.addEventListener('pointerdown', function first() { if (_deckMeters.length) startMeters(); }, { once: false, passive: true });
