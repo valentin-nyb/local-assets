@@ -1491,6 +1491,20 @@
                 });
                 var saved = res[0].ownerNames || {};
                 Object.keys(saved).forEach(function(k) { names[k] = saved[k]; });
+                // One artist, one entry: a name taken from recordings ("MG-KIKI") isn't listed again beside an artist
+                // of the same name kept under another folder (their own linked account, @mgkiki), unless it has files
+                var same = function(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
+                var byName = {};
+                Object.keys(names).forEach(function(k) { if (k.indexOf('artist-') === 0) (byName[same(names[k])] = byName[same(names[k])] || []).push(k); });
+                Object.keys(byName).forEach(function(n) {
+                    var ks = byName[n]; if (ks.length < 2) return;
+                    var hasFiles = function(k) { return _files.some(function(f) { return f.owner === k; }); };
+                    // Their own linked account wins; otherwise the folder that was named or holds files
+                    var keep = ks.filter(function(k) { return _kits[k]; });
+                    if (!keep.length) keep = ks.filter(function(k) { return saved[k] || hasFiles(k); });
+                    if (!keep.length) return;
+                    ks.forEach(function(k) { if (keep.indexOf(k) < 0 && !hasFiles(k)) delete names[k]; });
+                });
                 // Deleted brand kits stay out unless files were added since
                 hidden.forEach(function(k) { if (!_files.some(function(f) { return f.owner === k; })) delete names[k]; });
                 // An artist with access sees only their own artist folder (not the venue's other artists)

@@ -804,6 +804,14 @@
             if (_brandPhotos && Date.now() - _brandPhotosAt < 300000) return paint();
             brandForView().then(function(d) {
                 _brandPhotos = (d && d.ownerPhotos) || {};
+                // Found by the artist's name too: their picture can be kept under another folder than the name's own
+                // (their linked account), so a session of "MG-KIKI" still shows MG-KIKI's photo
+                Object.keys((d && d.ownerNames) || {}).forEach(function(k) {
+                    if (k.indexOf('artist-') !== 0 || !_brandPhotos[k]) return;
+                    var alias = 'artist-' + brandSlug(d.ownerNames[k]);
+                    if (!_brandPhotos[alias]) _brandPhotos[alias] = _brandPhotos[k];
+                    if (_artistLogos[k] && !_artistLogos[alias]) _artistLogos[alias] = _artistLogos[k];
+                });
                 window._brandInfo = d || {};
                 // An artist account's own Brand Kit photo is that artist's photo
                 if (d && d.orgType) { window._heroOrgType = d.orgType; if (typeof renderHero === 'function') renderHero(); }
