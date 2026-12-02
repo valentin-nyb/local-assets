@@ -1246,10 +1246,11 @@
                     var h = Math.max(2, Math.pow(rel, 1.6) * amp * 2);
                     ctx.fillRect(x - 0.75, mid - h / 2, 1.5, h);
                 }
-                // The ruler: seconds since the decks went live (m:ss), quarter-second ticks
-                // (still while nothing moves: offline, or before the sound can be read)
+                // The ruler: seconds on the clock every decks card shares (m:ss), quarter-second ticks
                 // view.lag: how long ago the sound drawn at the playhead was heard (levels sent from an iPad arrive late)
-                var pps = WAVE_HZ * WAVE_GAP, el = moving ? (view.el = (Date.now() - (view.lag ? view.lag() : 0) - waveOrigin()) / 1000) : (view.el || 0);
+                // The ruler keeps time also with no sound coming in (a slot just added, waiting for its mixer),
+                // so a card that starts later is already on the same second as the rest
+                var pps = WAVE_HZ * WAVE_GAP, el = view.el = (Date.now() - (moving && view.lag ? view.lag() : 0) - waveOrigin()) / 1000;
                 ctx.fillStyle = '#48484a'; ctx.fillRect(0, H - R, W, 1);
                 ctx.font = '11px -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif'; ctx.textAlign = 'center';
                 for (var q = Math.floor((el - P / pps) * 4); q <= Math.ceil((el + (W - P) / pps) * 4); q++) {
