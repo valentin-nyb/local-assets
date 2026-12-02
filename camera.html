@@ -1856,17 +1856,22 @@
             var linked = window.laApp && window.laApp.mac ? macLinked() : {};
             var anyLinked = Object.keys(linked).length > 0;
             var first = slots[0];
+            var calOpen = !!(_calSched && _calSched.open);
+            var calTaken = function(c) { return calOpen && c.followCalendar !== false && !c.ended; };
             var today = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
             openCamDialog('Create a session',
                 '<form id="ses-form" class="cam-form">' +
-                pickHtml('artist', 'Artist', _calNow ? _calNow.artist : (first.artist || '')) + pickNewHtml('artist') +
+                pickHtml('artist', 'Artist', calOpen ? '' : _calNow ? _calNow.artist : (first.artist || '')) + pickNewHtml('artist') +
+                (calOpen ? '<p class="cam-dialog-note" style="margin:0 0 4px">The calendar is recording ' + esc(_calSched.currentArtist || 'a set') + ' now: this session needs another artist and its own cameras.</p>' : '') +
                 '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Sunset set" autocomplete="off" value="' + esc(first.stageTitle || '') + '"></label>' +
                 '<div class="cam-two">' + pickHtml('venue', 'Venue', first.stageVenue || '') +
                 '<label>Date<input name="date" type="date" value="' + today + '"></label></div>' + pickNewHtml('venue') +
                 pickHtml('label', 'Record label', first.stageLabel || '') + pickNewHtml('label') +
                 '<div class="ses-slots"><span class="bk-wm-label" style="font-size:12px;color:var(--la-sub)">Record</span>' + slots.map(function(c) {
-                    var on = anyLinked ? !!linked[c.id] : true;
-                    return '<label class="cam-check"><input type="checkbox" name="slot" value="' + esc(c.id) + '"' + (on ? ' checked' : '') + '><span>' + esc(c.name) + '<small>' + (c.kind === 'audio' ? 'Decks audio · the session\'s HQ audio' : 'Camera') + (linked[c.id] ? ' · from this Mac' : '') + '</small></span></label>';
+                    // Recording the calendar set now: taken (another session needs its own cameras and decks)
+                    var taken = calTaken(c);
+                    var on = !taken && (anyLinked ? !!linked[c.id] : true);
+                    return '<label class="cam-check"' + (taken ? ' style="opacity:.5"' : '') + '><input type="checkbox" name="slot" value="' + esc(c.id) + '"' + (on ? ' checked' : '') + (taken ? ' disabled' : '') + '><span>' + esc(c.name) + '<small>' + (taken ? 'Recording the calendar set (' + esc(_calSched.currentArtist || 'this set') + ')' : (c.kind === 'audio' ? 'Decks audio · the session\'s HQ audio' : 'Camera') + (linked[c.id] ? ' · from this Mac' : '')) + '</small></span></label>';
                 }).join('') + '</div>' +
                 '<label class="cam-check"><input type="checkbox" name="autoClips"' + (first.autoClips === false ? '' : ' checked') + '><span>Make vertical clips automatically<small>Once the recording is saved.</small></span></label>' +
                 '<p class="cam-dialog-note" style="margin:0">' + (anyLinked ? 'a™ starts sending from this Mac straight away.' : 'Start streaming from each camera and the mixer, then press Stop and save when the set ends.') + '</p>' +
@@ -1881,7 +1886,8 @@
                 var ids = Array.from(form.querySelectorAll('[name=slot]:checked')).map(function(x) { return x.value; });
                 var err = document.getElementById('ses-error');
                 if (!form.artist.value.trim()) { err.textContent = 'Choose the artist.'; return; }
-                if (!ids.length) { err.textContent = 'Choose a camera or the decks to record.'; return; }
+                if (!ids.length) { err.textContent = calOpen ? 'Every camera and the decks are recording the calendar set. Choose ones that aren\u2019t, or add a camera.' : 'Choose a camera or the decks to record.'; return; }
+                if (calOpen && _calSched.currentArtist && form.artist.value.trim().toUpperCase() === String(_calSched.currentArtist).toUpperCase().trim()) { err.textContent = _calSched.currentArtist + ' is already being recorded by the calendar set: choose another artist.'; return; }
                 savePickedNew(form);
                 var btn = form.querySelector('[type=submit]');
                 btn.disabled = true; btn.textContent = 'Starting…';

@@ -505,6 +505,20 @@ export default async function handler(req, res) {
         const chosen = cams.filter(c => ids.includes(c.id) && c.streamId);
         if (!chosen.length) return res.status(404).json({ error: 'Choose a camera or the decks to record' });
         if (body.action === 'recordNow' && !artist) return res.status(400).json({ error: 'Add the artist' });
+        // A calendar set recording now keeps its artist and its cameras and decks: another session needs its own
+        // cameras (ones not following the calendar, or stopped for this set) and another artist
+        if (body.action === 'recordNow') {
+          const calUrl = await redis.get(calendarKey(slug));
+          let w = null;
+          if (calUrl) { try { w = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(calUrl, Date.now() - 24 * 3600e3, Date.now() + 24 * 3600e3))); } catch {} }
+          if (w && w.open) {
+            const busy = [];
+            for (const c of chosen) if (c.followCalendar !== false && !(await redis.exists(`cam_ended:${c.streamId}`))) busy.push(c.name);
+            const who = w.current?.artist || 'this set';
+            if (busy.length) return res.status(409).json({ error: busy.join(', ') + (busy.length > 1 ? ' are' : ' is') + ' recording the calendar set (' + who + '). Choose cameras and decks that aren\u2019t.' });
+            if (w.current?.artist && w.current.artist.toUpperCase().trim() === artist.toUpperCase().trim()) return res.status(409).json({ error: who + ' is already being recorded by the calendar set.' });
+          }
+        }
         if (body.action === 'recordNow') {
           if (artist) for (const cam of chosen) {
             if ((cam.artist || '').toUpperCase() !== artist.toUpperCase()) {
