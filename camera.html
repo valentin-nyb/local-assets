@@ -2009,7 +2009,7 @@
                 }).map(function(g) {
                     var j = g.job, busy = j && (j.status === 'queued' || j.status === 'running'), done = g.edit || (j && j.status === 'done');
                     var meta = [g.date].concat(g.title ? [g.title] : [], [g.cameras.length + ' angles' + (g.quality ? ' \u00b7 ' + g.quality : '')], g.decks ? ['decks sound'] : [])
-                        .concat(busy ? [j.status === 'queued' ? 'waiting for a™' : 'editing ' + (j.pct || 0) + '%'] : done ? ['edit ready \u00b7 to accept'] : []);
+                        .concat(busy ? [j.status === 'queued' ? 'waiting for a™' : 'editing ' + (j.pct || 0) + '%'] : done ? ['edit ready \u00b7 to confirm'] : []);
                     return '<div class="rec-bar idle mc-bar' + (busy ? ' busy' : '') + (done && !busy ? ' done' : '') + '"><span class="rec-dot"></span>' +
                         '<div class="rec-text"><b>Auto edit · ' + esc(g.artist) + '</b><span>' + esc(meta.join(' · ')) + '</span></div>' +
                         '<button type="button" class="cam-btn ' + (busy || done ? 'ghost' : 'primary') + '" data-artist="' + esc(g.artist) + '" data-date="' + esc(g.date) + '" onclick="openAutoEdit(this.dataset.artist, this.dataset.date)">' +
@@ -2022,7 +2022,6 @@
             var timer = null, q = '?artist=' + encodeURIComponent(artist) + '&date=' + encodeURIComponent(date);
             openCamDialog('Auto edit · ' + artist, '<div id="mc-body"><p class="cam-dialog-note">Checking the session…</p></div>' +
                 '<div class="cam-form-actions" style="margin-top:20px"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Close</button>' +
-                '<button type="button" class="cam-btn ghost" id="mc-again" hidden>Make it again</button>' +
                 '<button type="button" class="cam-btn primary" id="mc-start" hidden>Create auto edit</button></div>');
             var mins = function(s) { return Math.round(s / 60) + ' min'; };
             function show(d) {
@@ -2043,25 +2042,27 @@
                         '<div class="mc-prog"><i style="width:' + (j.status === 'done' ? 100 : j.pct) + '%"></i></div>' +
                         (j.warnings && j.warnings.length ? '<p class="cam-dialog-note" style="margin-top:8px">' + j.warnings.map(function(w) { return esc(laBrand(w)); }).join('<br>') + '</p>' : '') +
                         (j.status === 'queued' ? '<p class="cam-dialog-note" style="margin-top:8px">' + mac + '</p>' : '') +
-                        (j.status === 'done' ? '<p class="cam-dialog-note" style="margin-top:8px">The edit becomes this session\'s long form in Distribution History once local / assets™ has processed it; the vertical clips and thumbnails follow.</p>' : '');
+                        (j.status === 'done' ? '<p class="cam-dialog-note" style="margin-top:8px">Watch it, then confirm it: it becomes this session\'s long form in Upload Asset, and the vertical clips and thumbnails follow.</p>' : '');
                 } else {
                     html += (j && j.status === 'failed' ? '<p class="cam-form-error" style="display:block;margin-top:12px">Last try failed: ' + esc(laBrand(j.message || j.stage)) + '</p>' : '') +
                         '<p class="cam-dialog-note" style="margin-top:12px">Rendered in full quality by a™ on the venue\'s Mac. ' + mac + '</p>';
                 }
                 body.innerHTML = html;
-                // Finished: accept it (it becomes the session's long form in Upload Asset), or make it again
-                var again = document.getElementById('mc-again');
+                // Finished: confirm it (it becomes the session's long form in Upload Asset), or make it again (in the
+                // window, so the footer keeps two buttons)
                 var ready = !!(d.edit || (j && j.status === 'done')), busy = !!(j && ['queued', 'running'].indexOf(j.status) >= 0);
                 if (ready && !busy && d.edit && !d.edit.accepted) {
-                    start.hidden = false; start.textContent = 'Accept the edit'; start.onclick = accept;
-                    again.hidden = d.cameras.length < 2; again.onclick = begin;
+                    start.hidden = false; start.textContent = 'Confirm edit'; start.onclick = accept;
+                    if (d.cameras.length >= 2) {
+                        body.insertAdjacentHTML('beforeend', '<button type="button" class="cam-btn ghost" id="mc-again" style="margin-top:12px">Make it again</button>');
+                        document.getElementById('mc-again').onclick = begin;
+                    }
                 } else {
-                    again.hidden = true;
                     start.hidden = busy || d.cameras.length < 2 || !!(d.edit && d.edit.accepted);
                     start.textContent = ready ? 'Make it again' : 'Create auto edit';
                     start.onclick = begin;
                 }
-                if (d.edit && d.edit.accepted) body.insertAdjacentHTML('beforeend', '<p class="cam-dialog-note" style="margin-top:8px">Accepted: it\u2019s this session\u2019s long form in Upload Asset.</p>');
+                if (d.edit && d.edit.accepted) body.insertAdjacentHTML('beforeend', '<p class="cam-dialog-note" style="margin-top:8px">Confirmed: it\u2019s this session\u2019s long form in Upload Asset.</p>');
                 clearTimeout(timer);
                 if (j && ['queued', 'running'].indexOf(j.status) >= 0) timer = setTimeout(refresh, 8000);
             }
@@ -2074,8 +2075,8 @@
                 try {
                     var r = await laFetch('/api/multicam', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'accept', artist: artist, date: date }) });
                     var d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
-                    laToast('Edit accepted: it\u2019s the long form in Upload Asset'); closeCamDialog(); _mcKey = ''; loadAutoEdits();
-                } catch (e) { laAlert('Could not accept the edit: ' + e.message, { tone: 'error' }); b.disabled = false; }
+                    laToast('Edit confirmed: it\u2019s the long form in Upload Asset'); closeCamDialog(); _mcKey = ''; loadAutoEdits();
+                } catch (e) { laAlert('Could not confirm the edit: ' + e.message, { tone: 'error' }); b.disabled = false; }
             }
             async function begin() {
                 var b = document.getElementById('mc-start'); b.disabled = true;
