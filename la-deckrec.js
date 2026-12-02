@@ -63,11 +63,9 @@
             st.stream = stream; st.deviceId = deviceId;
             var tr = stream.getAudioTracks()[0]; st.label = tr ? tr.label : '';
             var AC = window.AudioContext || window.webkitAudioContext;
-            // At the rate the input really runs at (the Behringer's own), so the sound is never converted on the way
-            var native = tr && tr.getSettings ? Number(tr.getSettings().sampleRate) || 0 : 0, ctx;
-            try { ctx = new AC(native >= 8000 ? { sampleRate: native, latencyHint: 'playback' } : { latencyHint: 'playback' }); }
-            catch (_) { ctx = new AC({ latencyHint: 'playback' }); }
-            st.ctx = ctx;
+            // At the device's own rate, chosen by the system: asking for a rate of our own (48 kHz, or the input's
+            // reported one) left iPadOS converting badly or not running the sound at all
+            var ctx = st.ctx = new AC({ latencyHint: 'playback' });
             st.rate = ctx.sampleRate;
             var src = ctx.createMediaStreamSource(stream);
             // The level: the analyser goes on to a silent output, or the browser never feeds it
