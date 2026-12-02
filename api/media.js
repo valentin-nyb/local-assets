@@ -24,6 +24,9 @@ import { pathOf, readUrl, copyToPrivate, privateBrand, brandBytes } from './_bra
 //        A page of 100 videos at a time; { more, page } says where to go on.
 // Someone opening a shared link has no sign-in: the share id (s) stands in for the media key, for its video only.
 const TTL = 2 * 3600, DL_TTL = 15 * 60;
+// A download is handed to the browser at local-assets.com/dl/… (vercel.json passes it through), so the
+// address people see is ours, never the video service's
+const viaSite = (url, dl) => dl && /^https:\/\/stream\.mux\.com\//.test(url) ? url.replace(/^https:\/\/stream\.mux\.com\//, '/dl/') : url;
 const mediaSecret = () => appSecret() + ':media';
 const hmac = d => crypto.createHmac('sha256', mediaSecret()).update(d).digest('base64url');
 function makeKey(session) {
@@ -144,7 +147,7 @@ export default async function handler(req, res) {
         const out = pol === 'signed' ? signUrl(await signingFor(redis, auth), x.href, dl ? DL_TTL : TTL) : x.href;
         if (dl) { await redis.lPush(`downloads:${share.slug}`, JSON.stringify({ at: Date.now(), by: 'shared link ' + shareId.slice(0, 6), file: dl, url: u.split('?')[0] })).catch(() => {}); await redis.lTrim(`downloads:${share.slug}`, 0, 1999).catch(() => {}); }
         res.setHeader('Cache-Control', dl ? 'no-store' : 'private, max-age=3000');
-        return res.redirect(302, out);
+        return res.redirect(302, viaSite(out, dl));
       }
       const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
       if (b.action === 'tickets') return res.status(200).json({ tickets: { [share.pid]: pol === 'signed' ? playerTickets(await signingFor(redis, auth), share.pid, TTL) : null } });
@@ -197,7 +200,7 @@ export default async function handler(req, res) {
       // so a picture drawn again later never follows an expired link
       res.setHeader('Cache-Control', dl ? 'no-store' : bp && bp.startsWith('brand/') ? 'private, max-age=600' : 'private, max-age=3000');
       res.setHeader('Referrer-Policy', 'origin');
-      return res.redirect(302, out.url);
+      return res.redirect(302, viaSite(out.url, dl));
     }
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const slugs = reachOf(session.venue), member = session.member;
