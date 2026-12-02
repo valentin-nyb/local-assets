@@ -250,10 +250,9 @@
     function fmtLen(ms) { var s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
     function fmtSize(b) { return b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB'; }
     function render() {
-        if (st.follow || st.seg) {
+        if (st.seg) {
             if (!bar) { bar = document.createElement('div'); bar.className = 'cr-bar'; document.body.appendChild(bar); bar.addEventListener('click', function(e) { if (e.target.closest('[data-cr-open]')) open(st.slot); if (e.target.closest('[data-cr-stop]')) disarm(); }); }
-            bar.innerHTML = '<span class="cr-dot' + (st.seg ? '' : ' idle') + '"></span><b>' + (st.seg ? 'Filming ' + esc(st.seg.artist || 'No artist') + ' · ' + fmtLen(Date.now() - st.seg.startedAt) : 'Camera ready on this ' + deviceName() + ' · films with each session') + '</b>' +
-                '<button type="button" data-cr-open>Open</button><button type="button" data-cr-stop>' + (st.seg ? 'Stop' : 'Turn off') + '</button>';
+            bar.innerHTML = '<span class="cr-dot"></span><b>' + esc((st.slot && st.slot.name) || 'Camera') + ' · filming ' + esc(st.seg.artist || '') + ' · ' + fmtLen(Date.now() - st.seg.startedAt) + '</b>';
         } else if (bar) { bar.remove(); bar = null; }
         var body = document.getElementById('cr-body');
         if (!body) return;
@@ -278,26 +277,38 @@
             var msg = body.querySelector('[data-cr-msg]'); if (msg) msg.innerHTML = lastMsg;
         });
     }
-    function disarm() { st.follow = false; stopSet(); keepAwake(false); render(); }
+    // ── Linked once, like a camera on a Mac in This Mac: saved on this device, and on whenever Cameras is open ──
+    var LINK = 'la_camrec_link';
+    function savedLink() { try { return JSON.parse(localStorage.getItem(LINK) || 'null'); } catch (_) { return null; } }
+    function saveLink(l) { try { if (l) localStorage.setItem(LINK, JSON.stringify(l)); else localStorage.removeItem(LINK); } catch (_) {} }
+    function unlink() {
+        saveLink(null); st.follow = false;
+        var p = st.seg ? stopSet() : Promise.resolve();
+        closeCamera(); keepAwake(false); render(); return p;
+    }
+    function link(slot, deviceId, label) {
+        st.slot = slot; st.follow = true; st.lastCmd = 0;
+        saveLink({ slotId: slot.id, venue: slot._venue || '', deviceId: deviceId, label: label, quality: st.quality });
+        keepAwake(true); tick(); here();
+    }
     function open(slot) {
         st.slot = slot || st.slot;
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { openCamDialog('Film here', '<p class="cam-dialog-text">This browser can’t film.</p>'); return; }
-        openCamDialog('Film here', '<div id="cr-body">' +
-            '<p class="cam-dialog-text">This ' + deviceName() + ' films as <b>' + esc((st.slot && st.slot.name) || 'this camera') + '</b>: its own camera, or one plugged in. Set it on a stand facing the booth or the floor. Each set is kept here while it films and goes up as this camera’s angle of the session when it ends. Cameras don’t record sound: the decks give each set its sound.</p>' +
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { openCamDialog('Camera on this ' + deviceName(), '<p class="cam-dialog-text">This browser can’t use a camera.</p>'); return; }
+        var L = savedLink(), linkedHere = L && st.slot && L.slotId === st.slot.id;
+        openCamDialog('Camera on this ' + deviceName(), '<div id="cr-body">' +
+            '<p class="cam-dialog-text">Choose this ' + deviceName() + '’s camera for <b>' + esc((st.slot && st.slot.name) || 'this camera') + '</b>. It’s saved: whenever Cameras is open here, it’s live and films every session and calendar set, like the venue’s other cameras.</p>' +
             '<video class="cr-preview" autoplay muted playsinline></video>' +
-            '<label class="cr-field"><span>Camera</span><select data-cr-in><option>Looking for cameras…</option></select></label>' +
-            '<label class="cr-field"><span>Quality</span><select data-cr-q><option value="4k"' + (st.quality === '4k' ? ' selected' : '') + '>4K (about 9 GB an hour)</option><option value="1080"' + (st.quality === '1080' ? ' selected' : '') + '>1080p (about 3.6 GB an hour)</option></select></label>' +
+            '<label class="cr-field"><span>Camera</span><select data-cr-in><option value="">Looking for cameras…</option></select></label>' +
+            '<label class="cr-field"><span>Quality</span><select data-cr-q><option value="4k"' + (st.quality === '4k' ? ' selected' : '') + '>4K</option><option value="1080"' + (st.quality === '1080' ? ' selected' : '') + '>1080p (less space on the ' + deviceName() + ')</option></select></label>' +
             '<p class="cr-note" data-cr-size></p>' +
-            '<p class="cr-note" data-cr-state style="color:var(--la-text);font-size:13px"></p>' +
-            '<div data-cr-btns style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"></div>' +
+            '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button type="button" class="cam-btn primary" data-cr="save">Save</button>' + (linkedHere ? '<button type="button" class="cam-btn" data-cr="unlink">Unlink</button>' : '') + '</div>' +
             '<p class="cr-note" data-cr-msg></p>' +
             '<div class="cr-list" data-cr-list></div>' +
-            '<p class="cr-note">Keep this page open on screen and the ' + deviceName() + ' on charge, with enough free space: it films only while the page is showing (the screen stays on by itself).</p></div>');
+            '<p class="cr-note">Keep Cameras open on this ' + deviceName() + ', on charge: it films only while the page is showing (the screen stays on by itself). Each set goes up by itself when it ends.</p></div>');
         var body = document.getElementById('cr-body'), sel = body.querySelector('[data-cr-in]'), qsel = body.querySelector('[data-cr-q]');
-        var showSize = function() { var n = body.querySelector('[data-cr-size]'); if (n) n.textContent = st.stream && st.size ? 'Filming at ' + st.size + (st.quality === '4k' && !/^3840/.test(st.size) ? ' (this camera’s most)' : '') : ''; };
+        var showSize = function() { var n = body.querySelector('[data-cr-size]'); if (n) n.textContent = st.stream && st.size ? 'Picture: ' + st.size + (st.quality === '4k' && !/^3840/.test(st.size) ? ' (the most this camera gives here)' : '') : ''; };
         var fill = function() {
             return cameras().then(function(list) {
-                // The back camera first: it's the better one, and faces away from whoever sets it up
                 var back = list.filter(function(d) { return /back|rear|environment/i.test(d.label); });
                 var cur = st.deviceId && list.find(function(d) { return d.deviceId === st.deviceId; });
                 var pick = cur || back[0] || list[0] || null;
@@ -308,26 +319,41 @@
         };
         fill();
         sel.addEventListener('change', function() {
-            if (st.seg) { status('Stop filming before changing the camera.', true); sel.value = st.deviceId; return; }
+            if (st.seg) { status('It’s filming a set: change the camera after it.', true); sel.value = st.deviceId; return; }
             openCamera(sel.value).then(function() { showSize(); render(); }).catch(function(e) { status('Could not open that camera: ' + (e && e.message || e), true); });
         });
         qsel.addEventListener('change', function() {
-            if (st.seg) { status('Stop filming before changing the quality.', true); qsel.value = st.quality; return; }
+            if (st.seg) { status('It’s filming a set: change the quality after it.', true); qsel.value = st.quality; return; }
             st.quality = qsel.value; try { localStorage.setItem('la_camrec_q', st.quality); } catch (_) {}
             openCamera(st.deviceId).then(function() { showSize(); render(); });
         });
         body.addEventListener('click', function(e) {
             var b = e.target.closest('[data-cr]'); if (!b) return;
-            var a = b.dataset.cr;
-            if (a === 'follow') { st.follow = true; st.lastCmd = 0; keepAwake(true); tick(); here(); }
-            if (a === 'unfollow') disarm();
-            if (a === 'stop') { st.follow = false; stopSet(); }
-            if (a === 'upload') uploadAll();
-            if (a === 'session') { window.openSession(); return; }
-            render();
+            if (b.dataset.cr === 'save') {
+                if (!st.stream) { status('Choose a camera first.', true); return; }
+                link(st.slot, st.deviceId, (sel.options[sel.selectedIndex] || {}).textContent || '');
+                if (window.laToast) laToast((st.slot.name || 'Camera') + ': this ' + deviceName() + '’s camera is linked');
+                if (typeof closeCamDialog === 'function') closeCamDialog();
+                if (typeof loadCameras === 'function') setTimeout(loadCameras, 3500);
+            }
+            if (b.dataset.cr === 'unlink') { unlink(); if (window.laToast) laToast('Unlinked'); if (typeof closeCamDialog === 'function') closeCamDialog(); if (typeof loadCameras === 'function') setTimeout(loadCameras, 1000); }
+            if (b.dataset.cr === 'upload') uploadAll();
         });
         tick(); render();
     }
+    // Opened again (a reload, the next day): the saved camera comes back on by itself, once the camera's slot is known
+    (function restore() {
+        var L = savedLink(); if (!L || !navigator.mediaDevices) return;
+        var tries = 0;
+        (function wait() {
+            var slot = (window._camsForRec || []).find(function(c) { return c.id === L.slotId; });
+            if (!slot) { if (++tries < 40) setTimeout(wait, 1000); return; }
+            if (slot.kind === 'audio') { saveLink(null); return; }
+            st.quality = L.quality || st.quality;
+            openCamera(L.deviceId).then(function() { link(slot, L.deviceId, L.label); render(); })
+                .catch(function() { if (window.laToast) laToast((slot.name || 'Camera') + ': allow the camera to film here (tap Film here)'); });
+        })();
+    })();
     setInterval(function() { if (st.seg) render(); }, 1000);
     // Anything left from an earlier visit (the page closed while filming or uploading) goes up when the page opens
     if (window.indexedDB) setTimeout(function() {
@@ -336,5 +362,6 @@
             return Promise.all(left.map(function(s) { s.state = 'ready'; return putSet(s); }));
         }).then(function() { return uploadAll(); }).catch(function() {});
     }, 5000);
-    window.laCamRec = { open: open, stream: function(id) { return st.stream && st.slot && st.slot.id === id ? st.stream : null; } };
+    window.laCamRec = { open: open, stream: function(id) { return st.stream && st.slot && st.slot.id === id ? st.stream : null; },
+        linked: function(id) { var L = savedLink(); return !!(L && L.slotId === id); } };
 })();

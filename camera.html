@@ -45,7 +45,7 @@
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=106"></script>
     <script src="la-deckrec.js?v=6"></script>
-    <script src="la-camrec.js?v=1"></script>
+    <script src="la-camrec.js?v=2"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -1629,7 +1629,7 @@
             // Decks into this iPad or computer (USB or the audio jack): recorded here (la-deckrec.js); a™ on a Mac links them in This Mac
             if (!c.external && c.kind === 'audio' && window.laDeckRec && !(window.laApp && window.laApp.mac)) actions += '<button type="button" class="cam-link" data-act="here">Record here</button>';
             // This iPad's or phone's own camera films as this camera (la-camrec.js); a™ on a Mac links cameras in This Mac
-            if (!c.external && c.kind !== 'audio' && window.laCamRec && !(window.laApp && window.laApp.mac)) actions += '<button type="button" class="cam-link" data-act="film">Film here</button>';
+            if (!c.external && c.kind !== 'audio' && window.laCamRec && !(window.laApp && window.laApp.mac)) actions += '<button type="button" class="cam-link" data-act="film">' + (window.laCamRec.linked(c.id) ? 'Camera on this device' : 'Film here') + '</button>';
             if (!c.external) {
                 actions += '<button type="button" class="cam-link" data-act="setup">Stream URL &amp; key</button>';
                 actions += '<button type="button" class="cam-link" data-act="edit">Edit</button>';
