@@ -43,7 +43,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=108"></script>
+    <script src="nav-component.js?v=109"></script>
     <script src="la-deckrec.js?v=12"></script>
     <script src="la-camrec.js?v=4"></script>
     <style>
@@ -749,6 +749,8 @@
                     <span class="rec-dot"></span>
                     <div class="rec-text"><b id="rec-title">Record a session</b><span id="rec-meta">Any time, without the calendar</span></div>
                     <button type="button" class="cam-btn ghost rec-see" onclick="openLiveSession()">See session</button>
+                    <!-- Which cameras the auto edit shows most: for accounts with auto edits and two or more cameras -->
+                    <button type="button" class="cam-btn ghost hidden" id="rec-pri" onclick="openCamPriority()">Camera priority</button>
                     <button type="button" class="cam-btn primary rec-stop rec-endset" onclick="stopCalendarSet(this)">Stop set</button>
                     <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Create a session</button>
                     <button type="button" class="cam-btn primary rec-stop" id="rec-stop">Stop and save</button>
@@ -1957,13 +1959,11 @@
             try {
                 var r = await laFetch('/api/multicam'), d = await r.json();
                 if (!r.ok) throw new Error(d.error || r.status);
-                // Accounts with auto edits: the auto edit's own bar, with the camera order it follows
+                // Camera priority sits in Record a session, for accounts with auto edits and two or more cameras;
+                // below it, one bar per session ready for an auto edit
                 var own = _cams.filter(function(c) { return !c.external && c.kind !== 'audio'; });
-                var head = d.allowed && own.length >= 2 ? '<div class="rec-bar idle mc-bar"><span class="rec-dot"></span>' +
-                    '<div class="rec-text"><b>Auto edit</b><span>' + esc((d.sessions || []).length ? 'Every angle of a session, cut into one set' : 'Sessions filmed by two or more cameras show here') +
-                    ' · shown most: ' + own.slice(0, 3).map(function(c) { return c.name; }).join(' · ') + '</span></div>' +
-                    '<button type="button" class="cam-btn ghost" onclick="openCamPriority()">Camera priority</button></div>' : '';
-                var html = head + (d.sessions || []).map(function(g) {
+                var pri = document.getElementById('rec-pri'); if (pri) pri.classList.toggle('hidden', !(d.allowed && own.length >= 2));
+                var html = (d.sessions || []).map(function(g) {
                     var j = g.job, busy = j && (j.status === 'queued' || j.status === 'running'), done = g.edit || (j && j.status === 'done');
                     var meta = [g.date].concat(g.title ? [g.title] : [], [g.cameras.length + ' angles' + (g.quality ? ' \u00b7 ' + g.quality : '')], g.decks ? ['decks sound'] : [])
                         .concat(busy ? [j.status === 'queued' ? 'waiting for a™' : 'editing ' + (j.pct || 0) + '%'] : done ? ['edit ready'] : []);
