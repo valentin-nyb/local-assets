@@ -71,10 +71,12 @@ export function sessionSources(assets, artist, date) {
   const per = new Map();
   for (const c of cams) { const k = c.camera; if (!per.has(k) || per.get(k).duration < c.duration) per.set(k, c); }
   cams = [...per.values()].sort((x, y) => (x.camera === 'MASTER' ? -1 : 0) - (y.camera === 'MASTER' ? -1 : 0) || x.camera.localeCompare(y.camera));
-  const edit = ready.find(a => { const o = ptOf(a); return o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date && String(o.camera || '').toUpperCase() === 'EDIT'; });
+  const edits = ready.filter(a => { const o = ptOf(a); return o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date && String(o.camera || '').toUpperCase() === 'EDIT'; })
+    .sort((a, b) => Number(b.created_at) - Number(a.created_at));
+  const edit = edits[0];
   if (cams.length) { const m = cams.find(c => c.camera === 'MASTER') || cams[0]; cams.forEach(c => { c.main = c === m; }); }
   cams.forEach(c => { delete c.created; });
-  return { cams, audio: audio ? { id: audio.id, pid: audio.pid, duration: audio.duration, recStart: audio.recStart, segs: audio.segs } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id } : null };
+  return { cams, audio: audio ? { id: audio.id, pid: audio.pid, duration: audio.duration, recStart: audio.recStart, segs: audio.segs } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id, accepted: ptOf(edit).accepted === true } : null };
 }
 
 // Sessions filmed by two or more cameras, any quality (long forms of the same artist and date, and so the same
@@ -98,12 +100,15 @@ export function readySessions(assets, limit = 6) {
     g.at = Math.max(g.at, Number(a.created_at) || 0);
     groups.set(k, g);
   }
-  const edits = new Set(assets.filter(a => a.status === 'ready' && String(ptOf(a)?.camera || '').toUpperCase() === 'EDIT')
-    .map(a => `${String(ptOf(a).artist || '').toUpperCase().trim()}|${ptOf(a).date}`));
+  const editAssets = assets.filter(a => a.status === 'ready' && String(ptOf(a)?.camera || '').toUpperCase() === 'EDIT');
+  const keyOf = a => `${String(ptOf(a).artist || '').toUpperCase().trim()}|${ptOf(a).date}`;
+  const edits = new Set(editAssets.map(keyOf));
+  // Accepted by the client (Accept the edit): from then on it's the session's long form, and leaves Camera Control
+  const accepted = new Set(editAssets.filter(a => ptOf(a).accepted === true).map(keyOf));
   const decks = new Set(assets.filter(a => a.status === 'ready' && String(ptOf(a)?.camera || '').toUpperCase() === 'AUDIO')
     .map(a => `${String(ptOf(a).artist || '').toUpperCase().trim()}|${ptOf(a).date}`));
   return [...groups.entries()].filter(([, g]) => g.cameras.length >= 2)
-    .map(([k, g]) => ({ ...g, edit: edits.has(k), decks: decks.has(k) }))
+    .map(([k, g]) => ({ ...g, edit: edits.has(k), accepted: accepted.has(k), decks: decks.has(k) }))
     .sort((x, y) => y.date.localeCompare(x.date) || y.at - x.at).slice(0, limit)
     .map(({ at, ...g }) => g);
 }
@@ -207,6 +212,17 @@ export default async function handler(req, res) {
       let job = jobId ? JSON.parse(await r.hGet(jobsKey(slug), jobId) || 'null') : null;
       if (job && job.status === 'running' && settleStale(job).status === 'failed') await r.hSet(jobsKey(slug), job.id, JSON.stringify(job));
 
+      // The client accepts the finished edit: it becomes the session's long form (Upload Asset) and leaves the list
+      if (req.method === 'POST' && body.action === 'accept') {
+        if (session.member) return { error: 'Only the account can do this', status: 403 };
+        if (!src.edit) return { error: 'There\u2019s no finished edit to accept yet', status: 404 };
+        const a = assets.find(x => x.id === src.edit.id), o = ptOf(a) || {};
+        const r2 = await fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(a.id)}`, { method: 'PATCH', headers: { Authorization: session.muxAuth, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passthrough: JSON.stringify({ ...o, accepted: true }) }), signal: AbortSignal.timeout(15000) });
+        if (!r2.ok) return { error: 'Cloud Storage error (' + r2.status + ')', status: 502 };
+        src.edit.accepted = true;
+        console.log('[multicam] edit accepted', slug, artist, date, a.id);
+      }
       if (req.method === 'POST' && body.action === 'start') {
         const started = await startMulticam(r, slug, session.muxAuth, artist, date, src, { title: body.title });
         if (started.error) return started;

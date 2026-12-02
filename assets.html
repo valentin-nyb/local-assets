@@ -537,7 +537,8 @@
             const cam = String((o && o.camera) || 'MASTER').toUpperCase();
             const hasVideo = !(a.tracks && a.tracks.length) || a.tracks.some(t => t.type === 'video');
             const sess = sessions.get(key);
-            if (cam === 'EDIT' && hasVideo) sess.edit = a;   // the multi-camera edit is the session's long form
+            // The multi-camera edit is the session's long form once the client has accepted it (Camera Control)
+            if (cam === 'EDIT' && hasVideo) { if (o && o.accepted === true) sess.edit = a; }
             else if (!SUB.has(cam) && hasVideo) { sess.cams++; if (!sess.master || Number(a.created_at) > Number(sess.master.created_at)) sess.master = a; }
             sess.at = Math.max(sess.at, Number(a.created_at));
             sess.start = Math.min(sess.start, Number(a.created_at));
