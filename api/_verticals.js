@@ -312,7 +312,7 @@ export async function sessionAudio(auth, job) {
   const dA = Number(pick.duration) || 0, dV = Number(master.duration) || 0;
   const byEnd = dA && dV && Math.abs(dA - dV) < 1800 ? dA - dV : 0;
   const offset = vAt && aAt ? (vAt - aAt) / 1000 : byEnd;
-  return { id: pick.id, pid: pick.playback_ids[0].id, offset, timed: !!(vAt && aAt), byEnd: !(vAt && aAt) && !!byEnd };
+  return { id: pick.id, pid: pick.playback_ids[0].id, dur: dA, offset, timed: !!(vAt && aAt), byEnd: !(vAt && aAt) && !!byEnd };
 }
 
 // Whether a file has sound you can hear: a sound stream that isn't silence. A camera streaming with its
@@ -423,10 +423,15 @@ export async function cutVertical(redis, auth, job) {
         // The same moment in the decks' recording: Mux clips to whole seconds and to its segments, so the exact
         // start is a seek inside a stretch read from a little earlier
         const aStart = Math.max(0, job.start + (hq.offset || 0)), from = Math.max(0, Math.floor(aStart) - 6);
-        await run(['-hide_banner', '-loglevel', 'warning', '-y', '-i', keep,
-          '-ss', (aStart - from).toFixed(3), '-i', await muxUrl(redis, auth, `https://stream.mux.com/${hq.pid}.m3u8?asset_start_time=${from}&asset_end_time=${Math.ceil(aStart + len + 2)}`),
+        // The decks may have started later or stopped sooner than the camera: past the end of their recording
+        // there's no sound to add (asking Mux for that stretch is refused with 400), so the clip keeps its own
+        const aEnd = hq.dur ? Math.min(Math.ceil(aStart + len + 2), Math.floor(hq.dur)) : Math.ceil(aStart + len + 2);
+        if (aEnd - aStart < Math.min(len, 5)) {
+          console.log('[verticals] hq audio', job.n, 'skipped: the decks weren\'t recording at this moment (from', aStart.toFixed(0) + 's of', Math.round(hq.dur) + 's)');   // the silent cut is put back just below
+        } else await run(['-hide_banner', '-loglevel', 'warning', '-y', '-i', keep,
+          '-ss', (aStart - from).toFixed(3), '-i', await muxUrl(redis, auth, `https://stream.mux.com/${hq.pid}.m3u8?asset_start_time=${from}&asset_end_time=${aEnd}`),
           '-t', String(len), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-af', 'aresample=async=1000:first_pts=0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out])
-          .catch(e => console.error('[verticals] hq audio', e.message));
+          .catch(e => console.warn('[verticals] hq audio', e.message));
         const ok = sizeOf() >= 200 * 1024 && await hasAudio(out);
         console.log('[verticals] hq audio', job.n, hq.id, ok ? 'added' : 'failed', 'offset', (hq.offset || 0).toFixed(2) + 's', hq.timed ? '' : hq.byEnd ? '(lined up by their ends)' : '(no start times)');
         if (ok) { silent = false; fs.rm(keep, { force: true }, () => {}); } else fs.renameSync(keep, out);
@@ -437,7 +442,7 @@ export async function cutVertical(redis, auth, job) {
       if (silent) fs.renameSync(out, keep);
       await run(['-hide_banner', '-loglevel', 'warning', '-y',
         '-ss', String(job.start), '-t', String(len), '-i', await muxUrl(redis, auth, `https://stream.mux.com/${job.pid}/highest.mp4`), ...encode])
-        .catch(e => console.error('[verticals] mp4 fallback', e.message));
+        .catch(e => console.warn('[verticals] mp4 fallback', e.message));   // optional: most recordings have no MP4 copy (404)
       const ok = sizeOf() >= 200 * 1024 && await hasAudio(out);
       console.log('[verticals] mp4 fallback', job.n, ok ? 'with sound' : 'failed');
       if (silent && !ok) fs.renameSync(keep, out);   // keep the stream cut rather than nothing

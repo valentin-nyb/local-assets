@@ -204,7 +204,7 @@ export default async function handler(req, res) {
           // When the cameras that follow the calendar open and close
           const w = scheduleWindow(events, now);
           calendar.schedule = { open: w.open, closesAt: w.closesAt, opensAt: w.opensAt, nextArtist: w.next?.artist || null, currentArtist: w.current?.artist || null };
-        } catch (e) { console.error('[cameras] calendar', slug, e.message); calendar.error = e.message || 'The calendar could not be read'; }
+        } catch (e) { console.warn('[cameras] calendar', slug, e.message); calendar.error = e.message || 'The calendar could not be read'; }
       }
       // An artist with access: no cameras; the venue's calendar as it is, their own sets marked
       if (session.member) {
