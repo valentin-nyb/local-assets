@@ -428,10 +428,20 @@ export async function cutVertical(redis, auth, job) {
         const aEnd = hq.dur ? Math.min(Math.ceil(aStart + len + 2), Math.floor(hq.dur)) : Math.ceil(aStart + len + 2);
         if (aEnd - aStart < Math.min(len, 5)) {
           console.log('[verticals] hq audio', job.n, 'skipped: the decks weren\'t recording at this moment (from', aStart.toFixed(0) + 's of', Math.round(hq.dur) + 's)');   // the silent cut is put back just below
-        } else await run(['-hide_banner', '-loglevel', 'warning', '-y', '-i', keep,
-          '-ss', (aStart - from).toFixed(3), '-i', await muxUrl(redis, auth, `https://stream.mux.com/${hq.pid}.m3u8?asset_start_time=${from}&asset_end_time=${aEnd}`),
-          '-t', String(len), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-af', 'aresample=async=1000:first_pts=0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out])
-          .catch(e => console.warn('[verticals] hq audio', e.message));
+        } else {
+          // From the decks' stream; when that gives no sound (its pieces come back cut short), from the decks'
+          // downloadable audio file instead
+          const sources = [
+            ['-ss', (aStart - from).toFixed(3), '-i', await muxUrl(redis, auth, `https://stream.mux.com/${hq.pid}.m3u8?asset_start_time=${from}&asset_end_time=${aEnd}`)],
+            ['-ss', aStart.toFixed(3), '-i', await muxUrl(redis, auth, `https://stream.mux.com/${hq.pid}/audio.m4a`)],
+          ];
+          for (let i = 0; i < sources.length; i++) {
+            await run(['-hide_banner', '-loglevel', 'warning', '-y', '-i', keep, ...sources[i],
+              '-t', String(len), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-af', 'aresample=async=1000:first_pts=0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out])
+              .catch(e => console.warn('[verticals] hq audio', i ? 'file' : 'stream', e.message));
+            if (sizeOf() >= 200 * 1024 && await hasAudio(out)) { if (i) console.log('[verticals] hq audio', job.n, 'taken from the decks\' audio file'); break; }
+          }
+        }
         const ok = sizeOf() >= 200 * 1024 && await hasAudio(out);
         console.log('[verticals] hq audio', job.n, hq.id, ok ? 'added' : 'failed', 'offset', (hq.offset || 0).toFixed(2) + 's', hq.timed ? '' : hq.byEnd ? '(lined up by their ends)' : '(no start times)');
         if (ok) { silent = false; fs.rm(keep, { force: true }, () => {}); } else fs.renameSync(keep, out);
