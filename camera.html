@@ -2053,6 +2053,13 @@
                 // Finished: confirm it (it becomes the session's long form in Upload Asset), or make it again (in the
                 // window, so the footer keeps two buttons)
                 var ready = !!(d.edit || (j && j.status === 'done')), busy = !!(j && ['queued', 'running'].indexOf(j.status) >= 0);
+                // Watch the finished edit before confirming it (opens in a new tab)
+                if (d.edit && d.edit.pid) {
+                    body.insertAdjacentHTML('beforeend', '<button type="button" class="cam-btn primary" id="mc-watch" style="margin-top:12px;margin-right:8px">Watch the edit</button>');
+                    document.getElementById('mc-watch').onclick = function() { window.open('/player.html?v=' + encodeURIComponent(d.edit.pid) + '&title=' + encodeURIComponent(artist + ' ' + date + ' Edited 4K'), '_blank'); };
+                } else if (d.editPending) {
+                    body.insertAdjacentHTML('beforeend', '<p class="cam-dialog-note" style="margin-top:8px">You can watch it here as soon as it\u2019s processed.</p>');
+                }
                 if (ready && !busy && d.edit && !d.edit.accepted) {
                     start.hidden = false; start.textContent = 'Confirm edit'; start.onclick = accept;
                     if (d.cameras.length >= 2) {
