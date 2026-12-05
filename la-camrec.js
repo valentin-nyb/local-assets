@@ -92,6 +92,7 @@
         rec.ondataavailable = function(e) {
             if (!e.data || !e.data.size) return;
             seg.bytes += e.data.size;
+            liveFeed(seg, e.data);
             tx(STORE, 'readwrite', function(o) { o.add({ set: seg.id, at: Date.now(), blob: e.data }); })
                 .then(function() { return putSet(seg); })
                 .catch(function(er) { status('Could not keep the recording on this device (is it full?): ' + (er && er.message || er), true); });
@@ -129,6 +130,46 @@
             return next.reduce(function(p, s) { return p.then(function() { return uploadOne(s); }); }, Promise.resolve());
         }).then(function() { st.uploading = false; render(); }, function() { st.uploading = false; render(); });
     }
+    // ── Up while filming: each 32 MB filmed goes up straight away into the set's upload link (its total size
+    // not known yet), so when the set ends only the last part is left to send. Everything stays on the device
+    // too until the whole set is up: a part that couldn't go now goes with the rest at the end.
+    var LIVE = {};   // set id → { buf, bytes, sent, url, busy, off }
+    function upLink(seg) {
+        return laFetch('/api/get-upload-url', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ artist: seg.artist, date: seg.date, camera: seg.camera || 'MASTER', at: seg.startedAt }) })
+            .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { if (!r.ok || !d.url) throw new Error(d.error || 'could not start the upload (' + r.status + ')'); return d.url; }); });
+    }
+    function liveFeed(seg, blob) {
+        if (!seg.artist) return;
+        var L = LIVE[seg.id] || (LIVE[seg.id] = { buf: [], bytes: 0, sent: 0, url: null, busy: null, off: false, fails: 0 });
+        if (L.off) return;
+        L.buf.push(blob); L.bytes += blob.size;
+        // The connection can't keep up with the camera: stop holding parts in memory (the phone could close the
+        // page); what's filmed from here goes up at the end, from the device's storage
+        if (L.bytes > 4 * PART) { L.off = true; L.buf = []; L.bytes = 0; return; }
+        livePump(seg);
+    }
+    function livePump(seg) {
+        var L = LIVE[seg.id]; if (!L || L.busy || L.off || L.bytes < PART) return;
+        var from = L.sent, part = new Blob(L.buf).slice(0, PART);
+        L.busy = (L.url ? Promise.resolve(L.url) : upLink(seg)).then(function(url) {
+            if (!L.url) { L.url = url; seg.upAt = Date.now(); }
+            return new Promise(function(ok, bad) {
+                var x = new XMLHttpRequest(); x.open('PUT', url);
+                x.setRequestHeader('Content-Range', 'bytes ' + from + '-' + (from + PART - 1) + '/*');
+                x.onload = function() { (x.status >= 200 && x.status < 300) || x.status === 308 ? ok() : bad(new Error('upload ' + x.status)); };
+                x.onerror = function() { bad(new Error('the connection dropped')); };
+                x.send(part);
+            });
+        }).then(function() {
+            // The part's gone: kept on the device for the end, dropped from what's waiting here
+            L.sent = from + PART; L.fails = 0;
+            L.buf = [new Blob(L.buf).slice(PART)]; L.bytes -= PART;
+            seg.upUrl = L.url; seg.sent = L.sent; seg.upLive = true;
+            return putSet(seg);
+        }, function() { if (++L.fails >= 5) L.off = true; })   // a weak connection: the rest goes at the end
+        .then(function() { L.busy = null; setTimeout(function() { livePump(seg); }, L.fails ? 5000 * L.fails : 0); });
+    }
     function putPart(url, file, from, total, s) {
         var to = Math.min(from + PART, total);
         return new Promise(function(ok, bad) {
@@ -140,17 +181,33 @@
             x.send(file.slice(from, to));
         });
     }
+    function finish(url, total) {
+        return new Promise(function(ok, bad) {
+            var x = new XMLHttpRequest(); x.open('PUT', url);
+            x.setRequestHeader('Content-Range', 'bytes */' + total);
+            x.onload = function() { x.status >= 200 && x.status < 300 ? ok() : bad(new Error('upload failed (' + x.status + ')')); };
+            x.onerror = function() { bad(new Error('the connection dropped')); };
+            x.send();
+        });
+    }
     function uploadOne(s) {
         if (!s.artist) { s.state = 'failed'; s.error = 'No artist for this recording'; return putSet(s).then(render); }
         s.state = 'uploading'; s.progress = s.progress || 0; live[s.id] = { state: 'uploading', progress: s.progress }; render();
-        return chunksOf(s.id).then(function(chunks) {
+        // Sent while filming: the part going up now finishes first, and the rest carries on from there
+        var L = LIVE[s.id];
+        if (L) L.off = true;
+        return Promise.resolve(L && L.busy).then(function() {
+            if (L && L.url) { s.upUrl = L.url; s.sent = L.sent; s.upLive = true; s.upAt = s.upAt || Date.now(); }
+            delete LIVE[s.id];
+            return chunksOf(s.id);
+        }).then(function(chunks) {
             chunks.sort(function(a, b) { return a.at - b.at; });
             if (!chunks.length) return dropSet(s.id);
             var file = new Blob(chunks.map(function(c) { return c.blob; }), { type: (s.mime || 'video/mp4').split(';')[0] });
             var total = file.size;
             // Carried on into the same upload link from the last part that went up (kept on the device), so a
             // closed page or a dropped connection never starts a long set again from 0
-            var resume = s.upUrl && s.upSize === total && s.upAt && Date.now() - s.upAt < 20 * 3600e3 ? Promise.resolve({ url: s.upUrl, from: s.sent || 0 }) : null;
+            var resume = s.upUrl && (s.upSize === total || (s.upLive && (s.sent || 0) <= total)) && s.upAt && Date.now() - s.upAt < 20 * 3600e3 ? Promise.resolve({ url: s.upUrl, from: s.sent || 0 }) : null;
             var fresh = function() {
                 return laFetch('/api/get-upload-url', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ artist: s.artist, date: s.date, camera: s.camera || 'MASTER', at: s.startedAt }) })
@@ -161,7 +218,8 @@
                 .then(function(d) {
                     var tries = 0, first = !!resume;
                     var go = function(from) {
-                        if (from >= total) return;
+                        // Everything was sent while filming: the link is told the full size, which ends the upload
+                        if (from >= total) return from === (d.from || 0) && from > 0 ? finish(d.url, total) : undefined;
                         return putPart(d.url, file, from, total, s).then(function(to) { first = false; tries = 0; s.sent = to; return putSet(s).then(function() { return go(to); }); }, function(e) {
                             // The saved link no longer takes parts (expired, or already finished): start a new one
                             if (first && resume) { first = false; return fresh().then(function(n) { d = n; return go(0); }); }

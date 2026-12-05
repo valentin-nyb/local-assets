@@ -113,11 +113,12 @@ export default async function handler(req, res) {
         }
       }
     }
-    // Sets filmed by several cameras: once every camera's recording is saved (from 15 min after the set,
-    // at the latest an hour after), queue the multi-camera edit on the venue's Mac mini
+    // Sessions filmed by several cameras (calendar sets and Create a session): once every camera's recording is
+    // saved (10 min after the last one came in, at the latest an hour after), queue the auto edit on the
+    // venue's Mac. An angle that comes in after an edit that isn't confirmed yet makes it again with that angle.
     for (const [slug, cfg] of Object.entries(getVenuesConfig())) {
       const pending = await redis.hGetAll(pendingKey(slug));
-      const due = Object.entries(pending || {}).map(([k, v]) => { try { return [k, JSON.parse(v)]; } catch { return null; } }).filter(x => x && now > x[1].end + 15 * 60e3);
+      const due = Object.entries(pending || {}).map(([k, v]) => { try { return [k, JSON.parse(v)]; } catch { return null; } }).filter(x => x && now > x[1].end + 10 * 60e3);
       if (!due.length) continue;
       const auth = getMuxAuthForVenue({ slug, ...cfg });
       if (!auth) continue;
@@ -129,8 +130,17 @@ export default async function handler(req, res) {
           const src = sessionSources(assets, artist, date);
           const waiting = assets.some(a => a.status === 'preparing' && String(a.passthrough || '').includes(`"artist":"${artist}"`));
           if ((src.cams.length < expected || waiting) && now < p.end + 60 * 60e3) continue;   // more recordings still on their way
+          if (src.edit?.accepted) { await redis.hDel(pendingKey(slug), key); continue; }   // confirmed by the client: left as it is
+          // An edit is being made: waits for it, then makes it again with what came in meanwhile
+          const jobId = await redis.get(`mc_session:${slug}:${artist}|${date}`);
+          const job = jobId ? JSON.parse(await redis.hGet(`mc_jobs:${slug}`, jobId) || 'null') : null;
+          if (job && ['queued', 'running'].includes(job.status) && now - (job.updatedAt || 0) < 10 * 60e3) continue;
           await redis.hDel(pendingKey(slug), key);
           if (src.cams.length < 2) { console.log('[multicam] only', src.cams.length, 'camera for', slug, key); continue; }
+          // Already made with every recording there is now: nothing new to add
+          const made = src.edit && assets.find(a => a.id === src.edit.id);
+          const newest = Math.max(0, ...[...src.cams.map(c => c.id), src.audio?.id].filter(Boolean).map(id => Number(assets.find(a => a.id === id)?.created_at) || 0));
+          if (made && Number(made.created_at) >= newest) continue;
           const started = await startMulticam(redis, slug, auth, artist, date, src, { auto: true });
           if (started.notOnPlan) { console.log('[multicam] not on this plan:', slug, key); continue; }
           changes.push(`${slug}/${artist}: multi-camera edit ${started.error ? 'not started (' + started.error + ')' : 'queued'}`);

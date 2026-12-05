@@ -1,7 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { bput as put } from './_brandstore.js';
 import { muxUrlAuto, playbackPolicy } from './_signing.js';
-import { processCameraRecording, fullWaitKey, fullOfKey } from './_camera-recording.js';
+import { processCameraRecording, fullWaitKey, fullOfKey, notePending } from './_camera-recording.js';
 import { thumbnailPrefix, encodeThumbPassthrough } from './_thumbnails.js';
 import { redisClient } from './_redis.js';
 import { startVerticals, venueForAsset, startAudioOnly } from './_verticals.js';
@@ -229,6 +229,19 @@ export default async function handler(req, res) {
         await dropUncut(auth, assetId, false).catch(e => console.error('[Webhook] uncut recording', e.message));
 
         console.log(`[Webhook] asset.ready — id:${assetId} pt:"${passthrough}" dur:${duration}s`);
+
+        // An angle filmed on an iPad or phone (Film here), or decks recorded there, uploaded after the set:
+        // the session's auto edit waits for it, and starts (or is made again, if not confirmed yet) once it's in
+        if (!data.live_stream_id && found.slug) {
+            let o = null; try { o = JSON.parse(String(data.passthrough || '')); } catch {}
+            const cam = String(o?.camera || '').toUpperCase();
+            if (o?.artist && o?.date && !['EDIT', 'SOCIAL', 'SOCIALRAW', 'THUMB'].includes(cam) && Number(duration) > 60) {
+                const r = redisClient();
+                try { await r.connect(); await notePending(r, found.slug, o.artist, o.date); }
+                catch (e) { console.warn('[Webhook] auto edit note', e.message); }
+                finally { await r.quit().catch(() => {}); }
+            }
+        }
 
         // Decks audio: a recording that arrived as video becomes audio-only; the audio copy replaces it
         await decksAudio(found, data, playbackId).catch(e => console.error('[decks-audio]', e.message));

@@ -58,6 +58,15 @@ const tag = (artist, date, set, camera = 'MASTER', multi = false, at = null) => 
 export const fullWaitKey = id => `cam_full_wait:${id}`;   // set: the cut sets an uncut recording waits for
 export const fullOfKey = id => `cam_full_of:${id}`;       // a cut set → the uncut recording it came from
 export const pendingKey = slug =>`mc_pending:${slug}`;   // hash "ARTIST|DATE" → { end }: sets waiting for every camera's recording
+// A recording of a session came in (a camera, the decks, or an angle filmed on an iPad or phone): the session's
+// auto edit starts once nothing more has arrived for a while (api/camera-schedule.js). end: the latest moment
+// something arrived or the set ended, so a later angle pushes the start back.
+export async function notePending(redis, slug, artist, date, end = Date.now()) {
+  const k = `${String(artist || '').toUpperCase().trim()}|${date}`;
+  if (!artist || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return;
+  let prev = null; try { prev = JSON.parse(await redis.hGet(pendingKey(slug), k) || 'null'); } catch {}
+  await redis.hSet(pendingKey(slug), k, JSON.stringify({ end: Math.max(end, prev?.end || 0), at: prev?.at || Date.now() }));
+}
 
 // Splits the recording at each artist change. Times are seconds from the start of the recording.
 export function buildSets(defaultArtist, markers, startMs, duration) {
@@ -227,9 +236,9 @@ export async function processCameraRecording(event) {
     // Several cameras on the same calendar set: once every camera's recording is in, they become one
     // multi-camera edit (api/camera-schedule.js starts it); its clips come from the edit. With one camera,
     // each set's clip makes its own vertical clips when Mux has it ready (api/mux-webhook.js).
-    if (multi && calSets.length) {
-      for (const s of calSets) await redis.hSet(pendingKey(slug), `${s.artist.toUpperCase().trim()}|${date}`, JSON.stringify({ end: s.to, at: Date.now() }));
-    }
+    // Sessions made with Create a session too, and the decks' sound: each recording that comes in counts
+    if (calSets.length) { for (const s of calSets) await notePending(redis, slug, s.artist, date, Math.max(s.to, Date.now())); }
+    else for (const s of sets) await notePending(redis, slug, s.artist, date);
   } finally {
     await redis.quit().catch(() => {});
   }
