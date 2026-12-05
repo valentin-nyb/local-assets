@@ -38,8 +38,16 @@ const run = (bin, args, { onLine } = {}) => new Promise((ok, bad) => {
   p.stdout.on('data', () => {});
   p.stderr.on('data', d => { const t = d.toString(); err = (err + t).slice(-4000); if (onLine) t.split(/\r|\n/).forEach(onLine); });
   p.on('error', bad);
-  p.on('close', code => code === 0 ? ok() : bad(new Error(path.basename(bin) + ' failed: ' + err.split('\n').filter(Boolean).slice(-2).join(' '))));
+  // The lines that say what went wrong (ffmpeg's last lines are only its totals and "Conversion failed!")
+  p.on('close', code => {
+    if (code === 0) return ok();
+    const lines = err.split(/\r|\n/).map(s => s.trim()).filter(Boolean);
+    const why = lines.filter(l => /error|invalid|no space|no such file|denied|not found|failed|cannot|unable|could not|403|404/i.test(l) && !/^Conversion failed/i.test(l) && !/^video:\d/.test(l) && !/^lib\w+ +\d/.test(l)).slice(-2);
+    bad(new Error(path.basename(bin) + ' failed: ' + (why.length ? why : lines.slice(-2)).join(' · ').slice(0, 300)));
+  });
 });
+const freeBytes = dir => { try { const s = fs.statfsSync(dir); return s.bavail * s.bsize; } catch { return 0; } };
+const GB = b => (b / 1e9).toFixed(0) + ' GB';
 // A file's streams and length: ffprobe when there is one, else read from what ffmpeg prints about its input
 const probe = file => FFPROBE ? JSON.parse(spawnSync(FFPROBE, ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', file], { encoding: 'utf8' }).stdout || '{}') : probeWithFfmpeg(file);
 export function probeWithFfmpeg(file) {
@@ -197,7 +205,25 @@ async function uploadChunked(url, file, onPct) {
 // ── The whole job ──
 export async function runEdit(job, report) {
   if (!FFMPEG) throw new Error('ffmpeg is not installed on this Mac. Open Terminal and run: brew install ffmpeg');
-  const dir = path.join(WORK, job.id);
+  // Room to work: the downloads, every rendered shot and the joined edit are on disk at once (an 81-minute set
+  // filmed by three cameras needs about 35 GB). Work on this Mac's disk when it has room, else on a connected
+  // drive that has, else say so before downloading anything.
+  const longest = Math.max(job.audio?.duration || 0, ...job.sources.map(s => Number(s.duration) || 0)) || 3600;
+  const need = longest * (2 * 3e6 + 0.4e6 * job.sources.length) + 4e9;
+  let work = WORK;
+  try { fs.mkdirSync(WORK, { recursive: true }); } catch {}
+  if (freeBytes(WORK) < need) {
+    let best = null, room = freeBytes(WORK);
+    try {
+      for (const v of fs.readdirSync('/Volumes')) {
+        const d = path.join('/Volumes', v), f = freeBytes(d);
+        if (f > room && f >= need) { try { fs.accessSync(d, fs.constants.W_OK); best = d; room = f; } catch {} }
+      }
+    } catch {}
+    if (!best) throw new Error(`Not enough free space: this edit needs about ${GB(need)} and this Mac has ${GB(freeBytes(WORK))} free. Free up space or connect a drive with more, then start it again.`);
+    work = path.join(best, '.a-tm-edits');
+  }
+  const dir = path.join(work, job.id);
   fs.mkdirSync(dir, { recursive: true });
   const warnings = [];
   const step = (stage, pct) => report({ stage, pct: Math.round(pct) });
@@ -219,6 +245,8 @@ export async function runEdit(job, report) {
           await run(FFMPEG, ['-y', '-i', parts.audio || parts.video, '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', cam.sound]);
           cam.pcm = path.join(dir, `cam${i}.pcm`);
           await run(FFMPEG, ['-y', '-i', cam.sound, '-ac', '1', '-ar', String(PCM_RATE), '-f', 's16le', cam.pcm]);
+          // With the HQ audio the camera's own sound is only needed for lining up (the small copy): saves ~1 GB an hour
+          if (job.audio) { fs.rmSync(cam.sound, { force: true }); cam.sound = null; }
         } catch (e) { cam.sound = cam.pcm = null; warnings.push(`${s.camera}: could not read its sound`); }
       }
       cams.push(cam);
@@ -313,11 +341,17 @@ export async function runEdit(job, report) {
       // top and bottom), never fitted inside with black bars
       const vf = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=${F},format=yuv420p`;
       const enc = hw ? ['-c:v', 'h264_videotoolbox', '-b:v', bitrate, '-allow_sw', '1'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18'];
-      if (c.cam) {
-        const camT = Math.max(0, frameAt / F - c.cam.offset);
-        await run(FFMPEG, ['-y', '-ss', camT.toFixed(3), '-i', c.cam.file, '-an', '-vf', vf, '-frames:v', String(frames), ...enc, '-r', String(F), out]);
-      } else {
-        await run(FFMPEG, ['-y', '-f', 'lavfi', '-i', `color=c=black:s=${W}x${H}:r=${F}`, '-frames:v', String(frames), ...enc, out]);
+      const sw = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18'];
+      const shot = e => c.cam
+        ? run(FFMPEG, ['-y', '-ss', Math.max(0, frameAt / F - c.cam.offset).toFixed(3), '-i', c.cam.file, '-an', '-vf', vf, '-frames:v', String(frames), ...e, '-r', String(F), out])
+        : run(FFMPEG, ['-y', '-f', 'lavfi', '-i', `color=c=black:s=${W}x${H}:r=${F}`, '-frames:v', String(frames), ...e, out]);
+      // A shot the hardware encoder fails on is made again in software; a full disk stops the edit with a clear reason
+      try { await shot(enc); }
+      catch (e) {
+        if (/no space/i.test(e.message) || freeBytes(dir) < 2e9) throw new Error(`The disk filled up while rendering (${GB(freeBytes(dir))} free). Free up space or connect a drive with more, then start it again.`);
+        if (!hw) throw new Error(`Shot ${k + 1} (${c.cam ? c.cam.camera : 'black'}): ${e.message}`);
+        try { await shot(sw); warnings.push(`Shot ${k + 1} made in software (the hardware encoder failed on it)`); }
+        catch (e2) { throw new Error(`Shot ${k + 1} (${c.cam ? c.cam.camera : 'black'}): ${e2.message}`); }
       }
       list.push(`file '${out}'`);
       frameAt = endFrame;
