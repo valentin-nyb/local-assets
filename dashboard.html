@@ -1750,6 +1750,15 @@
                 var accept = asset.type === 'MASTER' ? 'video/*' : asset.type === 'AUDIO' ? 'audio/*' : asset.type === 'SOCIAL' ? 'video/*' : 'image/*';
                 var lookupKey = asset.type === 'MASTER' ? sessionName.toUpperCase().trim() : sessionName.toUpperCase().trim() + ' // ' + asset.type;
                 var linkedMuxAsset = findLinked(lookupKey, sessionDate);
+                // Every camera of the session, and its confirmed auto edit (Edited 4K): the edit is the long form once
+                // confirmed, and an edit not confirmed yet never is (it's checked in Camera Control first)
+                var angles = asset.type === 'MASTER' ? sessionAngles(sessionName, sessionDate) : null;
+                if (angles) {
+                    var lmo = linkedMuxAsset ? parsePassthrough(linkedMuxAsset.passthrough, linkedMuxAsset.name, linkedMuxAsset.id) : null;
+                    if (angles.edit) linkedMuxAsset = angles.edit;
+                    else if (lmo && String(lmo.camera || '').toUpperCase() === 'EDIT') linkedMuxAsset = angles.cams[0] || null;
+                }
+                var isEdited = !!(angles && angles.edit && linkedMuxAsset === angles.edit);
                 // The 4K long form with the Brand Kit watermark: a copy tied to the recording ("… // 4KWM").
                 // Once its MP4 is ready it's shown, played and downloaded in place of the original (kept).
                 var wmOrig = null, wmCopy = null, wmPending = false;
@@ -1779,7 +1788,7 @@
                 // If we have a playback ID, assume downloadable even if static_renditions not confirmed ready
                 var dlFile = srReady ? srReady.name : (pid && (srStatus === 'ready' || !srStatus)) ? (isAudioAsset ? 'audio.m4a' : 'highest.mp4') : null;
                 var dlExt = srReady ? srReady.ext : (isAudioAsset ? 'm4a' : 'mp4');
-                var linkedLabel = wmCopy && !wmPending ? 'IN VAULT — WATERMARKED' : macJob ? (macJob.state === 'failed' ? 'IN VAULT — MAC RENDER FAILED: ' + String(macJob.error || '').toUpperCase().slice(0, 80) : macJob.state === 'rendering' ? 'IN VAULT — ' + (macJob.progress >= 90 ? 'UPLOADING FROM ' : 'RENDERING ON ') + String(macJob.by || 'A MAC').toUpperCase() + ' · ' + (macJob.progress || 0) + '%' : 'IN VAULT — WAITING FOR a™ ON A MAC' + (macJob.kind === 'sound' ? ' (ADDING THE DECKS SOUND)' : '')) : wmPending ? 'IN VAULT — WATERMARKING…' : isLinked && !pid ? 'IN VAULT — PROCESSING' : (srReady || srStatus === 'ready') ? 'IN VAULT — UPLOADED' : (srFiles.some(function(f){ return f.status === 'preparing'; }) || srStatus === 'preparing') ? (isAudioAsset ? 'IN VAULT — READY TO PLAY · DOWNLOAD PREPARING (A FEW MINUTES)' : 'IN VAULT — READY TO STREAM · MP4 PREPARING') : 'IN VAULT — UPLOADED';
+                var linkedLabel = isEdited && !wmCopy && !macJob ? 'IN VAULT — EDITED 4K · ' + angles.cams.length + ' ANGLES' : wmCopy && !wmPending ? 'IN VAULT — WATERMARKED' : macJob ? (macJob.state === 'failed' ? 'IN VAULT — MAC RENDER FAILED: ' + String(macJob.error || '').toUpperCase().slice(0, 80) : macJob.state === 'rendering' ? 'IN VAULT — ' + (macJob.progress >= 90 ? 'UPLOADING FROM ' : 'RENDERING ON ') + String(macJob.by || 'A MAC').toUpperCase() + ' · ' + (macJob.progress || 0) + '%' : 'IN VAULT — WAITING FOR a™ ON A MAC' + (macJob.kind === 'sound' ? ' (ADDING THE DECKS SOUND)' : '')) : wmPending ? 'IN VAULT — WATERMARKING…' : isLinked && !pid ? 'IN VAULT — PROCESSING' : (srReady || srStatus === 'ready') ? 'IN VAULT — UPLOADED' : (srFiles.some(function(f){ return f.status === 'preparing'; }) || srStatus === 'preparing') ? (isAudioAsset ? 'IN VAULT — READY TO PLAY · DOWNLOAD PREPARING (A FEW MINUTES)' : 'IN VAULT — READY TO STREAM · MP4 PREPARING') : 'IN VAULT — UPLOADED';
                 var html = '';
                 if (isLinked) {
                     var safeLabel = jsq(asset.label);
@@ -1878,7 +1887,50 @@
                     html += '</div>';
                     html += '</div>';
                 }
+                if (angles && isLinked) html += angleRows(angles, uid, sessionName, sessionDate);
                 return html;
+            }
+
+            // A session's camera recordings (each angle), main camera first, and its confirmed auto edit
+            function sessionAngles(sessionName, sessionDate) {
+                var UP = String(sessionName).toUpperCase().trim(), NOT = ['AUDIO', 'SOCIAL', 'SOCIALRAW', 'THUMB'];
+                var cams = [], edit = null;
+                muxAssets.forEach(function (a) {
+                    var o = null; try { o = JSON.parse(a.passthrough || ''); } catch (_) {}
+                    if (!o || typeof o !== 'object' || String(o.artist || '').toUpperCase().trim() !== UP || !dateMatches(a, sessionDate)) return;
+                    var cam = String(o.camera || 'MASTER').toUpperCase().trim();
+                    if (NOT.indexOf(cam) >= 0 || a.status === 'errored') return;
+                    if (a.tracks && a.tracks.length && !a.tracks.some(function (t) { return t.type === 'video'; })) return;
+                    if (cam === 'EDIT') { if (o.accepted === true && (!edit || Number(a.created_at) > Number(edit.created_at))) edit = a; return; }
+                    a._angle = cam; cams.push(a);
+                });
+                cams.sort(function (x, y) { return (x._angle === 'MASTER' ? 0 : 1) - (y._angle === 'MASTER' ? 0 : 1) || x._angle.localeCompare(y._angle) || Number(x.created_at) - Number(y.created_at); });
+                return { cams: cams, edit: edit };
+            }
+
+            // Under the 4K long form: Edited 4K (the confirmed auto edit), then every angle the cameras recorded
+            function angleRows(angles, uid, sessionName, sessionDate) {
+                var list = (angles.edit ? [{ a: angles.edit, label: 'Edited 4K', sub: 'AUTO EDIT · CONFIRMED · ' + angles.cams.length + ' ANGLES' }] : [])
+                    .concat(angles.cams.map(function (a) { return { a: a, label: a._angle === 'MASTER' ? 'Main camera' : a._angle, sub: 'ANGLE' }; }));
+                if (list.length < 2) return '';
+                return list.map(function (x, i) {
+                    var a = x.a, pid = a.playback_ids && a.playback_ids[0] ? a.playback_ids[0].id : null;
+                    var files = (a.static_renditions && a.static_renditions.files) || [], ready = files.filter(function (f) { return f.status === 'ready'; })[0];
+                    var srs = a.static_renditions ? a.static_renditions.status : null;
+                    var dl = ready ? ready.name : pid && (srs === 'ready' || !srs) ? 'highest.mp4' : null, ext = ready ? ready.ext : 'mp4';
+                    var mins = Math.round((Number(a.duration) || 0) / 60), label = jsq(sessionName + ' ' + x.label);
+                    var h = '<div class="p-3 pl-24 flex items-center justify-between hover:bg-white/[0.03] transition-all" id="row-' + uid + '-ang' + i + '" style="border-left: 2px solid var(--la-accent);">';
+                    h += '<div class="min-w-0"><p class="text-[10px] font-bold text-zinc-300 uppercase">' + escHtml(x.label) + '</p>';
+                    h += '<p class="text-[8px] font-mono text-primary uppercase">' + x.sub + (mins ? ' · ' + mins + ' MIN' : '') + (a.status !== 'ready' ? ' · PROCESSING' : '') + '</p></div>';
+                    h += '<div class="flex items-center gap-2 shrink-0">';
+                    if (pid && dl && a.status === 'ready') {
+                        h += '<button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-primary/10 transition-colors" title="Download" onclick="singleZipDownload(\'' + pid + '\', \'' + dl + '\', \'' + ext + '\', \'' + label + '\', \'' + jsq(sessionName) + '\', \'' + jsq(sessionDate) + '\', this)"><iconify-icon icon="solar:download-minimalistic-linear" class="text-primary"></iconify-icon></button>';
+                    }
+                    if (pid && a.status === 'ready') {
+                        h += '<button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-primary/10 transition-colors" title="Play" onclick="laOpenPage(\'/player.html?v=' + pid + (dl ? '&f=' + dl : '') + '&title=\' + encodeURIComponent(\'' + label + '\'), \'_blank\')"><iconify-icon icon="solar:play-linear" class="text-primary"></iconify-icon></button>';
+                    }
+                    return h + '</div></div>';
+                }).join('');
             }
 
             function buildSocialStrip(sessionName, sessionDate) {
