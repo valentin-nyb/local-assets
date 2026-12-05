@@ -1894,23 +1894,31 @@
             // A session's camera recordings (each angle), main camera first, and its confirmed auto edit
             function sessionAngles(sessionName, sessionDate) {
                 var UP = String(sessionName).toUpperCase().trim(), NOT = ['AUDIO', 'SOCIAL', 'SOCIALRAW', 'THUMB'];
-                var cams = [], edit = null;
+                var cams = [], edit = null, draft = null;
                 muxAssets.forEach(function (a) {
                     var o = null; try { o = JSON.parse(a.passthrough || ''); } catch (_) {}
                     if (!o || typeof o !== 'object' || String(o.artist || '').toUpperCase().trim() !== UP || !dateMatches(a, sessionDate)) return;
                     var cam = String(o.camera || 'MASTER').toUpperCase().trim();
                     if (NOT.indexOf(cam) >= 0 || a.status === 'errored') return;
                     if (a.tracks && a.tracks.length && !a.tracks.some(function (t) { return t.type === 'video'; })) return;
-                    if (cam === 'EDIT') { if (o.accepted === true && (!edit || Number(a.created_at) > Number(edit.created_at))) edit = a; return; }
+                    // The confirmed auto edit; and the newest one not confirmed yet (being processed, or waiting to be confirmed)
+                    if (cam === 'EDIT') {
+                        if (o.accepted === true) { if (!edit || Number(a.created_at) > Number(edit.created_at)) edit = a; }
+                        else if (!draft || Number(a.created_at) > Number(draft.created_at)) draft = a;
+                        return;
+                    }
                     a._angle = cam; cams.push(a);
                 });
                 cams.sort(function (x, y) { return (x._angle === 'MASTER' ? 0 : 1) - (y._angle === 'MASTER' ? 0 : 1) || x._angle.localeCompare(y._angle) || Number(x.created_at) - Number(y.created_at); });
-                return { cams: cams, edit: edit };
+                if (draft && edit && Number(draft.created_at) < Number(edit.created_at)) draft = null;
+                return { cams: cams, edit: edit, draft: draft };
             }
 
             // Under the 4K long form: Edited 4K (the confirmed auto edit), then every angle the cameras recorded
             function angleRows(angles, uid, sessionName, sessionDate) {
-                var list = (angles.edit ? [{ a: angles.edit, label: 'Edited 4K', sub: 'AUTO EDIT · CONFIRMED · ' + angles.cams.length + ' ANGLES' }] : [])
+                var n = angles.cams.length + ' ANGLES';
+                var list = (angles.edit ? [{ a: angles.edit, label: 'Edited 4K', sub: 'AUTO EDIT · CONFIRMED · ' + n }] : [])
+                    .concat(angles.draft ? [{ a: angles.draft, label: 'Edited 4K', draft: true, sub: 'AUTO EDIT · DECKS SOUND · ' + n + (angles.draft.status === 'ready' ? ' · NOT CONFIRMED' : '') }] : [])
                     .concat(angles.cams.map(function (a) { return { a: a, label: a._angle === 'MASTER' ? 'Main camera' : a._angle, sub: 'ANGLE' }; }));
                 if (list.length < 2) return '';
                 return list.map(function (x, i) {
@@ -1923,6 +1931,11 @@
                     h += '<div class="min-w-0"><p class="text-[10px] font-bold text-zinc-300 uppercase">' + escHtml(x.label) + '</p>';
                     h += '<p class="text-[8px] font-mono text-primary uppercase">' + x.sub + (mins ? ' · ' + mins + ' MIN' : '') + (a.status !== 'ready' ? ' · PROCESSING' : '') + '</p></div>';
                     h += '<div class="flex items-center gap-2 shrink-0">';
+                    if (x.draft && a.status !== 'ready') _clipsProcessing = true;
+                    // Confirm it: it becomes the session's long form (and the clips and thumbnails follow)
+                    if (x.draft && a.status === 'ready') {
+                        h += '<button class="px-3 h-8 rounded-full border border-primary text-primary text-[10px] font-bold uppercase hover:bg-primary/10 transition-colors" onclick="confirmAutoEdit(\'' + jsq(sessionName) + '\', \'' + jsq(sessionDate) + '\', this)">Confirm edit</button>';
+                    }
                     if (pid && dl && a.status === 'ready') {
                         h += '<button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-primary/10 transition-colors" title="Download" onclick="singleZipDownload(\'' + pid + '\', \'' + dl + '\', \'' + ext + '\', \'' + label + '\', \'' + jsq(sessionName) + '\', \'' + jsq(sessionDate) + '\', this)"><iconify-icon icon="solar:download-minimalistic-linear" class="text-primary"></iconify-icon></button>';
                     }
@@ -1932,6 +1945,15 @@
                     return h + '</div></div>';
                 }).join('');
             }
+
+            window.confirmAutoEdit = async function (artist, date, btn) {
+                btn.disabled = true;
+                try {
+                    var r = await laFetch('/api/multicam', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'accept', artist: String(artist).toUpperCase().trim(), date: date }) });
+                    var d = await r.json().catch(function () { return {}; }); if (!r.ok) throw new Error(d.error || r.status);
+                    laToast('Edit confirmed: it\u2019s this session\u2019s long form'); fetchRecentUploads();
+                } catch (e) { laAlert('Could not confirm the edit: ' + e.message, { tone: 'error' }); btn.disabled = false; }
+            };
 
             function buildSocialStrip(sessionName, sessionDate) {
                 var name = sessionName.toUpperCase().trim();
