@@ -119,7 +119,7 @@ export function startRelay({ auth, base = 'https://local-assets.com', version = 
     try {
       const h = await headers();
       if (!h) return;
-      const r = await fetch(base + '/api/camera-relay', { method: 'POST', headers: h, body: JSON.stringify({ version, reachable: [...reachable], render: canRender, djlink: dj ? dj.status() : undefined }), signal: AbortSignal.timeout(10000) });
+      const r = await fetch(base + '/api/camera-relay', { method: 'POST', headers: h, body: JSON.stringify({ version, reachable: [...reachable], render: canRender, editing: editing || '', djlink: dj ? dj.status() : undefined }), signal: AbortSignal.timeout(10000) });
       if (r.ok) {
         const d = await r.json().catch(() => ({}));
         if (remoteOnly) remote = !!d.remote;
@@ -129,8 +129,9 @@ export function startRelay({ auth, base = 'https://local-assets.com', version = 
     } catch (e) { /* the poll loop reports connection problems */ }
   }
 
-  // One edit at a time; the camera commands keep flowing while it renders
-  let editing = false;
+  // One edit at a time; the camera commands keep flowing while it renders. The heartbeat says which edit
+  // this Mac is on, so the platform can tell a long silent step (a big download) from a™ having stopped.
+  let editing = '';
   async function editLoop() {
     if (!multicam || !canRender || editing || stopped) return;
     try {
@@ -140,20 +141,24 @@ export function startRelay({ auth, base = 'https://local-assets.com', version = 
       if (!r.ok) return;
       const { job } = await r.json();
       if (!job) return;
-      editing = true;
+      editing = job.id;
       log('multi-camera edit', job.artist, job.date, '-', job.sources.length, 'cameras');
-      let lastSent = 0;
+      let lastSent = 0, last = {};
       const report = async body => {
         const now = Date.now();
+        if (!body.status) last = body;
         if (!body.status && now - lastSent < 10000) return;
         lastSent = now;
         const hh = await headers() || h;
         return fetch(base + '/api/camera-relay?job=1', { method: 'POST', headers: hh, body: JSON.stringify({ id: job.id, status: 'running', ...body }), signal: AbortSignal.timeout(15000) }).catch(() => {});
       };
+      // Steps that take long without progress (downloading a long 4K camera) still report every 2 minutes
+      const keep = setInterval(() => { if (Date.now() - lastSent > 110e3) { lastSent = 0; report(last); } }, 120e3);
       try { await multicam.runEdit(job, report); log('multi-camera edit uploaded'); }
       catch (e) { log('multi-camera edit failed:', e.message); await report({ status: 'failed', stage: 'Failed', pct: 0, message: e.message }); }
+      finally { clearInterval(keep); }
     } catch (e) { /* the poll loop reports connection problems */ }
-    finally { editing = false; }
+    finally { editing = ''; }
   }
 
   async function loop() {

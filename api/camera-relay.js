@@ -72,7 +72,8 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
       const reach = Array.isArray(body.reachable) ? body.reachable.map(String).slice(0, 32) : [];
-      await redis.set(seenKey(slug), JSON.stringify({ at: now, version: String(body.version || '').slice(0, 20), reachable: reach, render: !!body.render, app: !!app }), { EX: 3600 });
+      await redis.set(seenKey(slug), JSON.stringify({ at: now, version: String(body.version || '').slice(0, 20), reachable: reach, render: !!body.render, app: !!app,
+        ...(typeof body.editing === 'string' ? { editing: /^[a-f0-9]{16}$/.test(body.editing) ? body.editing : '' } : {}) }), { EX: 3600 });
       // Whether the account has network cameras to steer (OBSBOT with an address): a™ only waits for
       // camera commands then, so a Mac without them doesn't hold a connection open all day
       let cams = []; try { cams = JSON.parse(await redis.get(`cameras:${slug}`) || '[]'); } catch (_) {}

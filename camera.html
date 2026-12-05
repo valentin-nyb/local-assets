@@ -2027,6 +2027,8 @@
                 var body = document.getElementById('mc-body'), start = document.getElementById('mc-start');
                 if (!body || document.getElementById('cam-dialog').classList.contains('hidden')) { clearTimeout(timer); return; }
                 var j = d.job;
+                // Uploaded and being processed: done, whatever the last report said
+                if ((d.editPending || d.edit) && (!j || (j.status === 'failed' && /stopped working/.test(j.message || '')))) j = { status: 'done', stage: d.edit ? 'Finished' : 'Uploaded. local / assets\u2122 is processing the edit', pct: 100, warnings: [] };
                 var html = '<p class="cam-dialog-note" style="margin:0 0 12px">' + esc(date) + ' · every camera is another angle of the same set, cut on the music\'s phrases and lined up with the ' + (d.audio ? 'decks\' HQ sound' : 'main camera\'s sound') + '.</p>' +
                     '<ul class="mc-list">' + d.cameras.map(function(c) { return '<li>' + esc(c.camera) + '<span>' + mins(c.duration) + (c.main ? ' · main' : '') + '</span></li>'; }).join('') +
                     '<li>Decks<span>' + (d.audio ? 'HQ sound ready' : 'none · the main camera\'s sound is used') + '</span></li></ul>';
@@ -2041,7 +2043,8 @@
                         '<div class="mc-prog"><i style="width:' + (j.status === 'done' ? 100 : j.pct) + '%"></i></div>' +
                         (j.warnings && j.warnings.length ? '<p class="cam-dialog-note" style="margin-top:8px">' + j.warnings.map(function(w) { return esc(laBrand(w)); }).join('<br>') + '</p>' : '') +
                         (j.status === 'queued' ? '<p class="cam-dialog-note" style="margin-top:8px">' + mac + '</p>' : '') +
-                        (j.status === 'done' ? '<p class="cam-dialog-note" style="margin-top:8px">Watch it, then confirm it: it becomes this session\'s long form in Upload Asset, and the vertical clips and thumbnails follow.</p>' : '');
+                        (j.status === 'done' && !d.edit ? '<p class="cam-dialog-note" style="margin-top:8px">A long 4K edit takes a while to process. Confirm it here when it\u2019s ready.</p>' : '') +
+                        (j.status === 'done' && d.edit ? '<p class="cam-dialog-note" style="margin-top:8px">Watch it, then confirm it: it becomes this session\'s long form in Upload Asset, and the vertical clips and thumbnails follow.</p>' : '');
                 } else {
                     html += (j && j.status === 'failed' ? '<p class="cam-form-error" style="display:block;margin-top:12px">Last try failed: ' + esc(laBrand(j.message || j.stage)) + '</p>' : '') +
                         '<p class="cam-dialog-note" style="margin-top:12px">Rendered in full quality by a™ on the venue\'s Mac. ' + mac + '</p>';
@@ -2063,7 +2066,8 @@
                 }
                 if (d.edit && d.edit.accepted) body.insertAdjacentHTML('beforeend', '<p class="cam-dialog-note" style="margin-top:8px">Confirmed: it\u2019s this session\u2019s long form in Upload Asset.</p>');
                 clearTimeout(timer);
-                if (j && ['queued', 'running'].indexOf(j.status) >= 0) timer = setTimeout(refresh, 8000);
+                // Busy: every 8 s. Otherwise every 30 s while it's open, so a late result (a finished upload, processing done) shows
+                timer = setTimeout(refresh, j && ['queued', 'running'].indexOf(j.status) >= 0 ? 8000 : 30000);
             }
             async function refresh() {
                 try { var r = await laFetch('/api/multicam' + q), d = await r.json(); if (!r.ok) throw new Error(d.error || r.status); show(d); }

@@ -74,9 +74,12 @@ export function sessionSources(assets, artist, date) {
   const edits = ready.filter(a => { const o = ptOf(a); return o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date && String(o.camera || '').toUpperCase() === 'EDIT'; })
     .sort((a, b) => Number(b.created_at) - Number(a.created_at));
   const edit = edits[0];
+  // An edit a™ has uploaded that is still being processed (a long 4K edit takes a while): it's done, not failed
+  const pending = assets.some(a => { const o = ptOf(a); return a.status === 'preparing' && o && String(o.artist || '').toUpperCase().trim() === artist && o.date === date
+    && String(o.camera || '').toUpperCase() === 'EDIT' && (!edit || Number(a.created_at) > Number(edit.created_at)); });
   if (cams.length) { const m = cams.find(c => c.camera === 'MASTER') || cams[0]; cams.forEach(c => { c.main = c === m; }); }
   cams.forEach(c => { delete c.created; });
-  return { cams, audio: audio ? { id: audio.id, pid: audio.pid, duration: audio.duration, recStart: audio.recStart, segs: audio.segs } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id, accepted: ptOf(edit).accepted === true } : null };
+  return { cams, audio: audio ? { id: audio.id, pid: audio.pid, duration: audio.duration, recStart: audio.recStart, segs: audio.segs } : null, edit: edit ? { id: edit.id, pid: edit.playback_ids[0].id, accepted: ptOf(edit).accepted === true } : null, editPending: pending };
 }
 
 // Sessions filmed by two or more cameras, any quality (long forms of the same artist and date, and so the same
@@ -113,11 +116,16 @@ export function readySessions(assets, limit = 6) {
     .map(({ at, ...g }) => g);
 }
 
-// An edit the Mac stopped reporting on (a™ closed, the Mac asleep or offline): it reports every few seconds
-// while it works, so after 10 minutes of silence the edit counts as failed and can be started again
-const STALE_MS = 10 * 60e3;
-export function settleStale(job) {
-  if (job && job.status === 'running' && Date.now() - (job.updatedAt || 0) > STALE_MS)
+// An edit the Mac stopped working on (a™ closed, the Mac asleep or offline). Some steps report nothing for a
+// long time (downloading an 81-minute 4K camera), so while a™ is online the edit keeps running (up to 6 hours);
+// once a™ is gone, 10 minutes without a report counts as failed and it can be started again. Only worked out
+// when read, never saved: a™'s own report (done or failed) always has the last word.
+const STALE_MS = 10 * 60e3, MAX_SILENT_MS = 6 * 3600e3;
+export function settleStale(job, seen) {
+  const silent = Date.now() - ((job && job.updatedAt) || 0), online = !!seen && Date.now() - seen.at < 120e3;
+  // a™ 1.1.12+ says which edit it's on; older versions only that they're online
+  const working = online && (typeof seen.editing === 'string' ? seen.editing === job?.id : true);
+  if (job && job.status === 'running' && silent > STALE_MS && (!working || silent > MAX_SILENT_MS))
     Object.assign(job, { status: 'failed', stage: 'Failed', message: 'The Mac stopped working on the edit (a™ was closed, or the Mac went to sleep or offline). Start it again.' });
   return job;
 }
@@ -143,7 +151,8 @@ export async function startMulticam(r, slug, auth, artist, date, src, { title = 
   if (src.cams.length < 2) return { status: 400, error: 'A multi-camera edit needs at least two camera recordings of this session' };
   if (!src.audio && !src.cams.some(c => c.hasAudio)) return { status: 400, error: 'Upload the HQ audio from the DJ\'s console for this session first' };
   const prevId = await r.get(sessionKey(slug, artist, date));
-  const prev = settleStale(prevId ? JSON.parse(await r.hGet(jobsKey(slug), prevId) || 'null') : null);
+  const seen = JSON.parse(await r.get(seenKey(slug)) || 'null');
+  const prev = settleStale(prevId ? JSON.parse(await r.hGet(jobsKey(slug), prevId) || 'null') : null, seen);
   if (prev && !['done', 'failed'].includes(prev.status)) return { status: 409, error: 'The edit is already ' + prev.status };
   const upload = async (camera, extra) => {
     const up = await fetch('https://api.mux.com/video/v1/uploads', {
@@ -184,9 +193,10 @@ export default async function handler(req, res) {
       const out = await withRedis(async r => {
         const allowed = await canMulticam(r, slug);
         const meta = groups.length ? await r.hGetAll(`session_meta:${slug}`).catch(() => ({})) : {};
+        const seen = JSON.parse(await r.get(seenKey(slug)) || 'null');
         return { allowed, sessions: await Promise.all(groups.map(async g => {
           const jobId = await r.get(sessionKey(slug, g.artist, g.date));
-          const job = jobId ? settleStale(JSON.parse(await r.hGet(jobsKey(slug), jobId) || 'null')) : null;
+          const job = jobId ? settleStale(JSON.parse(await r.hGet(jobsKey(slug), jobId) || 'null'), seen) : null;
           let m = {}; try { m = JSON.parse(meta[`${g.artist}|${g.date}`] || '{}'); } catch {}
           return { ...g, title: m.title || '', job: job ? { status: job.status, pct: job.pct, stage: job.stage } : null };
         })) };
@@ -209,8 +219,7 @@ export default async function handler(req, res) {
       const allowed = await canMulticam(r, slug);
       const relay = { online: !!seen && Date.now() - seen.at < 120e3, canRender: !!seen?.render, version: seen?.version || null };
       const jobId = await r.get(sessionKey(slug, artist, date));
-      let job = jobId ? JSON.parse(await r.hGet(jobsKey(slug), jobId) || 'null') : null;
-      if (job && job.status === 'running' && settleStale(job).status === 'failed') await r.hSet(jobsKey(slug), job.id, JSON.stringify(job));
+      let job = jobId ? settleStale(JSON.parse(await r.hGet(jobsKey(slug), jobId) || 'null'), seen) : null;
 
       // The client accepts the finished edit: it becomes the session's long form (Upload Asset) and leaves the list
       if (req.method === 'POST' && body.action === 'accept') {
@@ -232,7 +241,7 @@ export default async function handler(req, res) {
     });
     if (out.error) return res.status(out.status).json({ error: out.error });
     const job = out.job ? { id: out.job.id, status: out.job.status, stage: out.job.stage, pct: out.job.pct, message: out.job.message || '', updatedAt: out.job.updatedAt, warnings: out.job.warnings || [] } : null;
-    return res.status(200).json({ cameras: src.cams.map(c => ({ camera: c.camera, duration: c.duration, hasAudio: c.hasAudio, main: c.main })), audio: !!src.audio, edit: src.edit, relay: out.relay, job, allowed: out.allowed });
+    return res.status(200).json({ cameras: src.cams.map(c => ({ camera: c.camera, duration: c.duration, hasAudio: c.hasAudio, main: c.main })), audio: !!src.audio, edit: src.edit, editPending: !!src.editPending, relay: out.relay, job, allowed: out.allowed });
   } catch (e) {
     console.error('[multicam]', slug, e.message);
     return res.status(500).json({ error: 'Could not check this session' });
