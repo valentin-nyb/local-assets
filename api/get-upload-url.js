@@ -94,6 +94,9 @@ export default async function handler(req, res) {
           ...(isAudio ? {} : { max_resolution_tier: await maxResolution(session?.venueSlug) }),
         },
         cors_origin: 'https://local-assets.com',
+        // A long set filmed on a phone (several GB) can take over an hour to go up, and it carries on later
+        // into the same link when the page was closed: valid for a day (Mux's default is one hour)
+        timeout: 86400,
       }),
     });
 

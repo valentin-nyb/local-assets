@@ -119,8 +119,10 @@
 
     // ── Up to Cloud Storage as this camera's angle of the session (in 32 MB parts, so a dropped part is resent) ──
     var PART = 32 * 1024 * 1024;
+    // The set going up now: its state and progress live here (the list is read from the device's storage)
+    var live = {};
     function uploadAll() {
-        if (st.uploading) return Promise.resolve();
+        if (st.uploading) { if (window.laToast) laToast('Already uploading: keep this page open'); return Promise.resolve(); }
         st.uploading = true;
         return allSets().then(function(sets) {
             var next = sets.filter(function(s) { return s.state === 'ready' || s.state === 'failed'; }).sort(function(a, b) { return a.startedAt - b.startedAt; });
@@ -132,7 +134,7 @@
         return new Promise(function(ok, bad) {
             var x = new XMLHttpRequest(); x.open('PUT', url);
             x.setRequestHeader('Content-Range', 'bytes ' + from + '-' + (to - 1) + '/' + total);
-            x.upload.onprogress = function(e) { if (e.lengthComputable) { s.progress = Math.round((from + e.loaded) / total * 100); render(); } };
+            x.upload.onprogress = function(e) { if (e.lengthComputable) { s.progress = Math.round((from + e.loaded) / total * 100); live[s.id] = { state: 'uploading', progress: s.progress }; renderSoon(); } };
             x.onload = function() { (x.status >= 200 && x.status < 300) || x.status === 308 ? ok(to) : bad(new Error('upload failed (' + x.status + ')')); };
             x.onerror = function() { bad(new Error('the connection dropped')); };
             x.send(file.slice(from, to));
@@ -140,27 +142,37 @@
     }
     function uploadOne(s) {
         if (!s.artist) { s.state = 'failed'; s.error = 'No artist for this recording'; return putSet(s).then(render); }
-        s.state = 'uploading'; s.progress = 0; render();
+        s.state = 'uploading'; s.progress = s.progress || 0; live[s.id] = { state: 'uploading', progress: s.progress }; render();
         return chunksOf(s.id).then(function(chunks) {
             chunks.sort(function(a, b) { return a.at - b.at; });
             if (!chunks.length) return dropSet(s.id);
             var file = new Blob(chunks.map(function(c) { return c.blob; }), { type: (s.mime || 'video/mp4').split(';')[0] });
-            return laFetch('/api/get-upload-url', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ artist: s.artist, date: s.date, camera: s.camera || 'MASTER', at: s.startedAt }) })
-                .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { if (!r.ok || !d.url) throw new Error(d.error || 'could not start the upload (' + r.status + ')'); return d; }); })
+            var total = file.size;
+            // Carried on into the same upload link from the last part that went up (kept on the device), so a
+            // closed page or a dropped connection never starts a long set again from 0
+            var resume = s.upUrl && s.upSize === total && s.upAt && Date.now() - s.upAt < 20 * 3600e3 ? Promise.resolve({ url: s.upUrl, from: s.sent || 0 }) : null;
+            var fresh = function() {
+                return laFetch('/api/get-upload-url', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ artist: s.artist, date: s.date, camera: s.camera || 'MASTER', at: s.startedAt }) })
+                    .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { if (!r.ok || !d.url) throw new Error(d.error || 'could not start the upload (' + r.status + ')'); return d; }); })
+                    .then(function(d) { s.upUrl = d.url; s.upSize = total; s.upAt = Date.now(); s.sent = 0; return putSet(s).then(function() { return { url: d.url, from: 0 }; }); });
+            };
+            return (resume || fresh())
                 .then(function(d) {
-                    var total = file.size, tries = 0;
+                    var tries = 0, first = !!resume;
                     var go = function(from) {
                         if (from >= total) return;
-                        return putPart(d.url, file, from, total, s).then(go, function(e) {
+                        return putPart(d.url, file, from, total, s).then(function(to) { first = false; tries = 0; s.sent = to; return putSet(s).then(function() { return go(to); }); }, function(e) {
+                            // The saved link no longer takes parts (expired, or already finished): start a new one
+                            if (first && resume) { first = false; return fresh().then(function(n) { d = n; return go(0); }); }
                             if (++tries > 5) throw e;
                             return new Promise(function(r) { setTimeout(r, 3000 * tries); }).then(function() { return go(from); });
                         });
                     };
-                    return go(0);
+                    return go(d.from || 0);
                 })
-                .then(function() { if (window.laToast) laToast(s.artist + ': ' + (s.camera || 'camera') + ' uploaded'); return dropSet(s.id); });
-        }).catch(function(e) { s.state = 'failed'; s.error = e.message || String(e); return putSet(s); }).then(render);
+                .then(function() { delete live[s.id]; if (window.laToast) laToast(s.artist + ': ' + (s.camera || 'camera') + ' uploaded'); return dropSet(s.id); });
+        }).catch(function(e) { delete live[s.id]; s.state = 'failed'; s.error = e.message || String(e); return putSet(s); }).then(render);
     }
 
     // ── Following the venue calendar, and sessions ──
@@ -255,6 +267,8 @@
     function status(msg, bad) { lastMsg = msg ? (bad ? '<span class="cr-err">' + esc(msg) + '</span>' : esc(msg)) : ''; render(); }
     function fmtLen(ms) { var s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); }
     function fmtSize(b) { return b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB'; }
+    var _rs = 0;
+    function renderSoon() { if (!_rs) _rs = setTimeout(function() { _rs = 0; render(); }, 700); }
     function render() {
         if (st.seg) {
             if (!bar) { bar = document.createElement('div'); bar.className = 'cr-bar'; document.body.appendChild(bar); bar.addEventListener('click', function(e) { if (e.target.closest('[data-cr-open]')) open(st.slot); if (e.target.closest('[data-cr-stop]')) disarm(); }); }
@@ -264,7 +278,8 @@
         if (!body) return;
         var v = body.querySelector('video.cr-preview'); if (v && st.stream && v.srcObject !== st.stream) { v.srcObject = st.stream; v.play().catch(function() {}); }
         allSets().then(function(sets) {
-            var waiting = sets.filter(function(s) { return !st.seg || s.id !== st.seg.id; });
+            var waiting = sets.filter(function(s) { return !st.seg || s.id !== st.seg.id; })
+                .map(function(s) { return live[s.id] ? Object.assign({}, s, live[s.id]) : s; });
             var cal = st.cal || {}, cur = cal.current, next = (cal.upcoming || [])[0];
             var when = cur ? 'On now: ' + esc(cur.artist) + ', until ' + clock(cur.endedAt || cur.end) : next ? 'Next: ' + esc(next.artist) + ', ' + new Date(next.start).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' }) + ' ' + clock(next.start) : '';
             var el = body.querySelector('[data-cr-state]');
