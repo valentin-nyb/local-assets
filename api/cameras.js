@@ -272,10 +272,31 @@ export default async function handler(req, res) {
         await redis.set(`cam_sched:${stream.id}`, 'enabled');
         await redis.set(managedKey(stream.id), '1');
         if (body.main === true && kind !== 'audio') { cams.forEach(c => { c.main = false; }); cam.main = true; }
+        // A session recording now (Create a session / Record now): a camera added during it joins it from this
+        // moment, under the same artist and details, and is stopped and saved with it (it's another angle of the
+        // auto edit). A calendar set takes in a new camera that follows it by itself (api/camera-schedule.js).
+        let joined = null;
+        const others = cams.filter(c => c.streamId);
+        const since = await Promise.all(others.map(c => redis.get(manualKey(c.streamId))));
+        const lead = others.find((c, i) => Number(since[i]) > 0);
+        if (lead) {
+          Object.assign(cam, { artist: lead.artist || cam.artist, stageTitle: lead.stageTitle || '', stageVenue: lead.stageVenue || '', stageLabel: lead.stageLabel || '', stageDate: lead.stageDate || '', autoClips: lead.autoClips !== false });
+          joined = cam.artist || '';
+        }
         cams.push(cam);
         await redis.set(key(slug), JSON.stringify(cams));
         await redis.hSet(STREAM_MAP, cam.streamId, slug);
-        return res.status(200).json({ camera: cam });
+        if (lead) {
+          const now = Date.now(), ttl = await redis.ttl(manualKey(lead.streamId));
+          await redis.set(manualKey(stream.id), String(now), { EX: ttl > 60 ? ttl : 8 * 3600 });
+          await openSession(redis, session.muxAuth, stream.id);
+          // An iPad or phone filming here (Film here) or recording the decks starts at once, under the session
+          let cmd = null; try { cmd = JSON.parse(await redis.get(deckCmdKey(slug, lead.id)) || 'null'); } catch {}
+          const date = cmd?.op === 'start' && cmd.date ? cmd.date : (lead.stageDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(now)));
+          await redis.set(deckCmdKey(slug, cam.id), JSON.stringify({ op: 'start', at: now, artist: cam.artist, date }), { EX: 12 * 3600 });
+          console.log('[cameras]', slug, cam.name, 'added during the session', cam.artist, '- recording from now');
+        }
+        return res.status(200).json({ camera: cam, joined });
       });
     }
 

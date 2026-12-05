@@ -3046,7 +3046,8 @@
                             await window.laApp.mac.link({ venue: macVenue(), slotId: d.camera.id, slotName: d.camera.name, kind: linkKind, video: linkKind === 'camera' ? macVid : '', audio: linkKind === 'camera' ? macAud : mixer, key: conn.streamKey, frame: conn.frame });
                         }
                         _camKey = ''; await loadCameras();
-                        if (c || linkKind) { closeCamDialog(); if (linkKind) laToast(d.camera.name + ' is linked to this Mac. It records with the calendar, or press Create a session.'); }
+                        if (d.joined != null) laToast(d.camera.name + ' joined the session' + (d.joined ? ' (' + d.joined + ')' : '') + ': it records from now on, as another angle.');
+                        if (c || linkKind) { closeCamDialog(); if (linkKind && d.joined == null) laToast(d.camera.name + ' is linked to this Mac. It records with the calendar, or press Create a session.'); }
                         else if (k === 'audio' && form.hereRec && form.hereRec.checked && window.laDeckRec) window.laDeckRec.open(d.camera);
                         else openStreamSetup(d.camera);
                     })
