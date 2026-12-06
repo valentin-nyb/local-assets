@@ -131,7 +131,9 @@ function tapSession() {
     if (!tap) return
     if (what === 'pcm') { feed(tap, a); for (const f of tap.followers || []) feed(f, a); return }
     if (what === 'ready') { tap.rate = Number(a) || 48000; tap.label = String(b || ''); if (tap.onReady) tap.onReady() }
-    if (what === 'fail') { log('sound capture: ' + a); if (tap.onFail) tap.onFail(); else if (tap.out) tap.lost = true }
+    // A capture that failed is never used again: it used to be kept when it failed between two tries (the stream
+    // reconnecting), and every later recording reused the dead capture and sent silence for hours
+    if (what === 'fail') { log('sound capture: ' + a); if (tap.onFail) tap.onFail(); else loseTap(tap) }
   })
   return tapSes
 }
@@ -145,7 +147,7 @@ function openTap(name) {
     const timer = setTimeout(() => { log('sound capture: no sound from ' + name + ' within 8 s'); done(false) }, 8000)
     tap.onReady = () => done(true)
     tap.onFail = () => done(false)
-    win.webContents.on('render-process-gone', () => { if (tap.onFail) tap.onFail(); else tap.lost = true })
+    win.webContents.on('render-process-gone', () => { if (tap.onFail) tap.onFail(); else loseTap(tap) })
     win.loadFile(path.join(__dirname, 'audio-tap.html'), { query: { dev: name } }).catch(() => done(false))
   })
 }
@@ -180,12 +182,21 @@ function pauseTap(tap) {
   tap.out = null
 }
 // From now on the pieces go into ffmpeg (stdin pipe 4)
+// The capture is gone: marked lost (the next start opens it again) and, while it's streaming, the stream starts
+// again straight away instead of sending silence until it happens to reconnect
+function loseTap(tap) {
+  if (!tap || tap.lost) return
+  tap.lost = true
+  if (tap.onLost) tap.onLost()
+}
 function startTap(tap, pipe) {
   tap.out = pipe; tap.written = 0; tap.drift = 0; tap.lastAt = Date.now()
   pipe.on('error', () => {})
   // Nothing from the page for a moment (the input unplugged, the page gone): silence keeps the stream going
   tap.filler = setInterval(() => {
     if (!tap.out || Date.now() - tap.lastAt < 300) return
+    // No sound from the input for 10 s (unplugged, or the page stopped without saying so): open it again
+    if (!tap.follower && Date.now() - tap.lastAt > 10e3 && !tap.lost) { log('sound capture: nothing from ' + (tap.name || 'the input') + ' for 10 s, opening it again'); loseTap(tap) }
     const behind = Math.floor((Date.now() - tap.t0) / 1000 * tap.rate) - tap.written
     if (behind > tap.rate / 10) { tap.out.write(Buffer.alloc(behind * 8)); tap.written += behind }
   }, 100)
@@ -370,7 +381,14 @@ async function begin(id) {
   run.startedAt = Date.now(); run.sentAt = 0
   if (run.tap) run.tap.t0 = Date.now()
   const proc = spawn(FFMPEG, argsFor(link, key, run), { stdio: ['ignore', 'pipe', 'pipe', link.kind === 'audio' ? 'ignore' : 'pipe', run.tap ? 'pipe' : 'ignore'] })
-  if (run.tap) startTap(run.tap, proc.stdio[4])
+  if (run.tap) {
+    startTap(run.tap, proc.stdio[4])
+    if (!run.tap.follower) run.tap.onLost = () => { if (run.proc === proc) {
+      // Lost again within a minute of opening: ffmpeg's own capture for 10 minutes instead of trying it over and over
+      if (Date.now() - run.startedAt < 60e3) run.noTapAt = Date.now()
+      log(link.slotName + ' sound input lost, starting again'); run.switching = true; end(proc)
+    } }
+  }
   if (link.kind !== 'audio') readFrames(id, proc.stdio[3])
   run.proc = proc
   // The decks just started here: cameras sending silence restart with the decks' sound
