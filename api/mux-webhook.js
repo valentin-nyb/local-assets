@@ -278,7 +278,9 @@ export default async function handler(req, res) {
             console.log(`[Pipeline] MASTER "${artist}" (${Math.round(duration)}s) — generating audio + clips + thumbs...`);
 
             // Once per recording (Mux can send "ready" again), and only when the recording has sound
-            const hasSound = (data.tracks || []).some(t => t.type === 'audio');
+            // An auto edit's sound is the decks recording the session already has: no second HQ audio made from it
+            let isEdit = false; try { isEdit = String(JSON.parse(String(data.passthrough || '')).camera || '').toUpperCase() === 'EDIT'; } catch {}
+            const hasSound = !isEdit && (data.tracks || []).some(t => t.type === 'audio');
             let firstReady = true;
             try {
                 const rc = redisClient(); await rc.connect();
