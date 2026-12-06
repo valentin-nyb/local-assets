@@ -271,7 +271,10 @@ export async function runEdit(job, report) {
     }
     const length = Number(probe(hqWav).format?.duration) || job.audio?.duration || soundCam.duration;
     const hqEnv = envelope(hqPcm);
-    if (!hqEnv) warnings.push(job.audio ? 'The HQ audio is silent' : 'The sound used for the edit is silent');
+    // Silent all through: the edit would have no sound. Stopped here, before hours of rendering, with the reason
+    if (!hqEnv) throw new Error(job.audio
+      ? 'The decks recording of this session is silent all the way through: the decks\' sound didn\'t reach a™ while it recorded. Check the cable from the decks to the Mac and the sound input chosen in a™. The edit needs the set\'s sound.'
+      : 'The sound for the edit is silent all the way through, so the edit would have no sound.');
     for (const c of cams) {
       if (c === soundCam || !c.pcm || !hqEnv) continue;
       const env = envelope(c.pcm);
