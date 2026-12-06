@@ -140,6 +140,27 @@ async function animateClip(job) {
 // The decks: OBS (and most streaming apps) always send a picture with the sound, so Mux saves a video.
 // The sound alone is copied out (no re-encoding) and saved as an audio-only recording with an M4A file;
 // the video version is deleted once that copy is ready (api/mux-webhook.js).
+async function hlsToFile(playlist, file) {
+  const text = await (await fetch(playlist, { signal: AbortSignal.timeout(15000) })).text();
+  const lines = text.split(/\r?\n/), abs = u => new URL(u, playlist).href;
+  const map = (/^#EXT-X-MAP:.*URI="([^"]+)"/m.exec(text) || [])[1];
+  const urls = [...(map ? [abs(map)] : []), ...lines.filter(l => l && !l.startsWith('#')).map(abs)];
+  if (urls.length < 2) throw new Error('no segments');
+  const parts = new Array(urls.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < urls.length) {
+      const i = next++;
+      for (let t = 1; ; t++) {
+        try { const r = await fetch(urls[i], { signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('segment ' + r.status); parts[i] = Buffer.from(await r.arrayBuffer()); break; }
+        catch (e) { if (t >= 3) throw e; }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 12 }, worker));
+  fs.writeFileSync(file, Buffer.concat(parts));
+}
+
 async function audioOnly(job) {
   const redis = redisClient();
   await redis.connect();
@@ -150,12 +171,25 @@ async function audioOnly(job) {
     const grab = src => new Promise((resolve, reject) => {
       const ff = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-vn', '-map', '0:a:0', '-c:a', 'copy', '-movflags', '+faststart', out], { stdio: ['ignore', 'ignore', 'pipe'] });
       let err = ''; ff.stderr.on('data', d => { err = (err + d).slice(-800); });
-      const kill = setTimeout(() => { ff.kill('SIGKILL'); reject(new Error('took too long')); }, 260e3);
+      const kill = setTimeout(() => { ff.kill('SIGKILL'); reject(new Error('took too long')); }, 270e3);
       ff.on('close', code => { clearTimeout(kill); code === 0 ? resolve() : reject(new Error(err.trim().split('\n').pop())); });
     });
     const size = () => (fs.existsSync(out) ? fs.statSync(out).size : 0);
     await grab(await muxUrl(redis, auth, `https://stream.mux.com/${job.pid}/audio.m4a`)).catch(() => {});
-    if (size() < 20 * 1024) await grab(await muxUrl(redis, auth, `https://stream.mux.com/${job.pid}.m3u8`));
+    // Only the sound's own playlist: reading the whole stream also downloads every picture segment, and a long set
+    // (81 minutes) went past the time limit ("took too long")
+    if (size() < 20 * 1024) {
+      const master = await muxUrl(redis, auth, `https://stream.mux.com/${job.pid}.m3u8`);
+      let src = master;
+      try {
+        const text = await (await fetch(master, { signal: AbortSignal.timeout(15000) })).text();
+        const m = /^#EXT-X-MEDIA:.*TYPE=AUDIO.*URI="([^"]+)"/m.exec(text);
+        if (m) src = new URL(m[1], master).href;
+      } catch {}
+      // The sound's segments fetched 12 at a time and joined (one by one an 81-minute set took about 400 s)
+      if (src !== master) await hlsToFile(src, out + '.part.mp4').then(() => grab(out + '.part.mp4'), e => console.error('[decks-audio] segments', e.message)).finally(() => fs.rm(out + '.part.mp4', { force: true }, () => {}));
+      if (size() < 20 * 1024) await grab(src);
+    }
     if (size() < 20 * 1024) throw new Error('no sound found in the recording');
     const blob = await put(`watermarks/${job.slug}/decks-${crypto.randomBytes(6).toString('hex')}.m4a`, fs.readFileSync(out), { access: 'public', contentType: 'audio/mp4', addRandomSuffix: false, multipart: size() > 50 * 1024 * 1024 });
     const copy = await muxReq(auth, '/video/v1/assets', { method: 'POST', body: JSON.stringify({ input: [{ url: blob.url }], playback_policy: playbackPolicy(), video_quality: await videoQuality(job.slug), passthrough: job.passthrough, static_renditions: [{ resolution: 'audio-only' }] }) });
