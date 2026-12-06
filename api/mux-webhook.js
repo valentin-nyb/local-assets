@@ -7,7 +7,7 @@ import { redisClient } from './_redis.js';
 import { startVerticals, venueForAsset, startAudioOnly } from './_verticals.js';
 import crypto from 'crypto';
 import { freshVenues, registryWebhookSecrets, artistOf, getVenuesConfig } from './_venues.js';
-import { notifyClips } from './_links.js';
+import { notifyClips, notifyEdit } from './_links.js';
 
 // Signature check: every event must be signed by one of our Mux environments' webhook secrets
 // (<ACCOUNT>_MUX_WEBHOOK_SECRET for each account, and MUX_WEBHOOK_SECRET).
@@ -267,6 +267,15 @@ export default async function handler(req, res) {
                 try { await notifyClips(rc, found.slug, getVenuesConfig()[found.slug], artistOf(data), date); } finally { await rc.quit().catch(() => {}); }
             } catch (e) { console.error('[Webhook] clips note', e.message); }
         }
+
+        // The auto edit of a set is ready: the account hears of it in the bell, to watch and confirm it
+        try {
+            let o = {}; try { o = JSON.parse(String(data.passthrough || '')) || {}; } catch {}
+            if (String(o.camera || '').toUpperCase() === 'EDIT' && o.artist) {
+                const rc = redisClient(); await rc.connect();
+                try { await notifyEdit(rc, found.slug, getVenuesConfig()[found.slug], o.artist, o.date || '', assetId); } finally { await rc.quit().catch(() => {}); }
+            }
+        } catch (e) { console.error('[Webhook] edit note', e.message); }
 
         // ── AUTO-PIPELINE: only for MASTER assets ────────────────────
         // Camera recordings are handled when the broadcast ends (video.asset.live_stream_completed)

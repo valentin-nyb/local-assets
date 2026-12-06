@@ -78,3 +78,13 @@ export async function notifyClips(redis, slug, cfg, artist, date) {
   const into = [...new Set(Object.keys(linked).filter(k => linked[k] === slug).map(k => k.split('|')[0]))];
   for (const s of into) await notify(redis, s, { who, kind, pic, what: 'uploaded new vertical clips', href: '/' });
 }
+
+// The auto edit of a set is ready (api/mux-webhook.js, when the EDIT asset is ready): the account hears of it, to
+// watch it and confirm it in Distribution History. Once per edit.
+export async function notifyEdit(redis, slug, cfg, artist, date, assetId) {
+  if (!slug || !artist) return;
+  if (!(await redis.set(`la_note_once:edit:${assetId}`, '1', { NX: true, EX: 7 * 86400 }))) return;
+  const kind = await typeOfAccount(redis, slug), d = Date.parse(String(date || '') + 'T12:00:00Z');
+  const when = d ? ' (' + new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ')' : '';
+  await notify(redis, slug, { who: String(artist).toUpperCase(), kind, pic: [slug, 'venue'], what: 'auto edit' + when + ' is ready: watch it, then confirm it in Distribution History', href: '/' });
+}
