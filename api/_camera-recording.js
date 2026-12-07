@@ -113,6 +113,10 @@ export async function processCameraRecording(event) {
     if (!slug) { console.log(`[camera-rec] stream ${streamId} is not a registered camera`); return; }
     // Mux may send the event more than once
     if (!(await redis.set(`camrec:${assetId}`, '1', { NX: true, EX: 60 * 60 * 24 * 30 }))) return;
+    // Nothing saved yet: a failure here (storage slow for a moment) is tried again when the webhook is sent
+    // again, instead of leaving the recording unnamed and out of every session
+    let started = false;
+    try {
 
     const cfg  = getVenuesConfig()[slug];
     const auth = cfg && getMuxAuthForVenue({ slug, ...cfg });
@@ -167,6 +171,7 @@ export async function processCameraRecording(event) {
       .map(s => ({ ...s, artist: (s.artist || fallbackArtist).toUpperCase().trim() }));
 
     let sessions;
+    started = true;
     if (!calSets.length && sets.length === 1) {
       await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tag(sets[0].artist, date, null, camLabel, false, filmedMs) }) });
       sessions = [{ assetId, artist: sets[0].artist }];
@@ -239,6 +244,10 @@ export async function processCameraRecording(event) {
     // Sessions made with Create a session too, and the decks' sound: each recording that comes in counts
     if (calSets.length) { for (const s of calSets) await notePending(redis, slug, s.artist, date, Math.max(s.to, Date.now())); }
     else for (const s of sets) await notePending(redis, slug, s.artist, date);
+    } catch (e) {
+      if (!started) { await redis.del(`camrec:${assetId}`).catch(() => {}); e.retry = true; }
+      throw e;
+    }
   } finally {
     await redis.quit().catch(() => {});
   }

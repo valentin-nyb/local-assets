@@ -172,6 +172,15 @@
     var pending = [], pendingFrames = 0;
     function take(l, r) {
         var n = l.length, pcm = new Int16Array(n * 2);
+        // The sound was held back (iOS paused it: a call, the screen locked, another app): the gap is kept as
+        // silence, so what comes after stays at its real time and the cameras still line up with it
+        var gap = Math.round((Date.now() - st.seg.startedAt) / 1000 * st.rate) - n - st.seg.frames;
+        if (gap > st.rate * 2) {
+            gap = Math.min(gap, st.rate * 3600);
+            for (var g = gap; g > 0; g -= st.rate) { var k = Math.min(g, st.rate); pending.push(new Int16Array(k * 2)); pendingFrames += k; }
+            st.seg.frames += gap; st.seg.gaps = (st.seg.gaps || 0) + gap / st.rate;
+            status('The sound stopped for ' + Math.round(gap / st.rate) + ' s (the device paused it). Keep this page open and the screen on.', true);
+        }
         for (var i = 0; i < n; i++) {
             var a = Math.max(-1, Math.min(1, l[i])), b = Math.max(-1, Math.min(1, r[i]));
             pcm[i * 2] = a < 0 ? a * 0x8000 : a * 0x7fff; pcm[i * 2 + 1] = b < 0 ? b * 0x8000 : b * 0x7fff;

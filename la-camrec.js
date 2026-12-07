@@ -97,7 +97,20 @@
                 .then(function() { return putSet(seg); })
                 .catch(function(er) { status('Could not keep the recording on this device (is it full?): ' + (er && er.message || er), true); });
         };
-        rec.onstop = function() { seg.endedAt = Date.now(); seg.state = 'ready'; putSet(seg).then(function() { render(); uploadAll(); }); };
+        rec.onstop = function() {
+            seg.endedAt = Date.now(); seg.state = 'ready';
+            // Stopped by itself (iOS took the camera: a call, the screen locked, another app): what was filmed goes
+            // up, and filming starts again for the rest of the set instead of the page still looking busy
+            var unplanned = st.rec === rec;
+            if (unplanned) { st.rec = null; st.seg = null; }
+            putSet(seg).then(function() { render(); uploadAll(); });
+            if (unplanned && !(seg.setEnd && Date.now() > seg.setEnd)) {
+                status('Filming was interrupted on this device: starting again', true);
+                openCamera(st.deviceId).then(function() { return startSet(seg.artist, seg.setStart, seg.setEnd, seg.date, seg.fromSession); })
+                    .catch(function(e) { status('Filming stopped and could not start again: ' + (e && e.message || e) + '. Open the camera again.', true); });
+            }
+        };
+        rec.onerror = function(e) { status('Filming error: ' + (e && e.error && e.error.message || 'the recorder stopped'), true); };
         // The moment filming starts, to line this angle up with the decks and the other cameras
         rec.onstart = function() { seg.startedAt = Date.now(); putSet(seg); };
         rec.start(4000);

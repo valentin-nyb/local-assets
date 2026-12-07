@@ -334,7 +334,11 @@ export default async function handler(req, res) {
     // ── CAMERA BROADCAST ENDED → sessions per artist + vertical clips ──
     if (type === 'video.asset.live_stream_completed') {
         try { await processCameraRecording(data); }
-        catch (e) { console.error('[camera-rec] failed:', e.message); }
+        catch (e) {
+            console.error('[camera-rec] failed:', e.message);
+            // Nothing was saved: an error answer makes the webhook come again, so the recording gets its session
+            if (e.retry) return res.status(500).send('Camera recording not processed yet');
+        }
     }
 
     // AI captions finishing no longer cut extra clips: vertical originals are cut once (api/_verticals.js)

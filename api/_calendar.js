@@ -1,4 +1,5 @@
 import ical from 'node-ical';
+import crypto from 'crypto';
 
 // Each venue's own calendar of sets (an iCal link from Google Calendar or Apple Calendar),
 // saved from the Camera page. Every event is one set: the title is the artist,
@@ -53,12 +54,28 @@ export async function withEventArtists(redis, slug, events) {
 export async function venueEvents(redis, slug, fromMs, toMs) {
   const url = await redis.get(calendarKey(slug));
   if (!url) return [];
-  return withEventArtists(redis, slug, await fetchEvents(url, fromMs, toMs));
+  return withEventArtists(redis, slug, await fetchEvents(url, fromMs, toMs, redis));
 }
 
 // Downloads and parses the calendar; throws when the link isn't a calendar
-export async function readCalendar(url) {
+export async function readCalendar(url, redis = null) {
   url = cleanCalendarUrl(url) || url;   // links saved before Google share links were converted
+  // With redis: the last calendar read is kept, and used when the link can't be read for a moment (Google slow
+  // or down), so a set still opens the cameras and its recording is still kept and named
+  if (redis) {
+    const k = 'cal_copy:' + crypto.createHash('sha1').update(url).digest('hex').slice(0, 20);
+    try { const text = await calendarText(url); if (text.length < 4e6) await redis.set(k, text, { EX: 7 * 86400 }).catch(() => {}); return ical.sync.parseICS(text); }
+    catch (e) {
+      const copy = await redis.get(k).catch(() => null);
+      if (!copy) throw e;
+      console.error('[calendar] link unreadable, using the last copy:', e.message);
+      return ical.sync.parseICS(copy);
+    }
+  }
+  return ical.sync.parseICS(await calendarText(url));
+}
+
+async function calendarText(url) {
   const r = await fetch(url, { headers: { Accept: 'text/calendar, text/plain;q=0.9, */*;q=0.8', 'User-Agent': 'Mozilla/5.0 (compatible; local-assets-calendar/1.0; +https://local-assets.com)' }, redirect: 'follow', cache: 'no-store', signal: AbortSignal.timeout(15000) });
   if (!r.ok) {
     if (/calendar\.google\.com/.test(url) && (r.status === 404 || r.status === 403))
@@ -74,7 +91,7 @@ export async function readCalendar(url) {
     if (/icloud\.com/.test(url)) throw new Error('This iCloud link opens the calendar page. In the Calendar app, share the calendar as Public Calendar and copy the webcal:// link.');
     throw new Error('This link opens a web page, not an iCal calendar file (.ics).');
   }
-  return ical.sync.parseICS(text);
+  return text;
 }
 
 // SUMMARY;LANGUAGE=en:… arrives as { params, val }
@@ -105,6 +122,7 @@ export function eventsBetween(data, fromMs, toMs) {
   return out.sort((a, b) => a.start - b.start);
 }
 
-export async function fetchEvents(url, fromMs, toMs) {
-  return eventsBetween(await readCalendar(url), fromMs, toMs);
+export async function fetchEvents(url, fromMs, toMs, redis = null) {
+  return eventsBetween(await readCalendar(url, redis), fromMs, toMs);
 }
+

@@ -32,7 +32,9 @@ async function mux(auth, path, method = 'GET') {
 
 // When the cameras of a venue open and close next (for Camera Control)
 export function scheduleWindow(events, now = Date.now()) {
-  const on = events.find(e => e.start - BEFORE_MS <= now && now < e.end + AFTER_MS);
+  // Back to back, the set starting next takes over from its opening (2 min before), so stopping one early
+  // never keeps the next one's cameras closed
+  const on = events.filter(e => e.start - BEFORE_MS <= now && now < e.end + AFTER_MS).pop();
   const next = events.find(e => e.start - BEFORE_MS > now);
   return { open: !!on, current: on || null, closesAt: on ? on.end + AFTER_MS : null, opensAt: next ? next.start - BEFORE_MS : null, next: next || null };
 }
@@ -61,7 +63,7 @@ export default async function handler(req, res) {
       const url = await redis.get(calendarKey(slug));
       let win = null;
       if (url) {
-        try { win = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3)), now); }
+        try { win = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3, redis)), now); }
         catch (e) { console.error('[camera-schedule] calendar', slug, e.message); continue; }   // unreadable calendar: change nothing
       }
       // Someone has Camera Control open (api/cameras.js "viewing", renewed every minute)
@@ -73,7 +75,9 @@ export default async function handler(req, res) {
         const follow = cam.followCalendar !== false && !!win;
         const manual = await redis.exists(`cam_manual:${cam.streamId}`);
         // "Stop set": the set finished early, so nothing more is kept until the set's time is over
-        const ended = follow && win.open && !manual && await redis.exists(`cam_ended:${cam.streamId}`);
+        const endedSet = follow && win.open && !manual ? await redis.get(`cam_ended:${cam.streamId}`) : null;
+        // Only the set that was stopped (its start is kept; '1' from before that: any set)
+        const ended = !!endedSet && (endedSet === '1' || Number(endedSet) === win.current?.start);
         const session = !!(((follow && win.open) || manual) && !ended);
         try {
           // Open while someone watches in Camera Control, or for a session; closed otherwise

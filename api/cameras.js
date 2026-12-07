@@ -535,7 +535,7 @@ export default async function handler(req, res) {
         if (body.action === 'recordNow') {
           const calUrl = await redis.get(calendarKey(slug));
           let w = null;
-          if (calUrl) { try { w = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(calUrl, Date.now() - 24 * 3600e3, Date.now() + 24 * 3600e3))); } catch {} }
+          if (calUrl) { try { w = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(calUrl, Date.now() - 24 * 3600e3, Date.now() + 24 * 3600e3, redis))); } catch {} }
           if (w && w.open) {
             const busy = [];
             for (const c of chosen) if (c.followCalendar !== false && !(await redis.exists(`cam_ended:${c.streamId}`))) busy.push(c.name);
@@ -577,7 +577,7 @@ export default async function handler(req, res) {
         // Stop: the recording ends now and is saved; between sets the stream closes again
         let open = false, closesAt = 0, setStart = 0;
         const calUrl = await redis.get(calendarKey(slug));
-        if (calUrl) { try { const w = scheduleWindow(await fetchEvents(calUrl, Date.now() - 24 * 3600e3, Date.now() + 24 * 3600e3)); open = w.open; closesAt = w.closesAt || 0; setStart = w.current?.start || 0; } catch { open = true; } }
+        if (calUrl) { try { const w = scheduleWindow(await fetchEvents(calUrl, Date.now() - 24 * 3600e3, Date.now() + 24 * 3600e3, redis)); open = w.open; closesAt = w.closesAt || 0; setStart = w.current?.start || 0; } catch { open = true; } }
         // Stop set: a calendar set finishing early. The cameras stay closed until this set's time is over,
         // then open again for the next set (api/camera-schedule.js)
         const endSet = body.endSet === true && open && closesAt > Date.now();
@@ -590,7 +590,7 @@ export default async function handler(req, res) {
         for (const cam of chosen) {
           await redis.del(manualKey(cam.streamId));
           await redis.del(`cam_preview:${cam.streamId}`);
-          if (endSet && cam.followCalendar !== false) await redis.set(`cam_ended:${cam.streamId}`, '1', { PX: closesAt - Date.now() + 60e3 });
+          if (endSet && cam.followCalendar !== false) await redis.set(`cam_ended:${cam.streamId}`, String(setStart || 1), { PX: closesAt - Date.now() + 60e3 });
           // The session ends and is saved; the camera stays live. A calendar set it follows that is still on
           // goes on as a session of its own (the broadcast is cut here, so this part is saved separately).
           if (cam.followCalendar !== false && calUrl && open) {
