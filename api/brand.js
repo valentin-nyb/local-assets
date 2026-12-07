@@ -722,7 +722,15 @@ export default async function handler(req, res) {
         // An artist joins a record label or venue; a record label joins a venue
         const kind = toType === 'artist' ? 'artist' : toType === 'label' && myType !== 'artist' ? 'label' : null;
         if (!kind || myType === 'artist') return { status: 400, error: '@' + u + ' is a ' + toType + ' account: only artists and record labels can be added' };
-        const owner = kind + '-' + ownerSlug(name);
+        // The folder it goes into: the one Link was pressed on, else the folder this person already has here
+        // (invited by email, then signed up), else a new one from the name. Never a second folder for one person
+        const mine = async o => OWNER.test(o) && o.startsWith(kind + '-') && !!((await r.hGet(`brand_owner_names:${slug}`, o)) || (await r.hGet(`artist_access:${slug}`, o)));
+        let owner = String(body.owner || '');
+        if (!(await mine(owner))) {
+          owner = '';
+          if (person) for (const [o, v] of Object.entries(await r.hGetAll(`artist_access:${slug}`) || {})) { try { if (o.startsWith(kind + '-') && JSON.parse(v).map(x => String(x).toLowerCase()).includes(person.toLowerCase())) { owner = o; break; } } catch {} }
+          if (!owner) owner = kind + '-' + ownerSlug(name);
+        }
         if (body.action === 'findUsername') return { status: 200, found: { username: u, name, kind } };
         if ((await r.hGet(`brand_owner_names:${slug}`, owner)) && (await r.hGet(LINKED, slug + '|' + owner)) === to) return { status: 409, error: name + ' is already linked' };
         const label = kind === 'artist' && /^label-[a-z0-9-]+$/.test(String(body.label || '')) ? String(body.label) : '';

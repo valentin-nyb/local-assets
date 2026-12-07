@@ -169,7 +169,7 @@
                 st = waiting.length < v.people.length ? '<span class="bk-inv-st ok">Signed up</span>' : '<span class="bk-inv-st">Invite sent</span>';
                 if (waiting.length) acts.push('<button type="button" class="cam-btn ghost" data-inv-resend="' + esc(v.owner) + '"><span>Resend</span></button>');
                 // Signed up with their own @username but not linked yet: ask them to link (linked once they accept)
-                if (handle) acts.unshift('<button type="button" class="cam-btn primary" data-inv-link="' + esc(handle) + '" data-name="' + esc(v.name) + '"><span>Link</span></button>');
+                if (handle) acts.unshift('<button type="button" class="cam-btn primary" data-inv-link="' + esc(handle) + '" data-owner="' + esc(v.owner) + '" data-name="' + esc(v.name) + '"><span>Link</span></button>');
             } else { st = '<span class="bk-inv-st">Not invited</span>'; lines.push('<span>Brand Kit folder only</span>'); acts.push('<button type="button" class="cam-btn ghost" data-inv-invite="' + esc(v.owner) + '"><span>Invite</span></button>'); }
             acts.push('<button type="button" class="cam-btn ghost" data-inv-cancel="' + esc(v.owner) + '"><span>Cancel</span></button>');
             var ini = String(v.name).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase() || '?';
@@ -217,7 +217,7 @@
         }); });
         box.querySelectorAll('[data-inv-link]').forEach(function(b) { b.addEventListener('click', async function() {
             b.disabled = true;
-            try { await post({ action: 'requestLink', username: b.dataset.invLink }); await changed(); laToast(b.dataset.name + ' is asked to link: linked once they accept'); }
+            try { await post({ action: 'requestLink', username: b.dataset.invLink, owner: b.dataset.owner }); await changed(); laToast(b.dataset.name + ' is asked to link: linked once they accept'); }
             catch (e) { b.disabled = false; laToast('Could not ask: ' + e.message); }
         }); });
         box.querySelectorAll('[data-inv-cancel]').forEach(function(b) { b.addEventListener('click', function() { openCancel(b.dataset.invCancel); }); });
