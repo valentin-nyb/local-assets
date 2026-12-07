@@ -3617,8 +3617,10 @@
             var row    = document.getElementById(prefix + '-account');
             var desc   = document.getElementById(prefix + '-desc');
             if (!status || !row || !desc) return;
-            status.textContent = connected ? 'Connected' : 'Not connected';
+            // Connected: the account row below says it (no dot or word); not connected: said here
+            status.textContent = connected ? '' : 'Not connected';
             status.classList.toggle('on', !!connected);
+            status.classList.toggle('hidden', !!connected);
             desc.classList.toggle('hidden', !!connected);
             row.classList.toggle('hidden', !connected);
             if (!connected) { row.innerHTML = ''; return; }
