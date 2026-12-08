@@ -223,6 +223,9 @@
                 </h1>
             </div>
             <div class="flex items-center gap-6">
+                <a href="/camera.html" id="cam-osd-box" class="hidden items-center gap-2 bg-[#0a0a0a] border border-[#27272a] px-3 py-1.5 rounded-md shadow-[inset_0_0_10px_rgba(0,0,0,0.5)] no-underline" title="Camera Control">
+                    <span class="cam-osd" id="cam-osd" data-state="wait"><i class="cam-osd-tally"></i><b id="cam-badge">Checking</b><span class="cam-osd-count" id="cam-badge-count"></span></span>
+                </a>
                 <button id="venue-avatar" onclick="openVenueEditor()" class="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center font-bold text-xs shrink-0 cursor-pointer hover:scale-105 transition-transform shadow-[0_0_10px_rgba(255,255,255,0.1)] relative" title="Change venue name">
                     A
                 </button>
@@ -3573,6 +3576,15 @@
                 else if (!cams.length) setHealthRow('cam', 'off', 'Off', '', 'None connected');
                 else {
                     const on = cams.filter(c => c.status === 'active');
+                    // Header box: On air while recording a session, Live while streaming, else Standby
+                    const vid = cams.filter(c => c.kind !== 'audio'), rec = vid.filter(c => c.status === 'active' && c.recording).length, live = vid.filter(c => c.status === 'active').length;
+                    const osd = document.getElementById('cam-osd'), box = document.getElementById('cam-osd-box');
+                    if (osd && box && vid.length) {
+                        osd.dataset.state = rec ? 'live' : live ? 'on' : 'stby';
+                        document.getElementById('cam-badge').textContent = rec ? 'On air' : live ? 'Live' : 'Standby';
+                        document.getElementById('cam-badge-count').textContent = (rec || live) + '/' + vid.length + ' cam';
+                        box.classList.add('on');
+                    }
                     setHealthRow('cam', on.length ? 'ok' : 'standby', on.length ? 'Live' : 'Standby', '',
                         on.length ? on.map(c => c.name).join(' · ') : cams.length + (cams.length === 1 ? ' camera' : ' cameras'));
                 }
@@ -4826,6 +4838,20 @@
         @media (hover:hover) { .se-del:hover { text-decoration:underline; text-underline-offset:3px; } }
         /* System Status: Distribution History's header and footer; each row a name over a mono line, the status on the right */
         .sh-card { padding:0; }
+        /* The cameras' state, as in Camera Control's header: On air (recording a session), Live, Standby */
+        @media (min-width: 768px) { #cam-osd-box.on { display:flex; } }
+        html.la-member #cam-osd-box, html.la-viewer #cam-osd-box { display:none !important; }
+        .cam-osd { display:inline-flex; align-items:center; gap:8px; font-family:'JetBrains Mono',monospace; font-size:10px; line-height:1; letter-spacing:.18em; text-transform:uppercase; white-space:nowrap; }
+        .cam-osd b { font-weight:700; color:var(--la-text); }
+        .cam-osd-tally { width:8px; height:8px; border-radius:2px; background:#71717a; flex-shrink:0; }
+        .cam-osd-count { display:none; padding-left:8px; border-left:1px solid var(--la-line); color:var(--la-dim); }
+        .cam-osd-count:not(:empty) { display:inline; }
+        .cam-osd[data-state="live"] .cam-osd-tally { background:#ef4444; box-shadow:0 0 10px rgba(239,68,68,.75); animation:camTally 1.6s ease-in-out infinite; }
+        .cam-osd[data-state="live"] b { color:#ef4444; }
+        .cam-osd[data-state="on"] .cam-osd-tally { background:var(--la-ok); box-shadow:0 0 8px color-mix(in srgb, var(--la-ok) 50%, transparent); }
+        .cam-osd[data-state="stby"] .cam-osd-tally { background:#f59e0b; box-shadow:0 0 8px rgba(245,158,11,.5); }
+        .cam-osd[data-state="nosig"] b, .cam-osd[data-state="wait"] b { color:var(--la-dim); }
+        @keyframes camTally { 50% { opacity:.35; } }
         /* A B2B session's two artists: two pictures, the second over the first's corner, in the space of one */
         .b2b-pics { position:relative; width:40px; height:40px; flex:none; }
         .b2b-pic { position:absolute; width:28px; height:28px; border-radius:8px; }
