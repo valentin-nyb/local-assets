@@ -153,9 +153,14 @@
         .cam-recoff button { margin-left:auto; height:28px; padding:0 10px; border-radius:8px; border:1px solid var(--la-line); background:none; color:var(--la-text); font-size:12px; cursor:pointer; font-family:inherit; flex-shrink:0; }
         /* B2B: more artists on the same set, each with its own picker under the first */
         .b2b-wrap { display:flex; flex-direction:column; gap:10px; margin-top:-4px; }
-        .b2b-row { display:flex; gap:8px; align-items:center; }
-        .b2b-row select, .b2b-row input { flex:1 1 0; min-width:0; }
-        .b2b-x { all:unset; cursor:pointer; flex:none; width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; color:var(--la-bad); font-size:18px; }
+        /* Each B2B artist: its picker as wide as the first artist's, then swap and × in their own columns */
+        .b2b-row { display:grid; grid-template-columns:minmax(0,1fr) 36px 36px; gap:8px; align-items:center; }
+        .b2b-field { display:flex; flex-direction:column; gap:8px; min-width:0; }
+        .b2b-field select, .b2b-field input { width:100%; min-width:0; }
+        form:has(.b2b-row) [data-pick="artist"] > select, form:has(.b2b-row) [data-pick="artist"] > .pick-fixed { width:calc(100% - 88px); }
+        .b2b-btn { all:unset; cursor:pointer; box-sizing:border-box; width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid var(--la-line); color:var(--la-text); }
+        @media (hover:hover) { .b2b-btn:hover { background:color-mix(in srgb, var(--la-text) 6%, transparent); } }
+        .b2b-x { color:var(--la-bad); font-size:18px; }
         .b2b-add { all:unset; cursor:pointer; align-self:flex-start; font-size:13px; font-weight:500; color:var(--la-accent); }
         @media (hover:hover) { .b2b-add:hover { text-decoration:underline; text-underline-offset:3px; } }
         .cam-check { flex-direction:row !important; align-items:flex-start; gap:10px !important; cursor:pointer; }
@@ -3255,13 +3260,30 @@
             }
             function add(v) {
                 var row = document.createElement('div'); row.className = 'b2b-row';
-                row.innerHTML = '<select aria-label="B2B artist"></select><input maxlength="60" placeholder="Artist name" autocomplete="off" hidden><button type="button" class="b2b-x" aria-label="Remove this artist">×</button>';
+                row.innerHTML = '<div class="b2b-field"><select aria-label="B2B artist"></select><input maxlength="60" placeholder="Artist name" autocomplete="off" hidden></div>' +
+                    '<button type="button" class="b2b-btn b2b-swap" aria-label="Swap with the artist above" title="Swap with the artist above"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4"/><path d="M17 20V4M21 16l-4 4-4-4"/></svg></button>' +
+                    '<button type="button" class="b2b-btn b2b-x" aria-label="Remove this artist">×</button>';
                 var sel = row.querySelector('select'), inp = row.querySelector('input');
                 opts(sel, v || '');
                 sel.addEventListener('change', function() { inp.hidden = sel.value !== '__new'; if (!inp.hidden) inp.focus(); });
                 row.querySelector('.b2b-x').addEventListener('click', function() { row.remove(); });
+                // Which name comes first: this artist and the one above trade places
+                row.querySelector('.b2b-swap').addEventListener('click', function() {
+                    var above = row.previousElementSibling, mine = rowVal(row);
+                    if (above) { var a = rowVal(above); setRow(above, mine); setRow(row, a); }
+                    else { if (mainFixed()) return; var m = form.artist.value.trim(); setMain(mine); setRow(row, m); }
+                });
                 list.appendChild(row);
                 return sel;
+            }
+            function rowVal(r) { var s2 = r.querySelector('select'), i2 = r.querySelector('input'); return s2.value === '__new' ? i2.value.trim() : s2.value; }
+            function setRow(r, v) { var s2 = r.querySelector('select'), i2 = r.querySelector('input'); opts(s2, v); i2.hidden = true; i2.value = ''; }
+            function mainFixed() { return !!form.querySelector('[data-pick="artist"] .pick-fixed'); }
+            function setMain(v) {
+                var s0 = form.querySelector('[data-sel="artist"]'); if (!s0) return;
+                if (v && !Array.prototype.some.call(s0.options, function(o) { return o.value === v; })) { var o = document.createElement('option'); o.textContent = v; o.value = v; s0.insertBefore(o, s0.lastElementChild); }
+                s0.value = v; form.artist.value = v;
+                var nl = form.querySelector('[data-pick-new="artist"]'); if (nl) nl.hidden = true;
             }
             wrap.querySelector('.b2b-add').addEventListener('click', function() { add('').focus(); });
             // A set saved as "A B2B B": A in the main picker, B here
