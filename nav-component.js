@@ -1188,6 +1188,66 @@ document.addEventListener("DOMContentLoaded", () => {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 
+// Cameras on every page: the box beside the bell, as in Camera Control's header. ON AIR while the cameras are
+// recording a session (a calendar set, or Create a session), LIVE while they only stream, STANDBY otherwise.
+// From /api/system-health every 30 s (a page that reads it already passes it in: window.LA_CAM_OSD(cameras)).
+// Not for invited artists or viewers (the account's cameras aren't theirs), nor on Camera Control (its own box).
+(function() {
+    if (/^\/(login|download|privacy|terms|mimo)(\.html)?$/.test(location.pathname)) return;
+    function token() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); return a.member ? '' : (a.webToken || ''); } catch (_) { return ''; } }
+    var fed = 0;
+    function css() {
+        if (document.getElementById('la-osd-css')) return;
+        var st = document.createElement('style'); st.id = 'la-osd-css';
+        st.textContent =
+            '#la-osd{display:none;align-items:center;gap:8px;height:36px;box-sizing:border-box;padding:0 12px;border-radius:9px;background:#0a0a0a;border:1px solid var(--la-line,#27272a);box-shadow:inset 0 0 10px rgba(0,0,0,.5);text-decoration:none;flex:none}' +
+            '@media (min-width:768px){#la-osd.on{display:inline-flex}}' +
+            'html.la-member #la-osd,html.la-viewer #la-osd{display:none!important}' +
+            '#la-osd .o{display:inline-flex;align-items:center;gap:8px;font-family:"JetBrains Mono",monospace;font-size:10px;line-height:1;letter-spacing:.18em;text-transform:uppercase;white-space:nowrap}' +
+            '#la-osd b{font-weight:700;color:var(--la-text,#fafafa)}' +
+            '#la-osd i{width:8px;height:8px;border-radius:2px;background:#71717a;flex-shrink:0}' +
+            '#la-osd .n{padding-left:8px;border-left:1px solid var(--la-line,#27272a);color:var(--la-dim,#71717a)}' +
+            '#la-osd[data-state="live"] i{background:#ef4444;box-shadow:0 0 10px rgba(239,68,68,.75);animation:laOsd 1.6s ease-in-out infinite}' +
+            '#la-osd[data-state="live"] b{color:#ef4444}' +
+            '#la-osd[data-state="on"] i{background:var(--la-ok,#39FF14);box-shadow:0 0 8px color-mix(in srgb,var(--la-ok,#39FF14) 50%,transparent)}' +
+            '#la-osd[data-state="stby"] i{background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.5)}' +
+            '@keyframes laOsd{50%{opacity:.35}}';
+        document.head.appendChild(st);
+    }
+    function place() {
+        if (document.getElementById('cam-osd') || document.getElementById('la-osd')) return document.getElementById('la-osd');
+        var av = document.getElementById('venue-avatar');
+        if (!av || !token() || av.classList.contains('la-sign-in-btn')) return null;
+        css();
+        var a = document.createElement('a'); a.id = 'la-osd'; a.href = '/camera.html'; a.title = 'Camera Control';
+        a.innerHTML = '<span class="o"><i></i><b>Standby</b><span class="n"></span></span>';
+        var bell = document.getElementById('la-bell');
+        av.parentNode.insertBefore(a, bell && bell.parentNode === av.parentNode ? bell : av);
+        // 10px before the bell on every page, whatever gap the page's header puts between its items
+        var g = parseFloat(getComputedStyle(av.parentNode).columnGap) || 0;
+        a.style.marginRight = (10 - g) + 'px';
+        return a;
+    }
+    function paint(cams) {
+        var a = place(); if (!a || !Array.isArray(cams)) return;
+        var vid = cams.filter(function(c) { return c.kind !== 'audio'; });
+        if (!vid.length) { a.classList.remove('on'); return; }
+        var rec = vid.filter(function(c) { return c.status === 'active' && c.recording; }).length, live = vid.filter(function(c) { return c.status === 'active'; }).length;
+        a.dataset.state = rec ? 'live' : live ? 'on' : 'stby';
+        a.querySelector('b').textContent = rec ? 'On air' : live ? 'Live' : 'Standby';
+        a.querySelector('.n').textContent = (rec || live) + '/' + vid.length + ' cam';
+        a.classList.add('on');
+    }
+    window.LA_CAM_OSD = function(cams) { fed = Date.now(); paint(cams); };
+    function load() {
+        if (document.hidden || document.getElementById('cam-osd') || !token() || Date.now() - fed < 25000) return;
+        fetch('/api/system-health', { headers: { Authorization: 'Bearer ' + token() } }).then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) { if (d && d.cameras) paint(d.cameras); }).catch(function() {});
+    }
+    function start() { place(); setTimeout(load, 1200); setInterval(load, 30000); document.addEventListener('visibilitychange', load); setInterval(place, 3000); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
 // ── Plan places in every menu: a "+ New artist / venue / record label…" option checks how many the plan lets the
 // account add (GET /api/brand?places=1). Full: the menu stays as it was and the plan that gives more is offered,
 // paid and switched there and then (POST /api/billing changePlan); the option then goes through. ──
