@@ -244,6 +244,7 @@
             </div>
             <a id="live-feed-hero" href="/camera.html" class="block cursor-pointer hover:border-primary/50 transition-all duration-500 w-full bg-[#050505] border border-[#27272a] rounded-2xl p-5 md:p-8 relative overflow-hidden flex flex-col md:flex-row justify-between items-center gap-4 md:gap-6 shadow-2xl no-underline" style="background:#050505!important">
                 <img id="live-feed-video" src="" class="hidden absolute inset-0 w-full h-full object-cover opacity-60 transition-all duration-700 pointer-events-none" alt="">
+                <div id="live-feed-bars" class="hero-bars hidden" aria-hidden="true"><span><i></i>Standby</span></div>
                 <div id="live-feed-player-wrap" class="absolute inset-0 pointer-events-none" style="opacity:0;transition:opacity .6s"></div>
                 <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(90deg, rgba(0,0,0,.72) 0%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.6) 100%)"></div>
                 <div class="absolute inset-0 bg-scanlines opacity-10 pointer-events-none"></div>
@@ -3007,7 +3008,7 @@
             }
 
             function setImg(src) {
-                if (src) { if (img.getAttribute('src') !== src) img.src = src; img.classList.remove('hidden'); }
+                if (src) { heroBars(false); if (img.getAttribute('src') !== src) img.src = src; img.classList.remove('hidden'); }
                 else { img.removeAttribute('src'); img.classList.add('hidden'); }
             }
 
@@ -3016,6 +3017,7 @@
             // camera must never keep them (a live banner once read another artist's session name)
             var hmx = document.getElementById('hero-meta'); if (hmx) hmx.innerHTML = '';
             var hmvx = document.getElementById('hero-move'); if (hmvx) hmvx.classList.add('hidden');
+            heroBars(false);   // shown again below only while a live camera's picture is on its way
             if (live.length) {
                 // Camera priority decides (Camera Control → Auto edit → Camera priority; the list comes in that order):
                 // its first camera that's live leads; the decks only when no camera is
@@ -3034,7 +3036,9 @@
                 var since = s.liveSince ? s.liveSince * 1000 : null;
                 var tick = function() { v1.textContent = since ? fmtDuration((Date.now() - since) / 1000) : '—'; };
                 tick(); _heroTimer = setInterval(tick, 1000);
-                setImg(s.playbackId ? laMux('https://image.mux.com/' + s.playbackId + '/thumbnail.jpg?width=1600&height=280&fit_mode=smartcrop') + '&_=' + Math.floor(Date.now() / 30000) : '');
+                // Never the video service's own still of a live camera (its "waiting" picture: a laptop and a mug):
+                // colour bars until the camera's picture really plays over them
+                setImg(''); heroBars(true);
                 if (s.status !== 'active' && s.here) { setImg(''); playHeroRtc(s.camId); }
                 else if (s.playbackId) playHeroLive(s.playbackId); else stopHeroLoop();
                 return;
@@ -3300,6 +3304,7 @@
                     })();
                 }).catch(function() {});
         }
+        function heroBars(on) { var b = document.getElementById('live-feed-bars'); if (b) b.classList.toggle('hidden', !on); }
         function playHeroLive(pid) {
             var wrap = document.getElementById('live-feed-player-wrap');
             if (!wrap || (_heroLoop && _heroLoop.key === 'live|' + pid && _heroLoop.el.isConnected)) return;
@@ -4828,6 +4833,11 @@
         @media (hover:hover) { .se-del:hover { text-decoration:underline; text-underline-offset:3px; } }
         /* System Status: Distribution History's header and footer; each row a name over a mono line, the status on the right */
         .sh-card { padding:0; }
+        /* The banner while a live camera's picture is on its way: broadcast colour bars, never a placeholder still */
+        .hero-bars { position:absolute; inset:0; pointer-events:none; background:linear-gradient(90deg, #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%, #00c000 0 57.14%, #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0); }
+        .hero-bars::after { content:""; position:absolute; left:0; right:0; bottom:0; height:22%; background:linear-gradient(90deg, #00214c 0 18%, #fff 0 36%, #32006a 0 54%, #131313 0 72%, #090909 0 81%, #1d1d1d 0); }
+        .hero-bars span { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%); display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font:600 11px 'JetBrains Mono', monospace; letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; }
+        .hero-bars i { width:7px; height:7px; border-radius:50%; background:#f59e0b; }
         /* A B2B session's two artists: two pictures, the second over the first's corner, in the space of one */
         .b2b-pics { position:relative; width:40px; height:40px; flex:none; }
         .b2b-pic { position:absolute; width:28px; height:28px; border-radius:8px; }
