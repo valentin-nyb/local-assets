@@ -77,6 +77,17 @@ async function decksAudio(found, data, playbackId) {
       // The audio-only copy is ready: the video version it replaces goes
       const swap = JSON.parse(await redis.get(`aud_swap:${data.id}`) || 'null');
       if (swap?.old) {
+        // Only a full copy replaces it: one cut short (the copy stopped early) keeps the recording it came from
+        const old = await fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(swap.old)}`, { headers: { Authorization: found.auth }, signal: AbortSignal.timeout(10000) })
+          .then(r => r.ok ? r.json() : null).then(j => j?.data || null).catch(() => null);
+        const was = Number(old?.duration) || 0, now = Number(data.duration) || 0;
+        if (!old || was - now > Math.max(5, was * 0.01)) {
+          // The short copy (made here, never anyone else's) goes; the full recording stays as the HQ audio
+          console.error('[decks-audio] audio-only copy shorter than the recording: copy removed, recording kept', swap.old, Math.round(was) + 's', data.id, Math.round(now) + 's');
+          if (old) await fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(data.id)}`, { method: 'DELETE', headers: { Authorization: found.auth } }).catch(() => {});
+          await redis.del(`aud_swap:${data.id}`);
+          return;
+        }
         await fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(swap.old)}`, { method: 'DELETE', headers: { Authorization: found.auth } }).catch(() => {});
         await redis.del(`aud_swap:${data.id}`);
         console.log('[decks-audio] replaced', swap.old, 'with audio-only', data.id);

@@ -33,6 +33,8 @@ async function mux(auth, path, method = 'GET') {
 
 // When the cameras of a venue open and close next (for Camera Control)
 export function scheduleWindow(events, now = Date.now()) {
+  // An all-day event ("Closed", "Holiday") isn't a set: it never opens the cameras
+  events = events.filter(e => !e.allDay);
   // Back to back, the set starting next takes over from its opening (2 min before), so stopping one early
   // never keeps the next one's cameras closed
   const on = events.filter(e => e.start - BEFORE_MS <= now && now < e.end + AFTER_MS).pop();
@@ -152,8 +154,17 @@ export default async function handler(req, res) {
           const made = src.edit && assets.find(a => a.id === src.edit.id);
           const newest = Math.max(0, ...[...src.cams.map(c => c.id), src.audio?.id].filter(Boolean).map(id => Number(assets.find(a => a.id === id)?.created_at) || 0));
           if (made && Number(made.created_at) >= newest) continue;
-          const started = await startMulticam(redis, slug, auth, artist, date, src, { auto: true });
+          // A failed start is tried again next minute, up to 5 times (the set stays waiting meanwhile)
+          const again = async why => {
+            const tries = (p.tries || 0) + 1;
+            if (tries <= 5) await redis.hSet(pendingKey(slug), key, JSON.stringify({ ...p, tries }));
+            console.error('[multicam] start failed', slug, key, why, tries <= 5 ? '(tried again next minute)' : '(gave up after 5 tries)');
+          };
+          let started;
+          try { started = await startMulticam(redis, slug, auth, artist, date, src, { auto: true }); }
+          catch (e) { await again(e.message); continue; }
           if (started.notOnPlan) { console.log('[multicam] not on this plan:', slug, key); continue; }
+          if (started.error) await again(started.error);
           changes.push(`${slug}/${artist}: multi-camera edit ${started.error ? 'not started (' + started.error + ')' : 'queued'}`);
         }
       } catch (e) { console.error('[camera-schedule] multicam', slug, e.message); }

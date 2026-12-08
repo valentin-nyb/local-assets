@@ -574,20 +574,22 @@ export default async function handler(req, res) {
             if (typeof body.autoClips === 'boolean') cam.autoClips = body.autoClips;
           }
           await redis.set(key(slug), JSON.stringify(cams));
-          const since = Date.now();
+          const since = Date.now(), notOn = [];
           for (const cam of chosen) {
             await redis.set(manualKey(cam.streamId), String(since), { EX: 8 * 3600 });
             // When this session ran, so its recording keeps this artist even during a calendar set (api/_camera-recording.js)
             await redis.set(`cam_manual_span:${cam.streamId}`, JSON.stringify({ from: since, to: 0 }), { EX: 14 * 86400 });
             await redis.del(`cam_ended:${cam.streamId}`);
-            await mux(session.muxAuth, `/video/v1/live-streams/${encodeURIComponent(cam.streamId)}/enable`, { method: 'PUT' }).catch(() => {});
-            await redis.set(`cam_sched:${cam.streamId}`, 'enabled');
+            // Switched on now; if that fails, the schedule (api/camera-schedule.js) tries again next minute, and
+            // the page says which camera didn't start
+            const on = await mux(session.muxAuth, `/video/v1/live-streams/${encodeURIComponent(cam.streamId)}/enable`, { method: 'PUT' }).then(() => true).catch(e => { console.error('[cameras] enable', cam.name, e.message); return false; });
+            if (on) await redis.set(`cam_sched:${cam.streamId}`, 'enabled'); else { await redis.del(`cam_sched:${cam.streamId}`); notOn.push(cam.name); }
             await openSession(redis, session.muxAuth, cam.streamId);
           }
           // Decks recorded on an iPad or phone (la-deckrec.js): that device starts recording now, under this session
           const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? String(body.date) : new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(since));
           for (const cam of chosen) await redis.set(deckCmdKey(slug, cam.id), JSON.stringify({ op: 'start', at: since, artist, date }), { EX: 12 * 3600 });
-          return res.status(200).json({ ok: true, since });
+          return res.status(200).json({ ok: true, since, ...(notOn.length ? { warning: notOn.join(', ') + (notOn.length > 1 ? ' are' : ' is') + ' not switched on yet: tried again within a minute.' } : {}) });
         }
         // Stop: the recording ends now and is saved; between sets the stream closes again
         let open = false, closesAt = 0, setStart = 0;

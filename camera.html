@@ -1922,11 +1922,11 @@
                 var btn = form.querySelector('[type=submit]');
                 btn.disabled = true; btn.textContent = 'Starting…';
                 try {
-                    await camApi({ action: 'recordNow', ids: ids, artist: who, title: form.elements.title.value.trim(),
+                    var rn = await camApi({ action: 'recordNow', ids: ids, artist: who, title: form.elements.title.value.trim(),
                         venue: form.venue.value.trim(), label: form.label.value.trim(), date: form.date.value, autoClips: form.autoClips.checked });
                     if (window.laApp && window.laApp.mac && window.laApp.mac.kick) window.laApp.mac.kick();
                     closeCamDialog();
-                    laToast('Recording. Press Stop and save when the set ends.');
+                    laToast(rn && rn.warning ? 'Recording. ' + rn.warning : 'Recording. Press Stop and save when the set ends.');
                     _camKey = ''; loadCameras();
                 } catch (x) { err.textContent = x.message || String(x); btn.disabled = false; btn.textContent = 'Start recording'; }
             });

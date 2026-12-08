@@ -150,8 +150,6 @@ export async function processCameraRecording(event) {
       console.log(`[camera-rec] ${slug} ${camName}: ${Math.round(duration)}s streamed outside a session, not kept`);
       return;
     }
-    // The date set in "On stage" (no calendar), else the day it was recorded
-    const date    = cam.stageDate || londonDate(startMs);
     const markers = (await redis.lRange(`cam_markers:${streamId}`, 0, -1)).map(m => { try { return JSON.parse(m); } catch { return null; } }).filter(Boolean);
 
     // The venue calendar decides who played when: each set is cut at its exact start and end.
@@ -162,13 +160,21 @@ export async function processCameraRecording(event) {
     let span = null; try { span = JSON.parse(await redis.get(`cam_manual_span:${streamId}`) || 'null'); } catch {}
     const manual = !!span && Math.min(endMs, span.to || Infinity) - Math.max(startMs, span.from) >= MIN_RECORDING_SEC * 1000;
     const events = cam.followCalendar === false || manual ? []
-      : await venueEvents(redis, slug, startMs, endMs).catch(e => { console.error('[camera-rec] calendar:', e.message); return []; });
-    const calSets = events.map(ev => ({
+      : await venueEvents(redis, slug, startMs, endMs).catch(e => {
+          // The calendar can't be read (even its last copy): nothing is named yet, so the webhook comes again
+          // later rather than the set going under the wrong artist
+          console.error('[camera-rec] calendar:', e.message);
+          const err = new Error('calendar unreadable: ' + e.message); err.calendar = true; throw err;
+        });
+    const calSets = events.filter(ev => !ev.allDay).map(ev => ({   // an all-day event isn't a set
       artist: ev.artist,
       start: Math.max(0, (ev.start - startMs) / 1000),
       end: Math.min(duration, (ev.end - startMs) / 1000),
       from: Math.max(ev.start, startMs), to: Math.min(ev.end, endMs),
     })).filter(x => x.end - x.start >= MIN_RECORDING_SEC);
+    // The date set in "On stage" (no calendar), else the day it was recorded; a calendar set: the day it began
+    const date = calSets.length ? londonDate(startMs) : cam.stageDate || londonDate(startMs);
+    const setDate = s => (s.from ? londonDate(s.from) : date);
 
     // No artist set: the session goes under the account's name (an artist account's own name), never the camera's
     const fallbackArtist = String(cfg?.name || 'Untitled set').replace(/\s+TEAM$/i, '');
@@ -176,9 +182,9 @@ export async function processCameraRecording(event) {
       .map(s => ({ ...s, artist: (s.artist || fallbackArtist).toUpperCase().trim() }));
 
     let sessions;
-    started = true;
     if (!calSets.length && sets.length === 1) {
       const named = await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tag(sets[0].artist, date, null, camLabel, false, filmedMs) }) });
+      started = true;   // named: from here a failure isn't tried again
       sessions = [{ assetId, artist: sets[0].artist }];
       if (cam.autoClips === false) await redis.set(`noclips:${assetId}`, '1', { EX: 30 * 86400 });
       // One camera: its vertical clips and thumbnails now (a live recording never goes through the upload
@@ -196,12 +202,13 @@ export async function processCameraRecording(event) {
           body: JSON.stringify({
             input: [{ url: `mux://assets/${assetId}`, start_time: Math.floor(s.start), end_time: Math.ceil(s.end) }],
             playback_policy: playbackPolicy(), video_quality: await videoQuality(slug),
-            passthrough: tag(s.artist, date, calSets.length ? s : null, camLabel, multi && calSets.length > 0, filmedMs + Math.floor(s.start) * 1000),
+            passthrough: tag(s.artist, setDate(s), calSets.length ? s : null, camLabel, multi && calSets.length > 0, filmedMs + Math.floor(s.start) * 1000),
             // The decks: a downloadable audio file; cameras: the full-quality MP4
             static_renditions: [{ resolution: isAudio ? 'audio-only' : 'highest' }],
           }),
         });
         sessions.push({ assetId: clip.id, artist: s.artist });
+        started = true;   // a set was made: trying again would make it twice
         // "Make vertical clips automatically" off for this camera: the set gets no clips (api/mux-webhook.js)
         if (cam.autoClips === false) await redis.set(`noclips:${clip.id}`, '1', { EX: 30 * 86400 });
       }
@@ -256,7 +263,7 @@ export async function processCameraRecording(event) {
     // multi-camera edit (api/camera-schedule.js starts it); its clips come from the edit. With one camera,
     // each set's clip makes its own vertical clips when Mux has it ready (api/mux-webhook.js).
     // Sessions made with Create a session too, and the decks' sound: each recording that comes in counts
-    if (calSets.length) { for (const s of calSets) await notePending(redis, slug, s.artist, date, Math.max(s.to, Date.now())); }
+    if (calSets.length) { for (const s of calSets) await notePending(redis, slug, s.artist, setDate(s), Math.max(s.to, Date.now())); }
     else for (const s of sets) await notePending(redis, slug, s.artist, date);
     } catch (e) {
       if (!started) { await redis.del(`camrec:${assetId}`).catch(() => {}); e.retry = true; }
