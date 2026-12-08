@@ -5057,9 +5057,11 @@
                 btn = document.createElement('button'); btn.type = 'button'; btn.id = 'la-status-btn';
                 btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-label', 'System Status');
                 btn.innerHTML = ICON + '<span class="la-status-dot"></span>';
-                bell.parentNode.insertBefore(btn, bell);
+                // Notifications first, then System Status, then the account picture
+                bell.parentNode.insertBefore(btn, bell.nextSibling);
                 var g = parseFloat(getComputedStyle(bell.parentNode).columnGap) || 0;
-                btn.style.marginRight = (10 - g) + 'px';
+                btn.style.marginLeft = '-6px';   // the bell keeps 16px after it: 10px between the two
+                btn.style.marginRight = (16 - g) + 'px';
                 btn.addEventListener('click', function(e) { e.stopPropagation(); drop.hidden ? open() : close(); });
                 // The bell's own panel closes this one
                 bell.addEventListener('click', close);
