@@ -223,7 +223,10 @@ export default async function handler(req, res) {
     const raw = await rawBody(req);
     await freshVenues(60000);
     if (!signedByMux(raw, req.headers['mux-signature'])) {
-        console.error('[Webhook] rejected: not signed by one of our Mux environments');
+        // No signature at all: not Mux (a probe or a test call), kept out of Rollbar. A signature that doesn't
+        // match any of our secrets is a real problem (a webhook secret out of date): reported.
+        if (!req.headers['mux-signature']) console.warn('[Webhook] rejected: unsigned request (not from Mux)');
+        else console.error('[Webhook] rejected: not signed by one of our Mux environments');
         return res.status(401).send('Invalid signature');
     }
     let body;
