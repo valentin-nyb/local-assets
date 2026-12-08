@@ -476,7 +476,11 @@
             .bk-toolbar .cam-actions .cam-btn { flex:1 1 auto; justify-content:center; padding:0 10px; }
             .bk-toolbar .cam-actions .cam-btn.primary { flex-basis:100%; order:-1; }
         }
-    </style>
+            /* Watermark title: "+ B2B artist" (as in Camera Control) and the × that takes it away */
+        .bk-b2b-add { all:unset; cursor:pointer; flex-basis:100%; font-size:13px; font-weight:500; color:var(--la-accent); }
+        @media (hover:hover) { .bk-b2b-add:hover { text-decoration:underline; text-underline-offset:3px; } }
+        .bk-b2b-x { all:unset; cursor:pointer; width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; color:var(--la-bad); font-size:18px; flex:none; }
+</style>
 </head>
 <body class="font-sans antialiased bg-background text-foreground overflow-hidden h-screen w-screen flex selection:bg-primary selection:text-black">
 
@@ -684,9 +688,9 @@
             var sel = '<select data-wm="textpick" aria-label="Watermark title">' +
                 '<option value="auto"' + (cur === 'auto' ? ' selected' : '') + '>Artist name</option>' +
                 (artists.length ? '<optgroup label="Always this artist">' + artists.map(function(o) { return '<option value="' + esc(o.key) + '"' + (cur === o.key ? ' selected' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</optgroup>' : '') +
-                (wmAllArtists().length > 1 ? '<option value="b2b"' + (b2b ? ' selected' : '') + '>B2B (two artists)…</option>' : '') +
                 (_member ? '' : '<option value="custom"' + (cur === 'custom' ? ' selected' : '') + '>Custom text…</option>') + '</select>';
-            if (!b2b) return sel;
+            // "+ B2B artist" under the title (as in Camera Control): the title becomes "A B2B B"
+            if (!b2b) return sel + (wmAllArtists().length > 1 ? '<button type="button" class="bk-b2b-add" data-wm="textpick" data-v="b2b">+ B2B artist</button>' : '');
             // Artist A and artist B: the title reads "A B2B B", the subtitle that B2B session's name
             var ks = t.pick.split('+'), all = wmAllArtists();
             var pick = function(i) {
@@ -694,7 +698,8 @@
                 return '<select data-wm="b2b' + i + '" aria-label="' + (i ? 'Artist B' : 'Artist A') + '"' + (fixed ? ' disabled' : '') + '>' + all.filter(function(o) { return !fixed || o.key === _member.owner; }).map(function(o) {
                     return '<option value="' + esc(o.key) + '"' + (ks[i] === o.key ? ' selected' : '') + (ks[1 - i] === o.key ? ' disabled' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select>';
             };
-            return sel + pick(0) + '<span class="bk-wm-font" style="color:var(--la-accent);font-weight:600">B2B</span>' + pick(1);
+            return pick(0) + '<span class="bk-wm-font" style="color:var(--la-accent);font-weight:600">B2B</span>' + pick(1) +
+                '<button type="button" class="bk-b2b-x" data-wm="textpick" data-v="auto" aria-label="Remove the B2B artist" title="Remove the B2B artist">×</button>';
         }
         // B2B watermark title: two Brand Kit artists, saved as pick "artist-a+artist-b" and value "A B2B B"
         function wmAllArtists() { return _owners.filter(function(o) { return o.key.indexOf('artist-') === 0; }); }
