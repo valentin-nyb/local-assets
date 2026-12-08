@@ -5136,7 +5136,8 @@
                 btn.style.marginRight = (10 - g) + 'px';   // 10px before the bell
                 btn.addEventListener('click', function(e) { e.stopPropagation(); drop.hidden ? open() : close(); });
                 // The bell's own panel closes this one
-                document.addEventListener('click', function(e) { if (e.target.closest && e.target.closest('#la-bell')) close(); });
+                // (caught on the way down: the bell stops its click from reaching the page)
+                document.addEventListener('click', function(e) { if (e.target.closest && e.target.closest('#la-bell')) close(); }, true);
                 // Its last colour at once (kept in this browser), until the checks answer
                 try { var lv = localStorage.getItem('la_status_level'); if (lv) btn.dataset.level = lv; } catch (_) {}
                 var p = document.getElementById('sh-summary');
