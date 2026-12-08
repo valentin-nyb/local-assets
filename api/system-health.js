@@ -48,11 +48,13 @@ export default async function handler(req, res) {
     return all.filter(s => byId.has(s.id)).sort((a, b) => order.get(a.id) - order.get(b.id))
       .map(s => { const c = byId.get(s.id); return { ...s, camId: c.id, name: c.name || s.name, kind: c.kind || '', main: !!c.main, recording: rec[s.id] !== false, here: here[c.id] || null }; });
   };
+  // ?cams=1: the cameras only (the header's ON AIR box asks every few seconds; the clips check isn't needed)
+  const camsOnly = req.query?.cams === '1';
   const [cameras, clips] = await Promise.all([
     session.muxAuth && session.venueSlug
       ? ownCameras().catch(e => { console.error('[system-health] live', e.message); return null; })
       : Promise.resolve([]),
-    session.venueSlug ? verticals().catch(e => { console.error('[system-health] verticals', e.message); return null; }) : Promise.resolve(null),
+    session.venueSlug && !camsOnly ? verticals().catch(e => { console.error('[system-health] verticals', e.message); return null; }) : Promise.resolve(null),
   ]);
 
   return res.status(200).json({ cameras, clips, djPlayers, timestamp: Date.now() });

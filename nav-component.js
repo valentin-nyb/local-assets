@@ -1190,7 +1190,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // Cameras on every page: the box beside the bell, as in Camera Control's header. ON AIR while the cameras are
 // recording a session (a calendar set, or Create a session), LIVE while they only stream, STANDBY otherwise.
-// From /api/system-health every 30 s (a page that reads it already passes it in: window.LA_CAM_OSD(cameras)).
+// From /api/system-health?cams=1 every 5 s while the page is in view, at once when it comes back into view.
 // Not for invited artists or viewers (the account's cameras aren't theirs), nor on Camera Control (its own box).
 (function() {
     if (/^\/(login|download|privacy|terms|mimo)(\.html)?$/.test(location.pathname)) return;
@@ -1238,13 +1238,16 @@ document.addEventListener("DOMContentLoaded", () => {
         a.querySelector('.n').textContent = (rec || live) + '/' + vid.length + ' cam';
         a.classList.add('on');
     }
+    // A page that has just read the cameras (Overview's System Status) passes them in too
     window.LA_CAM_OSD = function(cams) { fed = Date.now(); paint(cams); };
+    var busy = false;
     function load() {
-        if (document.hidden || document.getElementById('cam-osd') || !token() || Date.now() - fed < 25000) return;
-        fetch('/api/system-health', { headers: { Authorization: 'Bearer ' + token() } }).then(function(r) { return r.ok ? r.json() : null; })
-            .then(function(d) { if (d && d.cameras) paint(d.cameras); }).catch(function() {});
+        if (busy || document.hidden || document.getElementById('cam-osd') || !token() || Date.now() - fed < 4000) return;
+        busy = true;
+        fetch('/api/system-health?cams=1', { headers: { Authorization: 'Bearer ' + token() } }).then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(d) { if (d && d.cameras) paint(d.cameras); }).catch(function() {}).then(function() { busy = false; });
     }
-    function start() { place(); setTimeout(load, 1200); setInterval(load, 30000); document.addEventListener('visibilitychange', load); setInterval(place, 3000); }
+    function start() { place(); setTimeout(load, 800); setInterval(load, 5000); document.addEventListener('visibilitychange', load); window.addEventListener('focus', load); setInterval(place, 3000); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 
