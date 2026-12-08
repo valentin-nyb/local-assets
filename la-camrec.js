@@ -95,7 +95,7 @@
             liveFeed(seg, e.data);
             tx(STORE, 'readwrite', function(o) { o.add({ set: seg.id, at: Date.now(), blob: e.data }); })
                 .then(function() { return putSet(seg); })
-                .catch(function(er) { status('Could not keep the recording on this device (is it full?): ' + (er && er.message || er), true); });
+                .catch(function(er) { seg.lossy = true; putSet(seg).catch(function() {}); status('Could not keep the recording on this device (is it full?): ' + (er && er.message || er), true); });
         };
         rec.onstop = function() {
             seg.endedAt = Date.now(); seg.state = 'ready';
@@ -170,7 +170,8 @@
             return new Promise(function(ok, bad) {
                 var x = new XMLHttpRequest(); x.open('PUT', url);
                 x.setRequestHeader('Content-Range', 'bytes ' + from + '-' + (from + PART - 1) + '/*');
-                x.onload = function() { (x.status >= 200 && x.status < 300) || x.status === 308 ? ok() : bad(new Error('upload ' + x.status)); };
+                // 308: the storage says how much it has (Range); the part counts only if all of it arrived
+                x.onload = function() { (x.status >= 200 && x.status < 300) || (x.status === 308 && rangeEnd(x) >= from + PART) ? ok() : bad(new Error('upload ' + x.status)); };
                 x.onerror = function() { bad(new Error('the connection dropped')); };
                 x.send(part);
             });
@@ -183,13 +184,20 @@
         }, function() { if (++L.fails >= 5) L.off = true; })   // a weak connection: the rest goes at the end
         .then(function() { L.busy = null; setTimeout(function() { livePump(seg); }, L.fails ? 5000 * L.fails : 0); });
     }
+    // How many bytes the storage has, from a 308's "Range: bytes=0-N" (0 when none)
+    function rangeEnd(x) { var m = /bytes=0-(\d+)/.exec(x.getResponseHeader('Range') || ''); return m ? Number(m[1]) + 1 : 0; }
     function putPart(url, file, from, total, s) {
         var to = Math.min(from + PART, total);
         return new Promise(function(ok, bad) {
             var x = new XMLHttpRequest(); x.open('PUT', url);
             x.setRequestHeader('Content-Range', 'bytes ' + from + '-' + (to - 1) + '/' + total);
             x.upload.onprogress = function(e) { if (e.lengthComputable) { s.progress = Math.round((from + e.loaded) / total * 100); live[s.id] = { state: 'uploading', progress: s.progress }; renderSoon(); } };
-            x.onload = function() { (x.status >= 200 && x.status < 300) || x.status === 308 ? ok(to) : bad(new Error('upload failed (' + x.status + ')')); };
+            // 308: carry on from what the storage really has (its Range), which can be less than what was sent
+            x.onload = function() {
+                if (x.status >= 200 && x.status < 300) return ok(total);
+                if (x.status === 308) { var got = rangeEnd(x); return got > from ? ok(Math.min(got, to)) : bad(new Error('the part didn\u2019t arrive')); }
+                bad(new Error('upload failed (' + x.status + ')'));
+            };
             x.onerror = function() { bad(new Error('the connection dropped')); };
             x.send(file.slice(from, to));
         });
@@ -232,7 +240,8 @@
                     var tries = 0, first = !!resume;
                     var go = function(from) {
                         // Everything was sent while filming: the link is told the full size, which ends the upload
-                        if (from >= total) return from === (d.from || 0) && from > 0 ? finish(d.url, total) : undefined;
+                        // (asked again with its full size: only a "complete" answer counts, then the device copy may go)
+                        if (from >= total) return finish(d.url, total);
                         return putPart(d.url, file, from, total, s).then(function(to) { first = false; tries = 0; s.sent = to; return putSet(s).then(function() { return go(to); }); }, function(e) {
                             // The saved link no longer takes parts (expired, or already finished): start a new one
                             if (first && resume) { first = false; return fresh().then(function(n) { d = n; return go(0); }); }
@@ -242,7 +251,12 @@
                     };
                     return go(d.from || 0);
                 })
-                .then(function() { delete live[s.id]; if (window.laToast) laToast(s.artist + ': ' + (s.camera || 'camera') + ' uploaded'); return dropSet(s.id); });
+                .then(function() {
+                    delete live[s.id];
+                    // Parts this device couldn't keep: what it had is uploaded, and its copy stays here, marked
+                    if (s.lossy) { s.state = 'kept'; s.error = 'Uploaded, but part of this recording couldn\u2019t be kept on this device (storage full). Its copy stays here.'; return putSet(s); }
+                    if (window.laToast) laToast(s.artist + ': ' + (s.camera || 'camera') + ' uploaded'); return dropSet(s.id);
+                });
         }).catch(function(e) { delete live[s.id]; s.state = 'failed'; s.error = e.message || String(e); return putSet(s); }).then(render);
     }
 
@@ -363,7 +377,7 @@
                   (typeof window.openSession === 'function' ? '<button type="button" class="cam-btn" data-cr="session">Create a session</button>' : '');
             var list = body.querySelector('[data-cr-list]');
             if (list) list.innerHTML = waiting.length ? waiting.map(function(s) {
-                var what = s.state === 'uploading' ? 'Uploading ' + (s.progress || 0) + '%' : s.state === 'failed' ? '<span class="cr-err">Not uploaded: ' + esc(s.error || '') + '</span>' : s.state === 'recording' ? 'Stopped before the end (kept here)' : 'Waiting to upload';
+                var what = s.state === 'uploading' ? 'Uploading ' + (s.progress || 0) + '%' : s.state === 'kept' ? '<span class="cr-err">' + esc(s.error || '') + '</span>' : s.state === 'failed' ? '<span class="cr-err">Not uploaded: ' + esc(s.error || '') + '</span>' : s.state === 'recording' ? 'Stopped before the end (kept here)' : 'Waiting to upload';
                 return '<div class="cr-item"><span><b>' + esc(s.artist || 'No artist') + '</b> · ' + esc(s.date) + ' · ' + fmtSize(s.bytes || 0) + '</span><span>' + what + '</span></div>';
             }).join('') + (waiting.some(function(s) { return s.state !== 'uploading'; }) ? '<button type="button" class="cam-btn" data-cr="upload">Upload now</button>' : '') : '';
             var msg = body.querySelector('[data-cr-msg]'); if (msg) msg.innerHTML = lastMsg;
@@ -450,7 +464,7 @@
     // Anything left from an earlier visit (the page closed while filming or uploading) goes up when the page opens
     if (window.indexedDB) setTimeout(function() {
         allSets().then(function(sets) {
-            var left = sets.filter(function(s) { return s.state !== 'ready' && s.state !== 'failed'; });
+            var left = sets.filter(function(s) { return s.state !== 'ready' && s.state !== 'failed' && s.state !== 'kept'; });
             return Promise.all(left.map(function(s) { s.state = 'ready'; return putSet(s); }));
         }).then(function() { return uploadAll(); }).catch(function() {});
     }, 5000);

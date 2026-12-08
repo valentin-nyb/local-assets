@@ -193,7 +193,7 @@
         var blob = new Blob(pending, { type: 'application/octet-stream' }), id = st.seg.id, seg = st.seg;
         pending = []; pendingFrames = 0;
         return tx(STORE, 'readwrite', function(o) { o.add({ set: id, at: Date.now(), blob: blob }); })
-            .then(function() { return putSet(seg); }).catch(function(e) { status('Could not keep the recording on this device: ' + (e && e.message || e), true); });
+            .then(function() { return putSet(seg); }).catch(function(e) { seg.lossy = true; putSet(seg).catch(function() {}); status('Could not keep the recording on this device: ' + (e && e.message || e), true); });
     }
     function startSet(artist, setStart, setEnd, date, fromSession) {
         if (st.seg) return Promise.resolve();
@@ -242,7 +242,11 @@
                     x.onerror = function() { bad(new Error('the connection dropped')); };
                     x.send(file);
                 }); })
-                .then(function() { laToast && laToast(s.artist + ': HQ audio uploaded'); return dropSet(s.id); });
+                .then(function() {
+                    // Parts this device couldn't keep: uploaded as it is, and its copy stays here, marked
+                    if (s.lossy) { s.state = 'kept'; s.error = 'Uploaded, but part of this recording couldn\u2019t be kept on this device (storage full). Its copy stays here.'; return putSet(s); }
+                    laToast && laToast(s.artist + ': HQ audio uploaded'); return dropSet(s.id);
+                });
         }).catch(function(e) { s.state = 'failed'; s.error = e.message || String(e); return putSet(s); }).then(render);
     }
 
@@ -346,7 +350,7 @@
                   (typeof window.openSession === 'function' ? '<button type="button" class="cam-btn" data-dr="session">Create a session</button>' : '');
             var list = body.querySelector('[data-dr-list]');
             if (list) list.innerHTML = waiting.length ? waiting.map(function(s) {
-                var what = s.state === 'uploading' ? 'Uploading ' + (s.progress || 0) + '%' : s.state === 'failed' ? '<span class="dr-err">Not uploaded: ' + esc(s.error || '') + '</span>' : s.state === 'recording' ? 'Stopped before the end (kept here)' : 'Waiting to upload';
+                var what = s.state === 'uploading' ? 'Uploading ' + (s.progress || 0) + '%' : s.state === 'kept' ? '<span class="dr-err">' + esc(s.error || '') + '</span>' : s.state === 'failed' ? '<span class="dr-err">Not uploaded: ' + esc(s.error || '') + '</span>' : s.state === 'recording' ? 'Stopped before the end (kept here)' : 'Waiting to upload';
                 return '<div class="dr-item"><span><b>' + esc(s.artist || 'No artist') + '</b> · ' + esc(s.date) + ' · ' + fmtLen(s.frames || 0, s.rate || 48000) + '</span><span>' + what + '</span></div>';
             }).join('') + (waiting.some(function(s) { return s.state !== 'uploading'; }) ? '<button type="button" class="cam-btn" data-dr="upload">Upload now</button>' : '') : '';
             var msg = body.querySelector('[data-dr-msg]'); if (msg) msg.innerHTML = lastMsg;
@@ -441,7 +445,7 @@
     // Anything left from an earlier visit (the page closed while recording or uploading) goes up when the page opens
     if (window.indexedDB) setTimeout(function() {
         allSets().then(function(sets) {
-            var left = sets.filter(function(s) { return s.state !== 'ready' && s.state !== 'failed'; });
+            var left = sets.filter(function(s) { return s.state !== 'ready' && s.state !== 'failed' && s.state !== 'kept'; });
             return Promise.all(left.map(function(s) { s.state = 'ready'; return putSet(s); }));
         }).then(function() { return uploadAll(); }).catch(function() {});
     }, 4000);
