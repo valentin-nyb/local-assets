@@ -2245,9 +2245,18 @@
                 html += '<div class="session-group">';
                 html += '<div onclick="toggleArtistFolder(\'' + artistId + '\')" class="p-5 flex items-center justify-between hover:bg-white/[0.02] transition-colors cursor-pointer group">';
                 html += '<div class="flex items-center gap-4">';
+                var initials = function(n) { return escHtml(String(n).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase()); };
+                var b2bParts = String(artist.name).split(/\s+b2b\s+/i).map(function(x) { return x.trim(); }).filter(Boolean);
+                if (b2bParts.length > 1) {
+                    // B2B: each artist's own picture, the second over the first's corner
+                    html += '<div class="b2b-pics" title="' + escHtml(b2bParts.join(' B2B ')) + '">' + b2bParts.slice(0, 2).map(function(n, i) {
+                        return '<div class="b2b-pic b2b-pic-' + i + ' bg-[#050505] border border-border flex items-center justify-center overflow-hidden" data-artist-photo="artist-' + brandSlug(n) + '"><span class="text-[9px] font-bold text-zinc-400">' + initials(n) + '</span></div>';
+                    }).join('') + '</div>';
+                } else {
                 html += '<div class="w-10 h-10 bg-[#050505] border border-border flex items-center justify-center rounded-xl group-hover:border-primary/50 transition-colors overflow-hidden" data-artist-photo="artist-' + brandSlug(artist.name) + '">';
-                html += '<span class="text-[11px] font-bold text-zinc-400">' + escHtml(String(artist.name).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase()) + '</span>';
+                html += '<span class="text-[11px] font-bold text-zinc-400">' + initials(artist.name) + '</span>';
                 html += '</div>';
+                }
                 html += '<div>';
                 html += '<p class="text-sm font-black text-white uppercase tracking-tight">' + escHtml(artist.name) + '</p>';
                 html += '<p class="text-[9px] font-mono text-zinc-500 uppercase tracking-widest">' + dateCount + ' SESSION' + (dateCount !== 1 ? 'S' : '') + '</p>';
@@ -4791,6 +4800,12 @@
         @media (hover:hover) { .se-del:hover { text-decoration:underline; text-underline-offset:3px; } }
         /* System Status: Distribution History's header and footer; each row a name over a mono line, the status on the right */
         .sh-card { padding:0; }
+        /* A B2B session's two artists: two pictures, the second over the first's corner, in the space of one */
+        .b2b-pics { position:relative; width:40px; height:40px; flex:none; }
+        .b2b-pic { position:absolute; width:28px; height:28px; border-radius:8px; }
+        .b2b-pic-0 { top:0; left:0; }
+        .b2b-pic-1 { right:0; bottom:0; box-shadow:0 0 0 2px var(--la-bg, #000); }
+        .b2b-pic img { width:100%; height:100%; object-fit:cover; }
         /* An invited artist doesn't run the account's cameras: no System Status, Distribution History takes the row */
         html.la-member .sh-col, html.la-member #la-status-btn { display:none !important; }
         /* System Status opens from its own button beside the notifications bell, like the bell's panel */

@@ -180,6 +180,7 @@ export async function processCameraRecording(event) {
     if (!calSets.length && sets.length === 1) {
       const named = await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tag(sets[0].artist, date, null, camLabel, false, filmedMs) }) });
       sessions = [{ assetId, artist: sets[0].artist }];
+      if (cam.autoClips === false) await redis.set(`noclips:${assetId}`, '1', { EX: 30 * 86400 });
       // One camera: its vertical clips and thumbnails now (a live recording never goes through the upload
       // pipeline). Several cameras: they come from the auto edit (api/camera-schedule.js).
       if (!isAudio && !multi && cam.autoClips !== false) {
@@ -201,6 +202,8 @@ export async function processCameraRecording(event) {
           }),
         });
         sessions.push({ assetId: clip.id, artist: s.artist });
+        // "Make vertical clips automatically" off for this camera: the set gets no clips (api/mux-webhook.js)
+        if (cam.autoClips === false) await redis.set(`noclips:${clip.id}`, '1', { EX: 30 * 86400 });
       }
       await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tag(camName + ' FULL RECORDING', date, null, isAudio ? 'AUDIO' : 'MASTER') }) });
       // The uncut recording isn't a session of its own: once every set cut from it is ready, it is deleted

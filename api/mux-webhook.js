@@ -165,17 +165,20 @@ async function createThumbnails(auth, slug, artistName, playbackId, duration, cr
 // A camera recording that became a session as it is (one camera, not cut by the calendar), or the one camera
 // of a set meant for an auto edit that only one camera filmed: its vertical clips and thumbnails, once
 // (api/_camera-recording.js, api/camera-schedule.js). Its HQ audio is made there (or comes from the decks).
-export async function cameraPipeline(found, artist, date) {
+export async function cameraPipeline(found, artist, date, withAudio = false) {
     const a = found?.asset, pid = a?.playback_ids?.[0]?.id, duration = Number(a?.duration) || 0;
     if (!a || !pid || !artist || duration <= 10) return;
     const rc = redisClient(); await rc.connect();
     let first = false;
-    try { first = !!(await rc.set(`pipe_ready:${a.id}`, '1', { NX: true, EX: 30 * 86400 })); } finally { await rc.quit().catch(() => {}); }
+    let noClips = false;
+    try { first = !!(await rc.set(`pipe_ready:${a.id}`, '1', { NX: true, EX: 30 * 86400 })); noClips = !!(await rc.exists(`noclips:${a.id}`)); } finally { await rc.quit().catch(() => {}); }
     if (!first) return;
-    console.log(`[Pipeline] camera session "${artist}" (${Math.round(duration)}s): clips + thumbs`);
+    console.log(`[Pipeline] camera session "${artist}" (${Math.round(duration)}s): ${noClips ? 'thumbs (clips off)' : 'clips + thumbs'}`);
     const results = await Promise.allSettled([
-        createSocialClips(found.auth, found, a.id, artist, duration),
+        noClips ? Promise.resolve(null) : createSocialClips(found.auth, found, a.id, artist, duration),
         createThumbnails(found.auth, found.slug, artist, pid, duration, a.created_at, date),
+        // No decks recording for the session: its HQ audio from this camera's sound
+        withAudio && (a.tracks || []).some(t => t.type === 'audio') ? createAudioAsset(found.auth, a.id, artist) : Promise.resolve(null),
     ]);
     for (const r of results) if (r.status === 'rejected') console.error('[Pipeline] camera session failed:', r.reason?.message);
 }
@@ -301,7 +304,11 @@ export default async function handler(req, res) {
         // One camera of a multi-camera set: the clips come from the multi-camera edit instead
         let multiCam = false; try { multiCam = !!JSON.parse(String(data.passthrough || '')).multi; } catch {}
         if (multiCam) console.log(`[Pipeline] "${artist}" is one camera of a multi-camera set: waiting for the edit`);
-        if (!data.live_stream_id && !multiCam && artist && duration > 10 && playbackId) {
+        // An angle filmed on an iPad or phone (Film here): part of the session's auto edit, whose clips are the
+        // session's. If it turns out to be the only camera, it gets its own (api/camera-schedule.js).
+        let angle = false; try { const o = JSON.parse(String(data.passthrough || '')); const c = String(o?.camera || 'MASTER').toUpperCase(); angle = !!(o?.date && !['MASTER', 'EDIT'].includes(c)); } catch {}
+        if (angle && !data.live_stream_id) console.log(`[Pipeline] "${artist}" ${assetId} is an angle of the session: clips come from its auto edit`);
+        if (!data.live_stream_id && !multiCam && !angle && artist && duration > 10 && playbackId) {
             console.log(`[Pipeline] MASTER "${artist}" (${Math.round(duration)}s) — generating audio + clips + thumbs...`);
 
             // Once per recording (Mux can send "ready" again), and only when the recording has sound
@@ -315,9 +322,13 @@ export default async function handler(req, res) {
             } catch (e) { console.error('[Pipeline] dedupe', e.message); }
             if (!firstReady) { console.log(`[Pipeline] "${artist}" ${assetId} already handled`); return res.status(200).send('OK'); }
             if (!hasSound) console.log(`[Audio] "${artist}" ${assetId} has no sound: no HQ audio made from it`);
+            // "Make vertical clips automatically" off on the camera that filmed it (api/_camera-recording.js)
+            let noClips = false;
+            try { const rc = redisClient(); await rc.connect(); try { noClips = !!(await rc.exists(`noclips:${assetId}`)); } finally { await rc.quit().catch(() => {}); } } catch {}
+            if (noClips) console.log(`[Social] "${artist}" ${assetId}: vertical clips are off for this camera`);
             const results = await Promise.allSettled([
                 hasSound ? createAudioAsset(auth, assetId, artist) : Promise.resolve(null),
-                createSocialClips(auth, found, assetId, artist, duration),
+                noClips ? Promise.resolve(null) : createSocialClips(auth, found, assetId, artist, duration),
                 createThumbnails(auth, found.slug, artist, playbackId, duration, data.created_at),
             ]);
 

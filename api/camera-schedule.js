@@ -145,7 +145,7 @@ export default async function handler(req, res) {
             // Only one camera filmed it: no auto edit, so that camera's own clips and thumbnails
             console.log('[multicam] only', src.cams.length, 'camera for', slug, key);
             const one = src.cams[0] && assets.find(a => a.id === src.cams[0].id);
-            if (one && one.status === 'ready') await cameraPipeline({ slug, auth, asset: one }, artist, date).catch(e => console.error('[camera-schedule] one camera clips', slug, key, e.message));
+            if (one && one.status === 'ready') await cameraPipeline({ slug, auth, asset: one }, artist, date, !src.audio).catch(e => console.error('[camera-schedule] one camera clips', slug, key, e.message));
             continue;
           }
           // Already made with every recording there is now: nothing new to add
