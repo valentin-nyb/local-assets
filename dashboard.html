@@ -335,17 +335,16 @@
 
                 <div class="space-y-6 sh-col">
                     <div class="bg-card border border-border rounded-2xl overflow-hidden sh-card">
-                        <div class="p-5 border-b border-border flex justify-between items-center">
-                            <h3 class="text-[10px] font-mono font-bold uppercase tracking-[0.3em] text-zinc-500">System Status</h3>
-                            <span class="sh-summary font-mono" id="sh-summary" data-level=""><span class="sh-dot"></span><span id="sh-summary-text">Checking</span></span>
-                        </div>
+                        <div class="sh-head"><h3 class="sh-title">System status</h3><span class="sh-upd" id="sh-foot"></span></div>
+                        <div class="sh-summary" id="sh-summary" data-level=""><span class="sh-sum-ic"><span class="sh-dot"></span></span><div class="sh-sum-t"><b id="sh-summary-text">Checking</b><span id="sh-summary-desc">Reading the latest from your cameras and Cloud Storage…</span></div></div>
+                        <div class="sh-sec">Services</div>
                         <div class="sh-list">
-                            <div class="sh-row"><div class="sh-l"><span class="sh-name">Cameras</span><span class="sh-sub" id="sh-cam-sub"></span></div><span class="sh-val" id="sh-cam-val"><span id="sh-cam-dot" class="sh-dot"></span><span id="sh-cam">—</span></span><div id="sh-cam-detail" class="sh-detail"></div></div>
-                            <div class="sh-row"><div class="sh-l"><span class="sh-name">Recordings</span><span class="sh-sub" id="sh-video-sub"></span></div><span class="sh-val" id="sh-video-val"><span id="sh-video-dot" class="sh-dot"></span><span id="sh-video">—</span></span><div id="sh-video-detail" class="sh-detail"></div></div>
-                            <div class="sh-row"><div class="sh-l"><span class="sh-name">Vertical clips</span><span class="sh-sub" id="sh-clips-sub"></span></div><span class="sh-val" id="sh-clips-val"><span id="sh-clips-dot" class="sh-dot"></span><span id="sh-clips">—</span></span><div id="sh-clips-detail" class="sh-detail"></div></div>
+                            <div class="sh-row"><span class="sh-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></svg></span><div class="sh-l"><span class="sh-name">Cameras</span><span class="sh-sub" id="sh-cam-sub"></span></div><span class="sh-val" id="sh-cam-val"><span id="sh-cam-dot" class="sh-dot"></span><span id="sh-cam">—</span></span><div id="sh-cam-detail" class="sh-detail"></div></div>
+                            <div class="sh-row"><span class="sh-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></svg></span><div class="sh-l"><span class="sh-name">Recordings</span><span class="sh-sub" id="sh-video-sub"></span></div><span class="sh-val" id="sh-video-val"><span id="sh-video-dot" class="sh-dot"></span><span id="sh-video">—</span></span><div id="sh-video-detail" class="sh-detail"></div></div>
+                            <div class="sh-row"><span class="sh-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span><div class="sh-l"><span class="sh-name">Vertical clips</span><span class="sh-sub" id="sh-clips-sub"></span></div><span class="sh-val" id="sh-clips-val"><span id="sh-clips-dot" class="sh-dot"></span><span id="sh-clips">—</span></span><div id="sh-clips-detail" class="sh-detail"></div></div>
                         </div>
                         <div class="sh-act" id="sh-activity"></div>
-                        <div class="sh-foot font-mono" id="sh-foot"></div>
+                        <div class="sh-foot"><span>Checks every minute</span><button type="button" class="sh-refresh" id="sh-refresh"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Refresh</button></div>
                     </div>
                 </div>
             </div>
@@ -3501,12 +3500,25 @@
                     items.push({ sess: sess, sub: sub, label: lab, what: what, bad: false, id: prev.id.replace(/^preview-/, '') });
                 });
             });
-            var html = items.length ? '<div class="sh-act-head">Now · ' + items.length + '</div>' + items.map(function(x) {
-                return '<button type="button" class="sh-act-row" data-level="' + (x.bad ? 'bad' : 'busy') + '" data-sess="' + escHtml(x.id) + '"><span class="sh-dot" data-level="' + (x.bad ? 'bad' : 'busy') + '"></span>' +
-                    '<span class="min-w-0"><span class="sh-act-name">' + escHtml(x.sess + ' · ' + x.label) + '</span><span class="sh-act-what">' + escHtml(x.what) + (x.sub ? ' · ' + escHtml(x.sub) : '') + '</span></span></button>';
-            }).join('') : '';
+            // "RENDERING ON A-MAC · 3%" → "Rendering on a-mac", 3 % on a bar (no number: a moving bar)
+            var nice = function(t) { t = String(t || '').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+            var titleCase = function(t) { return String(t || '').toLowerCase().replace(/(^|[\s·\/(-])([a-z])/g, function(m, a, b) { return a + b.toUpperCase(); }).replace(/\b(4k|hq|b2b)\b/gi, function(m) { return m.toUpperCase(); }); };
+            var html = items.length ? '<div class="sh-sec">In progress</div><div class="sh-act-list">' + items.map(function(x) {
+                var m = /(\d{1,3})%/.exec(x.what), pct = m ? Math.min(100, Number(m[1])) : null;
+                var what = nice(x.what.replace(/\s*·?\s*\d{1,3}%/, '').replace(/[\s·]+$/, ''));
+                return '<button type="button" class="sh-act-row" data-level="' + (x.bad ? 'bad' : 'busy') + '" data-sess="' + escHtml(x.id) + '">' +
+                    '<span class="sh-act-top"><span class="sh-act-name">' + escHtml(titleCase(x.label) + ' · ' + titleCase(x.sess)) + '</span>' + (pct != null && !x.bad ? '<span class="sh-act-pct">' + pct + '%</span>' : '') + '</span>' +
+                    '<span class="sh-act-what">' + escHtml(what) + (x.sub ? ' · ' + escHtml(titleCase(x.sub)) : '') + '</span>' +
+                    (x.bad ? '' : '<span class="sh-bar' + (pct == null ? ' indef' : '') + '"><i style="width:' + (pct == null ? 35 : Math.max(2, pct)) + '%"></i></span>') + '</button>';
+            }).join('') + '</div>' : '';
             if (box.innerHTML !== html) { box.innerHTML = html; renderSystemStatus(); }
         }
+        // Refresh: the health checks again, now
+        document.addEventListener('click', function(e) {
+            var r = e.target.closest && e.target.closest('#sh-refresh'); if (!r) return;
+            r.classList.add('spin');
+            Promise.resolve(typeof fetchSystemHealth === 'function' ? fetchSystemHealth() : null).catch(function() {}).then(function() { renderActivity(); renderSystemStatus(); setTimeout(function() { r.classList.remove('spin'); }, 300); });
+        });
         // Opens that session in Distribution History
         document.addEventListener('click', function(e) {
             var b = e.target.closest && e.target.closest('.sh-act-row'); if (!b) return;
@@ -3527,11 +3539,17 @@
             if (_health.pipeline && _health.pipeline.failed) problems.push('clips');
             if (_health.video && _health.video.failed) problems.push('video');
             var known = _health.pipeline !== null || _health.video !== null;
-            var busy = document.querySelector('.sh-dot[data-level="busy"]:not(.sh-summary .sh-dot)');
+            var busy = document.querySelector('.sh-dot[data-level="busy"]:not(.sh-summary .sh-dot), #sh-activity .sh-act-row[data-level="busy"]');
             var pill = document.getElementById('sh-summary'), pillText = document.getElementById('sh-summary-text');
             if (pill) {
                 pill.dataset.level = !known ? '' : problems.length ? 'bad' : busy ? 'busy' : 'ok';
-                pillText.textContent = !known ? 'Checking' : problems.length ? 'Attention' : busy ? 'Processing' : 'Operational';
+                var jobs = document.querySelectorAll('#sh-activity .sh-act-row').length;
+                pillText.textContent = !known ? 'Checking' : problems.length ? 'Needs attention' : busy ? (jobs ? jobs + (jobs === 1 ? ' job' : ' jobs') + ' in progress' : 'Processing') : 'All systems operational';
+                var desc = document.getElementById('sh-summary-desc');
+                if (desc) desc.textContent = !known ? 'Reading the latest from your cameras and Cloud Storage…'
+                    : problems.length ? 'Something below didn\u2019t finish. Open it to see what and try again.'
+                    : busy ? 'Everything is running. Work in progress is listed below.'
+                    : 'Cameras, recordings and vertical clips are running normally.';
                 var foot = document.getElementById('sh-foot');
                 if (foot && known) foot.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             }
@@ -4827,41 +4845,64 @@
         #la-status-btn[data-level="ok"] .la-status-dot { background:var(--la-ok); }
         #la-status-btn[data-level="busy"] .la-status-dot { background:var(--la-warn); }
         #la-status-btn[data-level="bad"] .la-status-dot { background:var(--la-bad); }
-        #la-status-drop { position:fixed; z-index:99999; width:360px; max-width:calc(100vw - 24px); max-height:calc(100vh - 90px); overflow-y:auto; box-sizing:border-box; border-radius:12px; background:var(--la-raised,#18181b); border:1px solid var(--la-line,#27272a); box-shadow:0 10px 30px -10px rgba(0,0,0,.6); animation:laBellIn .16s cubic-bezier(.22,1,.36,1); }
+        #la-status-drop { position:fixed; z-index:99999; width:380px; max-width:calc(100vw - 24px); max-height:calc(100vh - 90px); overflow-y:auto; box-sizing:border-box; border-radius:12px; background:var(--la-raised,#18181b); border:1px solid var(--la-line,#27272a); box-shadow:0 10px 30px -10px rgba(0,0,0,.6); animation:laBellIn .16s cubic-bezier(.22,1,.36,1); }
         #la-status-drop[hidden] { display:none; }
         #la-status-drop .sh-card { border:0 !important; border-radius:0 !important; background:transparent !important; }
-        .sh-summary { display:inline-flex; align-items:center; gap:8px; font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); white-space:nowrap; }
-        .sh-summary[data-level="ok"] { color:var(--la-ok); }
-        .sh-summary[data-level="busy"] { color:var(--la-warn); }
-        .sh-summary[data-level="bad"] { color:var(--la-bad); }
-        .sh-list { display:flex; flex-direction:column; }
-        .sh-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:16px; padding:18px 20px; }
-        .sh-row + .sh-row { border-top:1px solid var(--la-line); }
-        .sh-l { display:flex; flex-direction:column; gap:6px; min-width:0; }
-        .sh-name { font:400 15px/1.2 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:0; text-transform:uppercase; color:var(--la-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        .sh-sub { font-family:'JetBrains Mono', monospace; font-size:9px; line-height:1.3; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        .sh-sub:empty::before { content:'\00a0'; }
-        .sh-val { display:inline-flex; align-items:center; gap:8px; font-family:'JetBrains Mono', monospace; font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); white-space:nowrap; }
-        .sh-val[data-level="ok"] { color:var(--la-text); }
-        .sh-val[data-level="busy"] { color:var(--la-warn); }
-        .sh-val[data-level="bad"] { color:var(--la-bad); }
-        .sh-detail { grid-column:1 / -1; margin-top:10px; font:12px/1.5 'Helvetica Neue', Helvetica, Arial, sans-serif; color:var(--la-dim); }
+        /* System Status: a status page in a panel. Overall state, the services, jobs under way, when it was checked */
+        #la-status-drop { font-family:'Helvetica Neue', Helvetica, Arial, sans-serif; }
+        .sh-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:16px 18px 12px; }
+        .sh-title { margin:0; font-size:14px; font-weight:600; letter-spacing:0; color:var(--la-text); }
+        .sh-upd { font-size:12px; color:var(--la-dim); white-space:nowrap; }
+        .sh-summary { --c:var(--la-dim); display:flex; align-items:center; gap:12px; margin:0 12px 6px; padding:12px 14px; border-radius:10px;
+            background:color-mix(in srgb, var(--c) 10%, transparent); border:1px solid color-mix(in srgb, var(--c) 28%, transparent); }
+        .sh-summary[data-level="ok"] { --c:var(--la-ok); }
+        .sh-summary[data-level="busy"] { --c:var(--la-warn); }
+        .sh-summary[data-level="bad"] { --c:var(--la-bad); }
+        .sh-sum-ic { flex:none; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--c) 18%, transparent); }
+        .sh-sum-ic .sh-dot { width:9px; height:9px; background:var(--c); }
+        .sh-sum-t { display:flex; flex-direction:column; gap:2px; min-width:0; }
+        .sh-sum-t b { font-size:14px; font-weight:600; color:var(--la-text); }
+        .sh-sum-t span { font-size:12px; line-height:1.4; color:var(--la-dim); }
+        .sh-sec { padding:14px 18px 6px; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--la-dim); }
+        .sh-list { display:flex; flex-direction:column; padding:0 6px; }
+        .sh-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; column-gap:12px; padding:9px 12px; border-radius:8px; }
+        .sh-row + .sh-row { border-top:0; }
+        .sh-ic { width:30px; height:30px; border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--la-text);
+            background:color-mix(in srgb, var(--la-text) 6%, transparent); border:1px solid var(--la-line); }
+        .sh-l { display:flex; flex-direction:column; gap:2px; min-width:0; }
+        .sh-name { font-size:13px; font-weight:500; line-height:1.3; color:var(--la-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .sh-sub { font-size:12px; line-height:1.3; color:var(--la-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .sh-sub:empty { display:none; }
+        .sh-val { --c:var(--la-dim); display:inline-flex; align-items:center; gap:6px; height:22px; padding:0 9px; border-radius:999px; font-size:11px; font-weight:500; white-space:nowrap;
+            color:var(--c); background:color-mix(in srgb, var(--c) 12%, transparent); }
+        .sh-val[data-level="ok"] { --c:var(--la-ok); }
+        .sh-val[data-level="busy"] { --c:var(--la-warn); }
+        .sh-val[data-level="bad"] { --c:var(--la-bad); }
+        .sh-detail { grid-column:2 / -1; margin-top:6px; font-size:12px; line-height:1.5; color:var(--la-bad); }
         .sh-detail:empty { display:none; }
-        /* Now: everything under way in Distribution History (renders, watermarks, uploads, processing), one row each */
+        /* Jobs under way in Distribution History (renders, watermarks, uploads, processing), with their progress */
         .sh-act:empty { display:none; }
-        .sh-act-head { padding:14px 20px 6px; border-top:1px solid var(--la-line); font-family:'JetBrains Mono', monospace; font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); }
-        .sh-act-row { all:unset; box-sizing:border-box; width:100%; cursor:pointer; display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:12px; align-items:start; padding:10px 20px; }
-        @media (hover:hover) { .sh-act-row:hover { background:color-mix(in srgb, var(--la-text) 5%, transparent); } }
-        .sh-act-row .sh-dot { margin-top:5px; }
-        .sh-act-name { display:block; font:400 13px/1.3 'Helvetica Neue', Helvetica, Arial, sans-serif; text-transform:uppercase; color:var(--la-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        .sh-act-what { display:block; margin-top:4px; font-family:'JetBrains Mono', monospace; font-size:9px; line-height:1.4; letter-spacing:.15em; text-transform:uppercase; color:var(--la-warn); }
+        .sh-act { padding-bottom:4px; }
+        .sh-act-list { padding:0 6px; }
+        .sh-act-row { all:unset; box-sizing:border-box; width:100%; cursor:pointer; display:block; padding:9px 12px; border-radius:8px; }
+        @media (hover:hover) { .sh-act-row:hover, .sh-row:hover { background:color-mix(in srgb, var(--la-text) 5%, transparent); } }
+        .sh-act-top { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+        .sh-act-name { font-size:13px; font-weight:500; color:var(--la-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+        .sh-act-pct { flex:none; font-size:12px; font-variant-numeric:tabular-nums; color:var(--la-dim); }
+        .sh-act-what { display:block; margin-top:2px; font-size:12px; line-height:1.4; color:var(--la-dim); }
         .sh-act-row[data-level="bad"] .sh-act-what { color:var(--la-bad); }
-        .sh-foot { padding:14px 20px; border-top:1px solid var(--la-line); font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-text); text-align:right; }
-        .sh-foot:empty { display:none; }
+        .sh-bar { display:block; margin-top:8px; height:4px; border-radius:999px; overflow:hidden; background:color-mix(in srgb, var(--la-text) 10%, transparent); }
+        .sh-bar i { display:block; height:100%; border-radius:inherit; background:var(--la-warn); transition:width .4s ease; }
+        .sh-bar.indef i { width:35% !important; animation:shSlide 1.4s ease-in-out infinite; }
+        @keyframes shSlide { from { transform:translateX(-100%); } to { transform:translateX(290%); } }
+        .sh-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:8px; padding:10px 18px; border-top:1px solid var(--la-line); font-size:12px; color:var(--la-dim); }
+        .sh-refresh { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:500; color:var(--la-text); border-radius:6px; padding:4px 6px; margin-right:-6px; }
+        @media (hover:hover) { .sh-refresh:hover { background:color-mix(in srgb, var(--la-text) 7%, transparent); } }
+        .sh-refresh.spin svg { animation:shSpin .8s linear infinite; }
+        @keyframes shSpin { to { transform:rotate(360deg); } }
         .sh-dot { width:6px; height:6px; border-radius:50%; background:var(--la-dim); flex-shrink:0; }
-        .sh-dot[data-level="ok"], .sh-summary[data-level="ok"] .sh-dot { background:var(--la-ok); }
-        .sh-dot[data-level="busy"], .sh-summary[data-level="busy"] .sh-dot { background:var(--la-warn); animation:shPulse 1.6s ease-in-out infinite; }
-        .sh-dot[data-level="bad"], .sh-summary[data-level="bad"] .sh-dot { background:var(--la-bad); }
+        .sh-val .sh-dot { background:var(--c); }
+        .sh-dot[data-level="busy"], .sh-summary[data-level="busy"] .sh-dot { animation:shPulse 1.6s ease-in-out infinite; }
         @keyframes shPulse { 50% { opacity:.35; } }
         /* Page heading: the account's name, in the platform style */
         .dash-head { margin-bottom:8px; }
