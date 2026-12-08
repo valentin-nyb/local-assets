@@ -939,6 +939,7 @@
             document.getElementById('cam-badge-count').textContent = count || '';
             // Kept for every page's camera box (nav-component.js), so none starts from "Checking"
             if (state === 'live' || state === 'on' || state === 'stby') try { localStorage.setItem('la_osd_last', JSON.stringify({ n: 1, state: state, label: label, count: count || '' })); } catch (_) {}
+            else if (state === 'nosig' || state === 'fault') try { localStorage.removeItem('la_osd_last'); } catch (_) {}   // no stale On air elsewhere
         }
         // On air: cameras recording a session (a calendar set, or Create a session). Live: streaming, not kept.
         function camCount(live, total, failed, rec) {

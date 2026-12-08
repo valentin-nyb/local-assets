@@ -3008,7 +3008,7 @@
             var v1    = document.getElementById('hero-stat1');
             var camEl = document.getElementById('hero-cameras');
             var img   = document.getElementById('live-feed-video');
-            if (!badge || !title) return;
+            if (!badge || !title || !img) return;
             clearInterval(_heroTimer);
 
             // The decks (an audio stream, from OBS or the a™ app) aren't a camera: counted apart, never the picture
@@ -3352,10 +3352,13 @@
             mp.setAttribute('aria-hidden', 'true');
             var vid = function() { return ios ? mp : mp.target; };
             var tryPlay = function() { var v = vid(); if (!v || !heroCanPlay()) { if (v && !v.paused) v.pause(); return; } v.muted = true; var p = v.play && v.play(); if (p && p.catch) p.catch(function() {}); };
+            var mine = function() { return mp.isConnected && _heroLoop && _heroLoop.el === mp; };   // still the banner's player
+            var tries = 0;
             (function watch() {
-                var v = vid(); if (!v) { setTimeout(watch, 200); return; }
+                // (the first moments: the player isn't in the page yet; after that, only while it's still the banner's)
+                var v = vid(); if (!v) { if (++tries < 10 || mine()) setTimeout(watch, 200); return; }
                 v.addEventListener('loadedmetadata', tryPlay);
-                v.addEventListener('playing', function() { wrap.style.opacity = '1'; heroBars(false); });   // the picture is in: no bars, no Standby
+                v.addEventListener('playing', function() { if (!mine()) return; wrap.style.opacity = '1'; heroBars(false); });   // the picture is in: no bars
                 v.addEventListener('error', function() { wrap.style.opacity = '0'; heroBars(true); }, { once: true });
             })();
             wrap.appendChild(mp);
@@ -5167,7 +5170,9 @@
                 var p = document.getElementById('sh-summary');
                 if (p) new MutationObserver(level).observe(p, { attributes: true, attributeFilter: ['data-level'], subtree: true, childList: true, characterData: true });
                 level();
-                window.addEventListener('resize', close);
+                // Only when the width changes (a phone's address bar or keyboard changes the height alone)
+                var lastW = window.innerWidth;
+                window.addEventListener('resize', function() { if (window.innerWidth !== lastW) { lastW = window.innerWidth; close(); } });
                 return true;
             }
             if (!place()) { var tries = 0, iv = setInterval(function() { if (place() || ++tries > 400) clearInterval(iv); }, 50); }
