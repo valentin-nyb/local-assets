@@ -54,7 +54,7 @@
          Video.js's own background engine can't play Mux's MPEG-TS segments yet) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/hlsjs-video/+esm"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="nav-component.js?v=112"></script>
+    <script src="nav-component.js?v=113"></script>
     <style>
         /* Standardized sidebar styles used by the JS component */
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -5113,10 +5113,16 @@
                 btn.setAttribute('aria-expanded', 'true');
                 setTimeout(function() { document.addEventListener('click', outside); }, 50);
             }
-            function level() { var p = document.getElementById('sh-summary'), t = document.getElementById('sh-summary-text'); if (p && btn) { btn.dataset.level = p.dataset.level || ''; btn.title = 'System Status: ' + (t ? t.textContent : ''); } }
+            function level() {
+                var p = document.getElementById('sh-summary'), t = document.getElementById('sh-summary-text');
+                if (!p || !btn || !p.dataset.level) return;   // still checking: the last colour stays
+                btn.dataset.level = p.dataset.level; btn.title = 'System Status: ' + (t ? t.textContent : '');
+                try { localStorage.setItem('la_status_level', p.dataset.level); } catch (_) {}
+            }
             function place() {
-                var bell = document.getElementById('la-bell'), card = document.querySelector('.sh-card');
-                if (!bell || !card) return false;
+                // Straight away, before the bell if it isn't in yet (it goes in after this, next to the picture)
+                var bell = document.getElementById('la-bell') || document.getElementById('venue-avatar'), card = document.querySelector('.sh-card');
+                if (!bell || !card || document.documentElement.classList.contains('la-member')) return false;
                 if (document.getElementById('la-status-btn')) return true;
                 drop = document.createElement('div'); drop.id = 'la-status-drop'; drop.hidden = true;
                 drop.setAttribute('role', 'dialog'); drop.setAttribute('aria-label', 'System Status');
@@ -5130,14 +5136,16 @@
                 btn.style.marginRight = (10 - g) + 'px';   // 10px before the bell
                 btn.addEventListener('click', function(e) { e.stopPropagation(); drop.hidden ? open() : close(); });
                 // The bell's own panel closes this one
-                bell.addEventListener('click', close);
+                document.addEventListener('click', function(e) { if (e.target.closest && e.target.closest('#la-bell')) close(); });
+                // Its last colour at once (kept in this browser), until the checks answer
+                try { var lv = localStorage.getItem('la_status_level'); if (lv) btn.dataset.level = lv; } catch (_) {}
                 var p = document.getElementById('sh-summary');
                 if (p) new MutationObserver(level).observe(p, { attributes: true, attributeFilter: ['data-level'], subtree: true, childList: true, characterData: true });
                 level();
                 window.addEventListener('resize', close);
                 return true;
             }
-            var tries = 0, iv = setInterval(function() { if (place() || ++tries > 120) clearInterval(iv); }, 500);
+            if (!place()) { var tries = 0, iv = setInterval(function() { if (place() || ++tries > 400) clearInterval(iv); }, 50); }
         })();
     </script>
 </body>

@@ -1221,6 +1221,8 @@ document.addEventListener("DOMContentLoaded", () => {
         css();
         var a = document.createElement('a'); a.id = 'la-osd'; a.href = '/camera.html'; a.title = 'Camera Control';
         a.innerHTML = '<span class="o"><i></i><b>Standby</b><span class="n"></span></span>';
+        // Shown at once with the last state seen (kept in this browser), then only updated
+        try { var last = JSON.parse(localStorage.getItem('la_osd_last') || 'null'); if (last && last.n) show(a, last); } catch (_) {}
         // First of the header's buttons: the camera box, System Status (Overview), notifications, the account picture
         var bell = document.getElementById('la-status-btn') || document.getElementById('la-bell');
         av.parentNode.insertBefore(a, bell && bell.parentNode === av.parentNode ? bell : av);
@@ -1229,15 +1231,17 @@ document.addEventListener("DOMContentLoaded", () => {
         a.style.marginRight = (10 - g) + 'px';
         return a;
     }
+    function show(a, st) {
+        a.dataset.state = st.state; a.querySelector('b').textContent = st.label; a.querySelector('.n').textContent = st.count;
+        a.classList.toggle('on', !!st.n);
+    }
     function paint(cams) {
         var a = place(); if (!a || !Array.isArray(cams)) return;
         var vid = cams.filter(function(c) { return c.kind !== 'audio'; });
-        if (!vid.length) { a.classList.remove('on'); return; }
         var rec = vid.filter(function(c) { return c.status === 'active' && c.recording; }).length, live = vid.filter(function(c) { return c.status === 'active'; }).length;
-        a.dataset.state = rec ? 'live' : live ? 'on' : 'stby';
-        a.querySelector('b').textContent = rec ? 'On air' : live ? 'Live' : 'Standby';
-        a.querySelector('.n').textContent = (rec || live) + '/' + vid.length + ' cam';
-        a.classList.add('on');
+        var st = { n: vid.length, state: rec ? 'live' : live ? 'on' : 'stby', label: rec ? 'On air' : live ? 'Live' : 'Standby', count: (rec || live) + '/' + vid.length + ' cam' };
+        show(a, st);
+        try { localStorage.setItem('la_osd_last', JSON.stringify(st)); } catch (_) {}
     }
     // A page that has just read the cameras (Overview's System Status) passes them in too
     window.LA_CAM_OSD = function(cams) { fed = Date.now(); paint(cams); };
@@ -1248,7 +1252,7 @@ document.addEventListener("DOMContentLoaded", () => {
         fetch('/api/system-health?cams=1', { headers: { Authorization: 'Bearer ' + token() } }).then(function(r) { return r.ok ? r.json() : null; })
             .then(function(d) { if (d && d.cameras) paint(d.cameras); }).catch(function() {}).then(function() { busy = false; });
     }
-    function start() { place(); setTimeout(load, 800); setInterval(load, 5000); document.addEventListener('visibilitychange', load); window.addEventListener('focus', load); setInterval(place, 3000); }
+    function start() { place(); load(); setTimeout(place, 300); setInterval(load, 5000); document.addEventListener('visibilitychange', load); window.addEventListener('focus', load); setInterval(place, 3000); }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 
