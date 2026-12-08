@@ -150,6 +150,13 @@
         @media (hover:hover) { .cam-onstage:hover { background:var(--la-line-soft); } }
         .cam-recoff { display:flex; align-items:center; gap:8px; margin:0 14px 12px; font-size:12px; color:var(--la-warn); }
         .cam-recoff button { margin-left:auto; height:28px; padding:0 10px; border-radius:8px; border:1px solid var(--la-line); background:none; color:var(--la-text); font-size:12px; cursor:pointer; font-family:inherit; flex-shrink:0; }
+        /* B2B: more artists on the same set, each with its own picker under the first */
+        .b2b-wrap { display:flex; flex-direction:column; gap:10px; margin-top:-4px; }
+        .b2b-row { display:flex; gap:8px; align-items:center; }
+        .b2b-row select, .b2b-row input { flex:1 1 0; min-width:0; }
+        .b2b-x { all:unset; cursor:pointer; flex:none; width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; color:var(--la-bad); font-size:18px; }
+        .b2b-add { all:unset; cursor:pointer; align-self:flex-start; font-size:13px; font-weight:500; color:var(--la-accent); }
+        @media (hover:hover) { .b2b-add:hover { text-decoration:underline; text-underline-offset:3px; } }
         .cam-check { flex-direction:row !important; align-items:flex-start; gap:10px !important; cursor:pointer; }
         .cam-check input { width:16px; height:16px; padding:0; margin-top:1px; accent-color:var(--la-accent); flex-shrink:0; }
         .cam-check span { display:flex; flex-direction:column; gap:3px; }
@@ -1867,7 +1874,7 @@
             var today = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
             openCamDialog('Create a session',
                 '<form id="ses-form" class="cam-form">' +
-                pickHtml('artist', 'Artist', calOpen ? '' : _calNow ? _calNow.artist : (first.artist || '')) + pickNewHtml('artist') +
+                pickHtml('artist', 'Artist', calOpen ? '' : _calNow ? _calNow.artist : (first.artist || '')) + pickNewHtml('artist') + b2bHtml() +
                 (calOpen ? '<p class="cam-dialog-note" style="margin:0 0 4px">The calendar is recording ' + esc(_calSched.currentArtist || 'a set') + ' now: this session needs another artist and its own cameras.</p>' : '') +
                 '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Sunset set" autocomplete="off" value="' + esc(first.stageTitle || '') + '"></label>' +
                 '<div class="cam-two">' + pickHtml('venue', 'Venue', first.stageVenue || '') +
@@ -1887,18 +1894,20 @@
                 '</form>');
             var form = document.getElementById('ses-form');
             setupPicks(form);
+            setupB2B(form, calOpen ? '' : _calNow ? _calNow.artist : (first.artist || ''));
             form.addEventListener('submit', async function(e) {
                 e.preventDefault();
                 var ids = Array.from(form.querySelectorAll('[name=slot]:checked')).map(function(x) { return x.value; });
                 var err = document.getElementById('ses-error');
                 if (!form.artist.value.trim()) { err.textContent = 'Choose the artist.'; return; }
                 if (!ids.length) { err.textContent = calOpen ? 'Every camera and the decks are recording the calendar set. Choose ones that aren\u2019t, or add a camera.' : 'Choose a camera or the decks to record.'; return; }
-                if (calOpen && _calSched.currentArtist && form.artist.value.trim().toUpperCase() === String(_calSched.currentArtist).toUpperCase().trim()) { err.textContent = _calSched.currentArtist + ' is already being recorded by the calendar set: choose another artist.'; return; }
+                var who = artistWithB2B(form);
+                if (calOpen && _calSched.currentArtist && who.toUpperCase() === String(_calSched.currentArtist).toUpperCase().trim()) { err.textContent = _calSched.currentArtist + ' is already being recorded by the calendar set: choose another artist.'; return; }
                 savePickedNew(form);
                 var btn = form.querySelector('[type=submit]');
                 btn.disabled = true; btn.textContent = 'Starting…';
                 try {
-                    await camApi({ action: 'recordNow', ids: ids, artist: form.artist.value.trim(), title: form.elements.title.value.trim(),
+                    await camApi({ action: 'recordNow', ids: ids, artist: who, title: form.elements.title.value.trim(),
                         venue: form.venue.value.trim(), label: form.label.value.trim(), date: form.date.value, autoClips: form.autoClips.checked });
                     if (window.laApp && window.laApp.mac && window.laApp.mac.kick) window.laApp.mac.kick();
                     closeCamDialog();
@@ -3217,6 +3226,49 @@
         function pickNewHtml(k) {
             return '<label data-pick-new="' + k + '" hidden>New ' + (k === 'label' ? 'record label' : k) + '<input data-new="' + k + '" maxlength="60" placeholder="' + PICK[k].ph + '" autocomplete="off"></label>';
         }
+        // ── B2B: "+ B2B artist" adds another artist to the set. The session is saved as "A B2B B" and each
+        // artist with access sees it as theirs (memberSees in api/_venues.js splits on B2B) ──
+        var B2B_RE = /\s+b2b\s+/i;
+        function splitB2B(n) { return String(n || '').split(B2B_RE).map(function(x) { return x.trim(); }).filter(Boolean); }
+        function b2bHtml() { return '<div class="b2b-wrap" data-b2b><div class="b2b-list"></div><button type="button" class="b2b-add">+ B2B artist</button></div>'; }
+        function setupB2B(form, cur) {
+            var wrap = form.querySelector('[data-b2b]'); if (!wrap) return;
+            var list = wrap.querySelector('.b2b-list'), names = [];
+            function opts(sel, v) {
+                var all = names.slice(); if (v && all.indexOf(v) < 0) all.unshift(v);
+                sel.innerHTML = '<option value="">Choose an artist</option>' + all.map(function(n) { return '<option' + (n === v ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '<option value="__new">+ New artist…</option>';
+            }
+            function add(v) {
+                var row = document.createElement('div'); row.className = 'b2b-row';
+                row.innerHTML = '<select aria-label="B2B artist"></select><input maxlength="60" placeholder="Artist name" autocomplete="off" hidden><button type="button" class="b2b-x" aria-label="Remove this artist">×</button>';
+                var sel = row.querySelector('select'), inp = row.querySelector('input');
+                opts(sel, v || '');
+                sel.addEventListener('change', function() { inp.hidden = sel.value !== '__new'; if (!inp.hidden) inp.focus(); });
+                row.querySelector('.b2b-x').addEventListener('click', function() { row.remove(); });
+                list.appendChild(row);
+                return sel;
+            }
+            wrap.querySelector('.b2b-add').addEventListener('click', function() { add('').focus(); });
+            // A set saved as "A B2B B": A in the main picker, B here
+            var parts = splitB2B(cur);
+            if (parts.length > 1) {
+                var hid = form.elements.artist, sel0 = form.querySelector('[data-sel="artist"]');
+                if (hid) hid.value = parts[0];
+                if (sel0) Array.from(sel0.options).forEach(function(o) { if (o.selected && o.value !== '__new' && o.value) { o.textContent = parts[0]; o.value = parts[0]; } });
+                parts.slice(1).forEach(function(n) { add(n); });
+            }
+            loadBrandInfo().then(function(info) { names = info.artist || []; list.querySelectorAll('select').forEach(function(sel) { if (sel.value !== '__new') opts(sel, sel.value); }); });
+        }
+        // The artist field and the B2B ones as one name: "A B2B B B2B C" (each once)
+        function artistWithB2B(form) {
+            var all = [form.artist.value.trim()];
+            form.querySelectorAll('.b2b-row').forEach(function(row) {
+                var sel = row.querySelector('select'), inp = row.querySelector('input');
+                all.push(sel.value === '__new' ? inp.value.trim() : sel.value.trim());
+            });
+            var seen = {};
+            return all.filter(function(n) { var k = n.toUpperCase(); if (!n || seen[k]) return false; seen[k] = 1; return true; }).join(' B2B ');
+        }
         var _brandInfo = null;
         function loadBrandInfo() {
             return _brandInfo || (_brandInfo = laFetch('/api/brand').then(function(r) { return r.ok ? r.json() : {}; }).catch(function() { return {}; }).then(function(d) {
@@ -3283,7 +3335,7 @@
                 '<li><b>3</b><span>Change the artist between sets while streaming and the recording is split at that moment, one session per artist.</span></li>' +
                 '</ol>' +
                 '<form id="stage-form" class="cam-form">' +
-                pickHtml('artist', 'Artist on stage', c.artist || '', live ? '<small>Streaming now. Saving a new name starts a new set from this moment.</small>' : '<small>Set this before the stream starts.</small>') + pickNewHtml('artist') +
+                pickHtml('artist', 'Artist on stage', c.artist || '', live ? '<small>Streaming now. Saving a new name starts a new set from this moment.</small>' : '<small>Set this before the stream starts.</small>') + pickNewHtml('artist') + b2bHtml() +
                 // Without a calendar, the session's details are given here so it arrives complete
                 (_calSched ? '<p class="cam-dialog-note" style="margin:0">During calendar sets, the calendar\'s name, venue and date are used. These are for streams outside them.</p>' : '') + (
                     '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Friday Night Session" autocomplete="off" value="' + esc(c.stageTitle) + '"></label>' +
@@ -3296,15 +3348,17 @@
                 '</form>');
             var form = document.getElementById('stage-form');
             setupPicks(form);
+            setupB2B(form, c.artist || '');
             form.addEventListener('submit', function(e) {
                 e.preventDefault();
                 var btn = form.querySelector('[type=submit]');
                 btn.disabled = true; btn.textContent = 'Saving…';
                 var venue = form.venue ? form.venue.value.trim() : '';
                 savePickedNew(form);
-                camApi({ action: 'onStage', id: c.id, artist: form.artist.value.trim().toUpperCase(), autoClips: form.autoClips.checked,
+                var who = artistWithB2B(form).toUpperCase();
+                camApi({ action: 'onStage', id: c.id, artist: who, autoClips: form.autoClips.checked,
                     title: form.elements.title ? form.elements.title.value.trim() : '', venue: venue, date: form.date ? form.date.value : '' })
-                    .then(function() { _camKey = ''; closeCamDialog(); laToast(form.artist.value.trim() ? form.artist.value.trim().toUpperCase() + ' is on stage' : 'Saved'); return loadCameras(); })
+                    .then(function() { _camKey = ''; closeCamDialog(); laToast(who ? who + (/ B2B /.test(who) ? ' are' : ' is') + ' on stage' : 'Saved'); return loadCameras(); })
                     .catch(function(err) { document.getElementById('stage-error').textContent = err.message; btn.disabled = false; btn.textContent = 'Save'; });
             });
         }

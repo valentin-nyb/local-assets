@@ -317,7 +317,7 @@ export default async function handler(req, res) {
     if (body.action === 'onStage') {
       // Who is playing in front of this camera. Changing it during a broadcast marks the moment,
       // and the recording is split there when it ends (one session per artist).
-      const artist = clean(body.artist, 60).replace(/[<>]/g, '');
+      const artist = clean(body.artist, 120).replace(/[<>]/g, ''); // B2B sets: "A B2B B"
       return await withRedis(async redis => {
         const cams = await readCameras(redis, slug);
         const cam = cams.find(c => c.id === body.id);
@@ -524,7 +524,7 @@ export default async function handler(req, res) {
       // Record at any time, outside the calendar: the chosen slots' streams open until Stop. The recording
       // is saved under the On stage name (the same name on the camera and the decks makes one session).
       const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 12) : [];
-      const artist = clean(body.artist, 60).replace(/[<>]/g, '');
+      const artist = clean(body.artist, 120).replace(/[<>]/g, ''); // B2B sets: "A B2B B"
       return await withRedis(async redis => {
         const cams = await readCameras(redis, slug);
         const chosen = cams.filter(c => ids.includes(c.id) && c.streamId);

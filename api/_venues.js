@@ -466,8 +466,11 @@ export function labelUploads(member, artist) {
   return !!member && Array.isArray(member.artists) && !!artist && memberSees(member, artist);
 }
 // Whether someone with access sees this artist's sets
+// A B2B set ("A B2B B", from Camera Control or the calendar) is each of its artists' set
+export const b2bArtists = artist => { const all = String(artist || '').split(/\s+b2b\s+/i).map(s => s.trim()).filter(Boolean); return all.length > 1 ? [artist, ...all] : [artist]; };
 export function memberSees(member, artist) {
   if (!member) return true;
-  return Array.isArray(member.artists) ? member.artists.some(a => sameArtist(artist, a)) : sameArtist(artist, member.name);
+  const who = b2bArtists(artist);
+  return Array.isArray(member.artists) ? member.artists.some(a => who.some(w => sameArtist(w, a))) : who.some(w => sameArtist(w, member.name));
 }
 export const sameArtist = (a, b) => String(a || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
