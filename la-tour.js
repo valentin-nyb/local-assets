@@ -19,7 +19,7 @@
             { target: '#live-feed-hero', title: 'What’s on stage', content: 'The set on stage now, or your latest one. Open it to go to Camera Control.', placement: 'bottom' },
             { target: '.kpi-grid', title: 'Your numbers', content: 'Sessions, cloud storage, revenue from your channels and your next event, all at a glance.', placement: 'bottom' },
             { target: cardOf('recent-sets-list'), title: 'Distribution History', content: 'Every recorded set lands here as a session: the 4K long form, HQ audio, vertical clips and thumbnails, ready to download or share.', placement: 'top' },
-            { target: '.sh-card', title: 'System Status', content: 'Cameras, recordings and clips. Green means everything is running.', placement: 'left' },
+            { target: '#la-status-btn', title: 'System Status', content: 'Cameras, recordings and clips. Open it from here; a green dot means everything is running.', placement: 'bottom' },
             REPLAY,
         ],
         camera: [

@@ -4753,8 +4753,19 @@
         /* System Status: Distribution History's header and footer; each row a name over a mono line, the status on the right */
         .sh-card { padding:0; }
         /* An invited artist doesn't run the account's cameras: no System Status, Distribution History takes the row */
-        html.la-member .sh-col { display:none !important; }
-        @media (min-width: 1024px) { html.la-member .lg\:col-span-2:has(#recent-sets-list) { grid-column:1 / -1; } }
+        html.la-member .sh-col, html.la-member #la-status-btn { display:none !important; }
+        /* System Status opens from its own button beside the notifications bell, like the bell's panel */
+        .sh-col { display:none !important; }
+        @media (min-width: 1024px) { .lg\:col-span-2:has(#recent-sets-list) { grid-column:1 / -1; } }
+        #la-status-btn { position:relative; width:36px; height:36px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center; background:var(--la-bg,#000); border:1px solid var(--la-line,#27272a); color:var(--la-text,#fafafa); cursor:pointer; transition:background .15s ease; flex:none; }
+        #la-status-btn:hover, #la-status-btn[aria-expanded="true"] { background:color-mix(in srgb,var(--la-text,#fafafa) 6%,var(--la-bg,#000)); }
+        #la-status-btn .la-status-dot { position:absolute; top:-4px; right:-4px; width:10px; height:10px; border-radius:50%; background:var(--la-dim,#71717a); box-shadow:0 0 0 2px var(--la-bg,#000); }
+        #la-status-btn[data-level="ok"] .la-status-dot { background:var(--la-ok); }
+        #la-status-btn[data-level="busy"] .la-status-dot { background:var(--la-warn); }
+        #la-status-btn[data-level="bad"] .la-status-dot { background:var(--la-bad); }
+        #la-status-drop { position:fixed; z-index:99999; width:360px; max-width:calc(100vw - 24px); max-height:calc(100vh - 90px); overflow-y:auto; box-sizing:border-box; border-radius:12px; background:var(--la-raised,#18181b); border:1px solid var(--la-line,#27272a); box-shadow:0 10px 30px -10px rgba(0,0,0,.6); animation:laBellIn .16s cubic-bezier(.22,1,.36,1); }
+        #la-status-drop[hidden] { display:none; }
+        #la-status-drop .sh-card { border:0 !important; border-radius:0 !important; background:transparent !important; }
         .sh-summary { display:inline-flex; align-items:center; gap:8px; font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); white-space:nowrap; }
         .sh-summary[data-level="ok"] { color:var(--la-ok); }
         .sh-summary[data-level="busy"] { color:var(--la-warn); }
@@ -4968,5 +4979,50 @@
             </div>
         </div>
     </div>
+    <script>
+        // System Status: a button beside the notifications bell opens the status card as a panel, like the bell does.
+        // The card keeps its ids, so the health checks keep filling it; the button's dot follows the summary's colour.
+        (function() {
+            var ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>';
+            var drop = null, btn = null;
+            function close() { if (drop) drop.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', outside); }
+            function outside(e) { if (drop && !drop.contains(e.target) && !btn.contains(e.target)) close(); }
+            function open() {
+                var bell = document.getElementById('la-bell-drop'); if (bell) bell.remove();
+                var bb = document.getElementById('la-bell'); if (bb) bb.setAttribute('aria-expanded', 'false');
+                var acct = document.getElementById('la-auth-drop'); if (acct) acct.remove();
+                drop.hidden = false;
+                var r = btn.getBoundingClientRect(), w = drop.offsetWidth;
+                drop.style.top = (r.bottom + 8) + 'px';
+                drop.style.left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), window.innerWidth - w - 12) + 'px';
+                btn.setAttribute('aria-expanded', 'true');
+                setTimeout(function() { document.addEventListener('click', outside); }, 50);
+            }
+            function level() { var p = document.getElementById('sh-summary'), t = document.getElementById('sh-summary-text'); if (p && btn) { btn.dataset.level = p.dataset.level || ''; btn.title = 'System Status: ' + (t ? t.textContent : ''); } }
+            function place() {
+                var bell = document.getElementById('la-bell'), card = document.querySelector('.sh-card');
+                if (!bell || !card) return false;
+                if (document.getElementById('la-status-btn')) return true;
+                drop = document.createElement('div'); drop.id = 'la-status-drop'; drop.hidden = true;
+                drop.setAttribute('role', 'dialog'); drop.setAttribute('aria-label', 'System Status');
+                drop.appendChild(card); document.body.appendChild(drop);
+                btn = document.createElement('button'); btn.type = 'button'; btn.id = 'la-status-btn';
+                btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-label', 'System Status');
+                btn.innerHTML = ICON + '<span class="la-status-dot"></span>';
+                bell.parentNode.insertBefore(btn, bell);
+                var g = parseFloat(getComputedStyle(bell.parentNode).columnGap) || 0;
+                btn.style.marginRight = (10 - g) + 'px';
+                btn.addEventListener('click', function(e) { e.stopPropagation(); drop.hidden ? open() : close(); });
+                // The bell's own panel closes this one
+                bell.addEventListener('click', close);
+                var p = document.getElementById('sh-summary');
+                if (p) new MutationObserver(level).observe(p, { attributes: true, attributeFilter: ['data-level'], subtree: true, childList: true, characterData: true });
+                level();
+                window.addEventListener('resize', close);
+                return true;
+            }
+            var tries = 0, iv = setInterval(function() { if (place() || ++tries > 120) clearInterval(iv); }, 500);
+        })();
+    </script>
 </body>
 </html>
