@@ -1256,6 +1256,18 @@ document.addEventListener("DOMContentLoaded", () => {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 
+// The header's panels (account menu, notifications, System Status): one open at a time. A click on any of their
+// buttons closes the other two first (caught on the way down, since each button stops its own click).
+(function() {
+    document.addEventListener('click', function(e) {
+        var t = e.target && e.target.closest && e.target.closest('#venue-avatar, #la-bell, #la-status-btn');
+        if (!t) return;
+        if (t.id !== 'la-bell') { var bd = document.getElementById('la-bell-drop'); if (bd) bd.remove(); var b = document.getElementById('la-bell'); if (b) b.setAttribute('aria-expanded', 'false'); }
+        if (t.id !== 'la-status-btn') { var sd = document.getElementById('la-status-drop'); if (sd) sd.hidden = true; var sb = document.getElementById('la-status-btn'); if (sb) sb.setAttribute('aria-expanded', 'false'); }
+        if (t.id !== 'venue-avatar') { var ad = document.getElementById('la-auth-drop'); if (ad) { ad.remove(); if (window._authDropInterval) clearInterval(window._authDropInterval); } }
+    }, true);
+})();
+
 // ── Plan places in every menu: a "+ New artist / venue / record label…" option checks how many the plan lets the
 // account add (GET /api/brand?places=1). Full: the menu stays as it was and the plan that gives more is offered,
 // paid and switched there and then (POST /api/billing changePlan); the option then goes through. ──
