@@ -54,7 +54,7 @@
          Video.js's own background engine can't play Mux's MPEG-TS segments yet) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/hlsjs-video/+esm"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="nav-component.js?v=111"></script>
+    <script src="nav-component.js?v=112"></script>
     <style>
         /* Standardized sidebar styles used by the JS component */
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -5124,11 +5124,10 @@
                 btn = document.createElement('button'); btn.type = 'button'; btn.id = 'la-status-btn';
                 btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-label', 'System Status');
                 btn.innerHTML = ICON + '<span class="la-status-dot"></span>';
-                // Notifications first, then System Status, then the account picture
-                bell.parentNode.insertBefore(btn, bell.nextSibling);
+                // System Status, then notifications next to the account picture
+                bell.parentNode.insertBefore(btn, bell);
                 var g = parseFloat(getComputedStyle(bell.parentNode).columnGap) || 0;
-                btn.style.marginLeft = '-6px';   // the bell keeps 16px after it: 10px between the two
-                btn.style.marginRight = (16 - g) + 'px';
+                btn.style.marginRight = (10 - g) + 'px';   // 10px before the bell
                 btn.addEventListener('click', function(e) { e.stopPropagation(); drop.hidden ? open() : close(); });
                 // The bell's own panel closes this one
                 bell.addEventListener('click', close);

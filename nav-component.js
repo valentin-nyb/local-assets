@@ -1221,7 +1221,8 @@ document.addEventListener("DOMContentLoaded", () => {
         css();
         var a = document.createElement('a'); a.id = 'la-osd'; a.href = '/camera.html'; a.title = 'Camera Control';
         a.innerHTML = '<span class="o"><i></i><b>Standby</b><span class="n"></span></span>';
-        var bell = document.getElementById('la-bell');
+        // First of the header's buttons: the camera box, System Status (Overview), notifications, the account picture
+        var bell = document.getElementById('la-status-btn') || document.getElementById('la-bell');
         av.parentNode.insertBefore(a, bell && bell.parentNode === av.parentNode ? bell : av);
         // 10px before the bell on every page, whatever gap the page's header puts between its items
         var g = parseFloat(getComputedStyle(av.parentNode).columnGap) || 0;
