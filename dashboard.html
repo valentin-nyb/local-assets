@@ -344,6 +344,7 @@
                             <div class="sh-row"><div class="sh-l"><span class="sh-name">Recordings</span><span class="sh-sub" id="sh-video-sub"></span></div><span class="sh-val" id="sh-video-val"><span id="sh-video-dot" class="sh-dot"></span><span id="sh-video">—</span></span><div id="sh-video-detail" class="sh-detail"></div></div>
                             <div class="sh-row"><div class="sh-l"><span class="sh-name">Vertical clips</span><span class="sh-sub" id="sh-clips-sub"></span></div><span class="sh-val" id="sh-clips-val"><span id="sh-clips-dot" class="sh-dot"></span><span id="sh-clips">—</span></span><div id="sh-clips-detail" class="sh-detail"></div></div>
                         </div>
+                        <div class="sh-act" id="sh-activity"></div>
                         <div class="sh-foot font-mono" id="sh-foot"></div>
                     </div>
                 </div>
@@ -3464,6 +3465,44 @@
             }).catch(function() {});
         }
 
+        // System Status → Now: reads every status line in Distribution History and lists the ones still under way
+        // (rendering on a Mac, watermarking, uploading, processing, preparing) or that failed, with their session
+        var _ACT_RE = /RENDERING|UPLOADING|WAITING FOR|WATERMARKING|PROCESSING|PREPARING|FAILED|MAKING|CUTTING|SENDING|\d+%/;
+        function renderActivity() {
+            var box = document.getElementById('sh-activity'), list = document.getElementById('recent-sets-list');
+            if (!box || !list) return;
+            var items = [];
+            list.querySelectorAll('.sess-row').forEach(function(row) {
+                var ps = row.querySelectorAll('.sess-text p'), sess = ps[0] ? ps[0].textContent.trim() : '', sub = ps[1] ? ps[1].textContent.trim() : '';
+                var prev = row.nextElementSibling; if (!prev || !/^preview-/.test(prev.id)) return;
+                prev.querySelectorAll('p + p').forEach(function(st) {
+                    var t = st.textContent.replace(/\s+/g, ' ').trim().toUpperCase();
+                    if (!t || !_ACT_RE.test(t)) return;
+                    var lab = st.previousElementSibling ? st.previousElementSibling.textContent.trim() : '';
+                    items.push({ sess: sess, sub: sub, label: lab, what: t.replace(/^IN VAULT — /, ''), bad: /FAILED/.test(t), id: prev.id.replace(/^preview-/, '') });
+                });
+            });
+            var html = items.length ? '<div class="sh-act-head">Now · ' + items.length + '</div>' + items.map(function(x) {
+                return '<button type="button" class="sh-act-row" data-level="' + (x.bad ? 'bad' : 'busy') + '" data-sess="' + escHtml(x.id) + '"><span class="sh-dot" data-level="' + (x.bad ? 'bad' : 'busy') + '"></span>' +
+                    '<span class="min-w-0"><span class="sh-act-name">' + escHtml(x.sess + ' · ' + x.label) + '</span><span class="sh-act-what">' + escHtml(x.what) + (x.sub ? ' · ' + escHtml(x.sub) : '') + '</span></span></button>';
+            }).join('') : '';
+            if (box.innerHTML !== html) { box.innerHTML = html; renderSystemStatus(); }
+        }
+        // Opens that session in Distribution History
+        document.addEventListener('click', function(e) {
+            var b = e.target.closest && e.target.closest('.sh-act-row'); if (!b) return;
+            var id = b.dataset.sess, pv = document.getElementById('preview-' + id);
+            if (pv && pv.classList.contains('hidden') && typeof toggleDateSection === 'function') toggleDateSection(id);
+            var d = document.getElementById('la-status-drop'); if (d) d.hidden = true;
+            var sb = document.getElementById('la-status-btn'); if (sb) sb.setAttribute('aria-expanded', 'false');
+            var row = pv && pv.previousElementSibling; if (row) row.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        (function() {
+            var t; function soon() { clearTimeout(t); t = setTimeout(renderActivity, 300); }
+            function watch() { var l = document.getElementById('recent-sets-list'); if (!l) return setTimeout(watch, 500); new MutationObserver(soon).observe(l, { childList: true, subtree: true, characterData: true }); soon(); }
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
+        })();
+
         function renderSystemStatus() {
             var problems = [];
             if (_health.pipeline && _health.pipeline.failed) problems.push('clips');
@@ -4783,6 +4822,15 @@
         .sh-val[data-level="bad"] { color:var(--la-bad); }
         .sh-detail { grid-column:1 / -1; margin-top:10px; font:12px/1.5 'Helvetica Neue', Helvetica, Arial, sans-serif; color:var(--la-dim); }
         .sh-detail:empty { display:none; }
+        /* Now: everything under way in Distribution History (renders, watermarks, uploads, processing), one row each */
+        .sh-act:empty { display:none; }
+        .sh-act-head { padding:14px 20px 6px; border-top:1px solid var(--la-line); font-family:'JetBrains Mono', monospace; font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-dim); }
+        .sh-act-row { all:unset; box-sizing:border-box; width:100%; cursor:pointer; display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:12px; align-items:start; padding:10px 20px; }
+        @media (hover:hover) { .sh-act-row:hover { background:color-mix(in srgb, var(--la-text) 5%, transparent); } }
+        .sh-act-row .sh-dot { margin-top:5px; }
+        .sh-act-name { display:block; font:400 13px/1.3 'Helvetica Neue', Helvetica, Arial, sans-serif; text-transform:uppercase; color:var(--la-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .sh-act-what { display:block; margin-top:4px; font-family:'JetBrains Mono', monospace; font-size:9px; line-height:1.4; letter-spacing:.15em; text-transform:uppercase; color:var(--la-warn); }
+        .sh-act-row[data-level="bad"] .sh-act-what { color:var(--la-bad); }
         .sh-foot { padding:14px 20px; border-top:1px solid var(--la-line); font-size:9px; letter-spacing:.2em; text-transform:uppercase; color:var(--la-text); text-align:right; }
         .sh-foot:empty { display:none; }
         .sh-dot { width:6px; height:6px; border-radius:50%; background:var(--la-dim); flex-shrink:0; }
