@@ -731,7 +731,11 @@
             </div>
             <div class="flex items-center gap-4 shrink-0">
                 <div class="hidden md:flex items-center gap-2 bg-[#0a0a0a] border border-[#27272a] px-3 py-1.5 rounded-md shadow-[inset_0_0_10px_rgba(0,0,0,0.5)]">
-                    <span class="cam-osd" id="cam-osd" data-state="wait"><i class="cam-osd-tally" id="cam-badge-dot"></i><b id="cam-badge">Checking</b><span class="cam-osd-count" id="cam-badge-count"></span></span>
+                    <span class="cam-osd" id="cam-osd" data-state="wait"><i class="cam-osd-tally" id="cam-badge-dot"></i><b id="cam-badge">Checking</b><span class="cam-osd-count" id="cam-badge-count"></span></span><script>
+                    // The last state seen on any page (nav-component.js keeps it): shown at once, then only updated
+                    (function() { try { var l = JSON.parse(localStorage.getItem('la_osd_last') || 'null'); if (!l || !l.n) return; var o = document.getElementById('cam-osd');
+                        o.dataset.state = l.state; document.getElementById('cam-badge').textContent = l.label; document.getElementById('cam-badge-count').textContent = l.count; } catch (_) {} })();
+                    </script>
                 </div>
 <button id="venue-avatar" onclick="openVenueEditor()" class="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center font-bold text-xs shrink-0 cursor-pointer hover:scale-105 transition-transform shadow-[0_0_10px_rgba(255,255,255,0.1)]" title="Change venue name"></button>
             </div>
@@ -933,6 +937,8 @@
             o.dataset.state = state;
             document.getElementById('cam-badge').textContent = label;
             document.getElementById('cam-badge-count').textContent = count || '';
+            // Kept for every page's camera box (nav-component.js), so none starts from "Checking"
+            if (state === 'live' || state === 'on' || state === 'stby') try { localStorage.setItem('la_osd_last', JSON.stringify({ n: 1, state: state, label: label, count: count || '' })); } catch (_) {}
         }
         // On air: cameras recording a session (a calendar set, or Create a session). Live: streaming, not kept.
         function camCount(live, total, failed, rec) {
