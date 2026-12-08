@@ -3490,6 +3490,16 @@
                     var lab = st.previousElementSibling ? st.previousElementSibling.textContent.trim() : '';
                     items.push({ sess: sess, sub: sub, label: lab, what: t.replace(/^IN VAULT — /, ''), bad: /FAILED/.test(t), id: prev.id.replace(/^preview-/, '') });
                 });
+                // Work shown on a button instead (e.g. the vertical clips' "Watermarking…"): the row's title with it
+                prev.querySelectorAll('button, a').forEach(function(b) {
+                    var t = b.textContent.replace(/\s+/g, ' ').trim();
+                    if (!/^(WATERMARKING|RENDERING|UPLOADING|PREPARING|CUTTING|MAKING|PROCESSING|REMOVING|SENDING|STARTING|SAVING)\b/i.test(t)) return;
+                    var row = b.parentElement, titleEl = null;
+                    while (row && row !== prev && !titleEl) { titleEl = row.querySelector('p.font-bold'); row = row.parentElement; }
+                    var lab = titleEl ? titleEl.textContent.trim() : '', what = t.replace(/\.\.\.$|…$/, '').toUpperCase();
+                    if (items.some(function(x) { return x.id === prev.id.replace(/^preview-/, '') && x.label === lab && x.what.indexOf(what) >= 0; })) return;
+                    items.push({ sess: sess, sub: sub, label: lab, what: what, bad: false, id: prev.id.replace(/^preview-/, '') });
+                });
             });
             var html = items.length ? '<div class="sh-act-head">Now · ' + items.length + '</div>' + items.map(function(x) {
                 return '<button type="button" class="sh-act-row" data-level="' + (x.bad ? 'bad' : 'busy') + '" data-sess="' + escHtml(x.id) + '"><span class="sh-dot" data-level="' + (x.bad ? 'bad' : 'busy') + '"></span>' +
