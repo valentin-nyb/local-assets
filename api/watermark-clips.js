@@ -416,7 +416,9 @@ export default async function handler(req, res) {
       const wm = await resolveWatermark(redis, slug, artist, String(body.date || ''));
       if (!wm) return res.status(400).json({ error: 'The watermark is off, or there is no logo or text to apply. Set it up in Brand Kit.' });
       const [w, h] = videoSize(master);
-      const L = (w || 1920) >= (h || 1080) ? HORIZONTAL : VERTICAL;
+      // Drawn in the recording's own shape (a 4:3 camera isn't 16:9): stretched to its frame on the Mac, nothing moves out of it
+      const L0 = (w || 1920) >= (h || 1080) ? HORIZONTAL : VERTICAL;
+      const L = w > 0 && h > 0 && Math.abs(w / h - L0.W / L0.H) > 0.01 ? { ...L0, H: Math.round(L0.W * h / w) } : L0;
       const width = Math.max(L.W, Math.round(w) || L.W);
       // A moving (GIF) logo, or a recording whose camera sent no sound: drawn again on a Mac with a™ (the GIF
       // moving, the decks' sound in), since Mux can only stamp a still and can't add sound

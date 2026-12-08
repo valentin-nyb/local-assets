@@ -54,7 +54,8 @@ function ffmpegArgs(job, out) {
   const vw = job.vw, vh = job.vh
   const maps = []
   if (job.kind === 'wm') {
-    let f = `[${baseIn}:v]scale=${vw}:${vh}[b];[0:v][b]overlay=0:0[v1]`
+    // The picture fitted to the size the watermark was drawn for, so the watermark always sits inside the frame
+    let f = `[0:v]scale=${vw}:${vh}:flags=bicubic,setsar=1[s];[${baseIn}:v]scale=${vw}:${vh}[b];[s][b]overlay=0:0[v1]`
     const a = job.wm.at
     if (gifIn != null && a) {
       const k = vw / a.W, even = x => Math.max(2, Math.round(x / 2) * 2)

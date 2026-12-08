@@ -267,14 +267,15 @@ async function streamParts(url) {
   const lines = text.split(/\r?\n/);
   const audioLine = lines.find(l => /^#EXT-X-MEDIA:.*TYPE=AUDIO/.test(l) && /URI="/.test(l));
   const audio = audioLine ? abs(/URI="([^"]+)"/.exec(audioLine)[1]) : null;
-  let best = null, bw = -1;
+  let best = null, bw = -1, size = null;
   lines.forEach((l, i) => {
     if (!l.startsWith('#EXT-X-STREAM-INF')) return;
     const b = Number((/BANDWIDTH=(\d+)/.exec(l) || [])[1] || 0);
     const u = lines.slice(i + 1).find(x => x && !x.startsWith('#'));
-    if (u && b > bw) { bw = b; best = abs(u); }
+    const res = /RESOLUTION=(\d+)x(\d+)/.exec(l);
+    if (u && b > bw) { bw = b; best = abs(u); size = res ? [Number(res[1]), Number(res[2])] : null; }
   });
-  return { video: best, audio };
+  return { video: best, audio, size };   // size: the picture's real width and height in that rendition
 }
 
 // The session's HQ AUDIO ("ARTIST // AUDIO", or { artist, camera: 'AUDIO' }): the one dated like the recording,
@@ -653,7 +654,11 @@ export async function claimMacRender(redis, slugs, device) {
   const parts = mp4 ? null : await streamParts(await sign(`https://stream.mux.com/${pid}.m3u8?rendition_order=desc`)).catch(() => null);
   const video = mp4 ? await sign(`https://stream.mux.com/${pid}/${mp4.name}`) : parts?.video;
   if (!video) return null;
-  const [vw, vh] = videoSize(master);
+  // The size of the picture the Mac really reads (the MP4, or the stream's best rendition, can be smaller than the
+  // recording's largest size): the watermark is drawn at that size, so none of it falls outside the frame
+  let [vw, vh] = videoSize(master);
+  if (mp4 && Number(mp4.width) > 0 && Number(mp4.height) > 0) [vw, vh] = [Number(mp4.width), Number(mp4.height)];
+  else if (parts?.size?.[0] > 0 && parts.size[1] > 0) [vw, vh] = parts.size;
   const tag = `${job.artist} // ${job.kind === 'wm' ? '4KWM' : '4KSOUND'}`;
   const upload = await muxReq(auth, '/video/v1/uploads', { method: 'POST', body: JSON.stringify({
     cors_origin: '*', timeout: 3 * 86400,
