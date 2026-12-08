@@ -262,7 +262,7 @@ export default async function handler(req, res) {
           kind,
           ndiName: kind === 'obsbot' ? ndiName : '',
           ip,
-          artist: clean(body.artist, 60),
+          artist: clean(body.artist, 120),
           autoClips: true,
           followCalendar: body.followCalendar !== false,
           sleepBetween: kind === 'obsbot' && body.sleepBetween === true,
@@ -431,7 +431,7 @@ export default async function handler(req, res) {
         const cams = await readCameras(redis, slug);
         if (!cams.some(c => c.id === id)) return res.status(404).json({ error: 'No such slot' });
         const here = { state: body.state === 'recording' ? 'recording' : 'ready', input: clean(body.input, 80), device: clean(body.device, 40),
-          artist: clean(body.artist, 60), level: Math.max(-90, Math.min(0, Number(body.level) || -90)), at: Date.now(),
+          artist: clean(body.artist, 120), level: Math.max(-90, Math.min(0, Number(body.level) || -90)), at: Date.now(),
           // The waveform: the last 8 s of the sound's level, 25 a second (0–100), timed by the device's clock
           wave: (Array.isArray(body.wave) ? body.wave.slice(-200) : []).map(n => Math.max(0, Math.min(100, Math.round(Number(n) || 0)))),
           waveAt: Number(body.waveAt) || 0 };
@@ -564,6 +564,8 @@ export default async function handler(req, res) {
           const since = Date.now();
           for (const cam of chosen) {
             await redis.set(manualKey(cam.streamId), String(since), { EX: 8 * 3600 });
+            // When this session ran, so its recording keeps this artist even during a calendar set (api/_camera-recording.js)
+            await redis.set(`cam_manual_span:${cam.streamId}`, JSON.stringify({ from: since, to: 0 }), { EX: 14 * 86400 });
             await redis.del(`cam_ended:${cam.streamId}`);
             await mux(session.muxAuth, `/video/v1/live-streams/${encodeURIComponent(cam.streamId)}/enable`, { method: 'PUT' }).catch(() => {});
             await redis.set(`cam_sched:${cam.streamId}`, 'enabled');
@@ -588,6 +590,10 @@ export default async function handler(req, res) {
         }
         for (const cam of chosen) await redis.set(deckCmdKey(slug, cam.id), JSON.stringify({ op: 'stop', at: Date.now() }), { EX: 12 * 3600 });
         for (const cam of chosen) {
+          if (await redis.exists(manualKey(cam.streamId))) {
+            let span = null; try { span = JSON.parse(await redis.get(`cam_manual_span:${cam.streamId}`) || 'null'); } catch {}
+            if (span && !span.to) await redis.set(`cam_manual_span:${cam.streamId}`, JSON.stringify({ ...span, to: Date.now() }), { EX: 14 * 86400 });
+          }
           await redis.del(manualKey(cam.streamId));
           await redis.del(`cam_preview:${cam.streamId}`);
           if (endSet && cam.followCalendar !== false) await redis.set(`cam_ended:${cam.streamId}`, String(setStart || 1), { PX: closesAt - Date.now() + 60e3 });

@@ -207,7 +207,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Could not check the sessions' });
     }
   }
-  const artist = String((req.method === 'POST' ? body.artist : req.query.artist) || '').toUpperCase().trim().slice(0, 80);
+  const artist = String((req.method === 'POST' ? body.artist : req.query.artist) || '').toUpperCase().trim().slice(0, 120);
   const date = String((req.method === 'POST' ? body.date : req.query.date) || '');
   if (!artist || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Choose a session' });
 

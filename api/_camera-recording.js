@@ -157,7 +157,12 @@ export async function processCameraRecording(event) {
     // The venue calendar decides who played when: each set is cut at its exact start and end.
     // Without calendar sets, the On stage changes made on the Camera page split the recording.
     const endMs = startMs + duration * 1000;
-    const events = await venueEvents(redis, slug, startMs, endMs).catch(e => { console.error('[camera-rec] calendar:', e.message); return []; });
+    // A camera that doesn't follow the calendar, or a recording made with Create a session (during a calendar set,
+    // on cameras of its own): named after its own artist, never cut into the calendar's sets
+    let span = null; try { span = JSON.parse(await redis.get(`cam_manual_span:${streamId}`) || 'null'); } catch {}
+    const manual = !!span && Math.min(endMs, span.to || Infinity) - Math.max(startMs, span.from) >= MIN_RECORDING_SEC * 1000;
+    const events = cam.followCalendar === false || manual ? []
+      : await venueEvents(redis, slug, startMs, endMs).catch(e => { console.error('[camera-rec] calendar:', e.message); return []; });
     const calSets = events.map(ev => ({
       artist: ev.artist,
       start: Math.max(0, (ev.start - startMs) / 1000),
@@ -173,8 +178,14 @@ export async function processCameraRecording(event) {
     let sessions;
     started = true;
     if (!calSets.length && sets.length === 1) {
-      await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tag(sets[0].artist, date, null, camLabel, false, filmedMs) }) });
+      const named = await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tag(sets[0].artist, date, null, camLabel, false, filmedMs) }) });
       sessions = [{ assetId, artist: sets[0].artist }];
+      // One camera: its vertical clips and thumbnails now (a live recording never goes through the upload
+      // pipeline). Several cameras: they come from the auto edit (api/camera-schedule.js).
+      if (!isAudio && !multi && cam.autoClips !== false) {
+        const { cameraPipeline } = await import('./mux-webhook.js');
+        await cameraPipeline({ slug, auth, asset: { ...asset, ...(named || {}) } }, sets[0].artist, date).catch(e => console.error('[camera-rec] clips', assetId, e.message));
+      }
     } else {
       // One clip per artist, cut from the full recording. The full recording stays as its own session.
       sessions = [];

@@ -69,11 +69,16 @@ export async function notifyClips(redis, slug, cfg, artist, date) {
   if (!slug || !artist) return;
   if (!(await redis.set(`la_note_once:clips:${slug}:${artist}|${date || ''}`, '1', { NX: true, EX: 3600 }))) return;
   const who = await nameOfAccount(redis, slug, cfg), kind = await typeOfAccount(redis, slug), pic = [slug, 'venue'];
-  const owner = folderOf(artist), label = await redis.hGet(`brand_artist_label:${slug}`, owner);
   const emailsOf = async o => { try { return JSON.parse(await redis.hGet(`artist_access:${slug}`, o) || '[]'); } catch { return []; } };
   const name = String(artist).toUpperCase();
-  for (const e of await emailsOf(owner)) await notify(redis, 'person:' + e, { who, kind, pic, what: 'uploaded new vertical clips of your set', href: '/' });
-  if (label) for (const e of await emailsOf(label)) await notify(redis, 'person:' + e, { who, kind, pic, what: 'uploaded new vertical clips of ' + name, href: '/' });
+  // A B2B set ("A B2B B"): each of its artists (and their labels) hears of it, once per person
+  const parts = String(artist).split(/\s+b2b\s+/i).map(x => x.trim()).filter(Boolean);
+  const told = new Set();
+  for (const n of parts.length > 1 ? [artist, ...parts] : [artist]) {
+    const owner = folderOf(n), label = await redis.hGet(`brand_artist_label:${slug}`, owner);
+    for (const e of await emailsOf(owner)) if (!told.has(e)) { told.add(e); await notify(redis, 'person:' + e, { who, kind, pic, what: 'uploaded new vertical clips of your set' + (parts.length > 1 ? ' (' + name + ')' : ''), href: '/' }); }
+    if (label) for (const e of await emailsOf(label)) if (!told.has(e)) { told.add(e); await notify(redis, 'person:' + e, { who, kind, pic, what: 'uploaded new vertical clips of ' + name, href: '/' }); }
+  }
   const linked = await redis.hGetAll('la_linked') || {};
   const into = [...new Set(Object.keys(linked).filter(k => linked[k] === slug).map(k => k.split('|')[0]))];
   for (const s of into) await notify(redis, s, { who, kind, pic, what: 'uploaded new vertical clips', href: '/' });

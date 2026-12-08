@@ -139,10 +139,10 @@ async function createSocialClips(auth, found, assetId, artistName, duration) {
 // ── 3. THUMBNAIL GENERATION ──────────────────────────────────────────
 // Frames from the recording, saved like uploaded thumbnails (api/_thumbnails.js: Vercel Blob, matched to the
 // session by "ARTIST // THUMB // D:<date> // NN"). Not Mux assets: Mux can't make a video of a single picture.
-async function createThumbnails(auth, slug, artistName, playbackId, duration, createdAt) {
+async function createThumbnails(auth, slug, artistName, playbackId, duration, createdAt, sessionDate = '') {
     const count = Math.min(5, Math.max(3, Math.floor(duration / 60)));
     const interval = duration / (count + 1);
-    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date((Number(createdAt) || Date.now() / 1000) * 1000));
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(sessionDate) ? sessionDate : new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date((Number(createdAt) || Date.now() / 1000) * 1000));
 
     for (let i = 0; i < count; i++) {
         const time = Math.round(interval * (i + 1));
@@ -160,6 +160,24 @@ async function createThumbnails(auth, slug, artistName, playbackId, duration, cr
             console.error(`[Thumb] ${i + 1} error:`, e.message);
         }
     }
+}
+
+// A camera recording that became a session as it is (one camera, not cut by the calendar), or the one camera
+// of a set meant for an auto edit that only one camera filmed: its vertical clips and thumbnails, once
+// (api/_camera-recording.js, api/camera-schedule.js). Its HQ audio is made there (or comes from the decks).
+export async function cameraPipeline(found, artist, date) {
+    const a = found?.asset, pid = a?.playback_ids?.[0]?.id, duration = Number(a?.duration) || 0;
+    if (!a || !pid || !artist || duration <= 10) return;
+    const rc = redisClient(); await rc.connect();
+    let first = false;
+    try { first = !!(await rc.set(`pipe_ready:${a.id}`, '1', { NX: true, EX: 30 * 86400 })); } finally { await rc.quit().catch(() => {}); }
+    if (!first) return;
+    console.log(`[Pipeline] camera session "${artist}" (${Math.round(duration)}s): clips + thumbs`);
+    const results = await Promise.allSettled([
+        createSocialClips(found.auth, found, a.id, artist, duration),
+        createThumbnails(found.auth, found.slug, artist, pid, duration, a.created_at, date),
+    ]);
+    for (const r of results) if (r.status === 'rejected') console.error('[Pipeline] camera session failed:', r.reason?.message);
 }
 
 // A camera's uncut recording, kept only until every set cut from it is ready (api/_camera-recording.js).

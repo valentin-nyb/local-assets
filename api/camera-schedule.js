@@ -9,6 +9,7 @@ import { inSession, openSession, closeSession, isManaged, managedKey } from './_
 import { viscaFor, privateHost } from './_visca.js';
 import { cmdsKey, seenKey } from './camera-relay.js';
 import { fillWaiting } from './_mux-pool.js';
+import { cameraPipeline } from './mux-webhook.js';
 
 // Cameras and the venue calendar (Vercel cron, every minute).
 // A camera's Mux live stream is open while Camera Control is open somewhere (so it shows live; Mux bills
@@ -140,7 +141,13 @@ export default async function handler(req, res) {
           const job = jobId ? JSON.parse(await redis.hGet(`mc_jobs:${slug}`, jobId) || 'null') : null;
           if (job && ['queued', 'running'].includes(job.status) && now - (job.updatedAt || 0) < 10 * 60e3) continue;
           await redis.hDel(pendingKey(slug), key);
-          if (src.cams.length < 2) { console.log('[multicam] only', src.cams.length, 'camera for', slug, key); continue; }
+          if (src.cams.length < 2) {
+            // Only one camera filmed it: no auto edit, so that camera's own clips and thumbnails
+            console.log('[multicam] only', src.cams.length, 'camera for', slug, key);
+            const one = src.cams[0] && assets.find(a => a.id === src.cams[0].id);
+            if (one && one.status === 'ready') await cameraPipeline({ slug, auth, asset: one }, artist, date).catch(e => console.error('[camera-schedule] one camera clips', slug, key, e.message));
+            continue;
+          }
           // Already made with every recording there is now: nothing new to add
           const made = src.edit && assets.find(a => a.id === src.edit.id);
           const newest = Math.max(0, ...[...src.cams.map(c => c.id), src.audio?.id].filter(Boolean).map(id => Number(assets.find(a => a.id === id)?.created_at) || 0));

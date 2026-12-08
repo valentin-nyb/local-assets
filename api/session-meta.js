@@ -47,7 +47,7 @@ export default async function handler(req, res) {
       const body = req.body;
       const chosen = (Array.isArray(body.ids) ? body.ids : [body.id]).map(String).filter(id => ids.some(x => x.id === id)).slice(0, 12);
       if (!chosen.length) return res.status(404).json({ error: 'Recording not found' });
-      const to = clean(body.artist, 60).toUpperCase();
+      const to = clean(body.artist, 120).toUpperCase();
       if (body.action === 'saveUnsaved' && (!to || /UNSAVED RECORDING$/.test(to))) return res.status(400).json({ error: 'Add who played' });
       for (const id of chosen) {
         const a = await mux(`/video/v1/assets/${encodeURIComponent(id)}`);
@@ -70,7 +70,7 @@ export default async function handler(req, res) {
     // had it gets its camera's name back. Only this session's camera recordings (this artist and date) change.
     if (req.method === 'POST' && (req.body || {}).action === 'setMain') {
       if (session.member) return res.status(403).json({ error: 'Only the account can do this' });
-      const b = req.body, artist = clean(b.artist, 80).toUpperCase(), date = String(b.date || ''), id = String(b.assetId || '');
+      const b = req.body, artist = clean(b.artist, 120).toUpperCase(), date = String(b.date || ''), id = String(b.assetId || '');
       const auth = venueAuth(slug);
       if (!auth || !artist || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid session' });
       const SUB = ['AUDIO', 'SOCIAL', 'SOCIALRAW', 'THUMB'];
@@ -92,7 +92,7 @@ export default async function handler(req, res) {
     // artist; it joins that artist's session of the same date, if there is one. Its name and venue go with it.
     if (req.method === 'POST' && (req.body || {}).action === 'moveArtist') {
       if (session.member) return res.status(403).json({ error: 'Only the account can do this' });
-      const b = req.body, artist = clean(b.artist, 80).toUpperCase(), date = String(b.date || ''), to = clean(b.to, 60).toUpperCase().replace(/\s*\/\/\s*/g, ' ');
+      const b = req.body, artist = clean(b.artist, 120).toUpperCase(), date = String(b.date || ''), to = clean(b.to, 120).toUpperCase().replace(/\s*\/\/\s*/g, ' ');
       const auth = venueAuth(slug);
       if (!auth || !artist || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid session' });
       if (!to || to === artist) return res.status(400).json({ error: 'Choose who played' });
@@ -141,13 +141,13 @@ export default async function handler(req, res) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     // ...except a local / assets admin viewing as one of its artists, moving the banner (Move banner)
     // ...and a record label naming one of its own artists' sets (Upload Asset): filed under the label
-    const labelNames = session.member && !body.action && labelUploads(session.member, clean(body.artist, 80));
+    const labelNames = session.member && !body.action && labelUploads(session.member, clean(body.artist, 120));
     if (labelNames) body.label = session.member.name;
     // Move banner is for local / assets admins only (an @local-assets.com login), in any account or artist view
     const laAdmin = (e => platformAdmins().includes(e) || /@local-assets\.com$/.test(e))(String(session.email || '').toLowerCase().trim());
     if (body.action === 'banner' && !laAdmin) return res.status(403).json({ error: 'Only local / assets can move the banner' });
     if (session.member && !labelNames && body.action !== 'banner') return res.status(403).json({ error: 'Only the account can do this' });
-    const artist = clean(body.artist, 80).toUpperCase();
+    const artist = clean(body.artist, 120).toUpperCase();
     const date = String(body.date || '');
     if (!artist || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Invalid session' });
     const field = `${artist}|${date}`;

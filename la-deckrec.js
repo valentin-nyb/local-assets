@@ -377,7 +377,7 @@
             '<div data-dr-warn></div>' +
             '<div class="dr-meter" aria-hidden="true"><i></i></div><p class="dr-note" style="margin-top:2px">The bar moves with the music. Red means too loud: turn the mixer’s output down a little.</p>' +
             '<p class="dr-note" data-dr-state style="color:var(--la-text);font-size:13px"></p>' +
-            '<label class="cam-field" style="margin-top:10px"><span>Artist (when there\u2019s no set in the calendar)</span><input data-dr-artist maxlength="60" placeholder="DJ name" value="' + esc(st.manualArtist || (st.slot && st.slot.artist) || '') + '" style="height:40px;border-radius:10px;border:1px solid var(--la-line);background:var(--la-input);color:var(--la-text);padding:0 12px;font-size:14px"></label>' +
+            '<label class="cam-field" style="margin-top:10px"><span>Artist (when there\u2019s no set in the calendar)</span><input data-dr-artist maxlength="120" placeholder="DJ name" value="' + esc(st.manualArtist || (st.slot && st.slot.artist) || '') + '" style="height:40px;border-radius:10px;border:1px solid var(--la-line);background:var(--la-input);color:var(--la-text);padding:0 12px;font-size:14px"></label>' +
             '<div data-dr-btns style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"></div>' +
             '<p class="dr-note" data-dr-msg></p>' +
             '<div class="dr-list" data-dr-list></div>' +

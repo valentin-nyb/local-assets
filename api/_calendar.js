@@ -46,7 +46,7 @@ export async function withEventArtists(redis, slug, events) {
     const key = `${ev.start}|${String(ev.artist || ev.title || '').toUpperCase().trim()}`, owner = links[key];
     if (!owner) return ev;
     const name = String((names || {})[owner] || owner.replace(/^artist-/, '').replace(/-/g, ' ')).replace(/[<>]/g, '').trim();
-    return { ...ev, key, artist: name.toUpperCase().slice(0, 60), title: name, calendarTitle: ev.title };
+    return { ...ev, key, artist: name.toUpperCase().slice(0, 120), title: name, calendarTitle: ev.title };
   });
 }
 
