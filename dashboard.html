@@ -2810,8 +2810,10 @@
 
         function renderVideoHealth(assets) {
             var ready = 0, preparing = 0, failed = 0, failedNames = [], failedIds = [];
+            // Removed in the last few minutes: the video service's list can still show them for a moment
+            var gone = {}; try { var g = JSON.parse(sessionStorage.getItem('la_removed') || '{}'); Object.keys(g).forEach(function(k) { if (Date.now() - g[k] < 5 * 60e3) gone[k] = 1; }); } catch (_) {}
             assets.forEach(function(a) {
-                if (a.source === 'blob') return;
+                if (a.source === 'blob' || gone[a.id]) return;
                 if (a.status === 'errored') {
                     failed++;
                     failedIds.push({ id: a.id, venue: a._venue || '' });
@@ -2848,10 +2850,14 @@
                         var f = failedIds[i], h = { 'Content-Type': 'application/json' };
                         if (f.venue) h['X-LA-Venue'] = f.venue;
                         b.textContent = 'Removing ' + (i + 1) + ' of ' + failedIds.length + '…';
-                        try { var r = await laFetch('/api/delete-asset', { method: 'POST', headers: h, body: JSON.stringify({ id: f.id }) }); if (r.ok) done++; } catch (_) {}
+                        try {
+                            var r = await laFetch('/api/delete-asset', { method: 'POST', headers: h, body: JSON.stringify({ id: f.id }) });
+                            if (r.ok) { done++; try { var g = JSON.parse(sessionStorage.getItem('la_removed') || '{}'); g[f.id] = Date.now(); sessionStorage.setItem('la_removed', JSON.stringify(g)); } catch (_) {} }
+                        } catch (_) {}
                     }
-                    b.textContent = done + ' removed';
-                    setTimeout(function() { location.reload(); }, 900);
+                    b.textContent = done ? done + ' removed' : 'Could not remove them. Try again.';
+                    if (done) laToast(done + ' failed recording' + (done > 1 ? 's' : '') + ' removed');
+                    setTimeout(function() { location.reload(); }, 1500);
                 };
                 det.appendChild(b);
             }
