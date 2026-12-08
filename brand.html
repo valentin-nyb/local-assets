@@ -479,7 +479,12 @@
             /* Watermark title: "+ B2B artist" (as in Camera Control) and the × that takes it away */
         .bk-b2b-add { all:unset; cursor:pointer; flex-basis:100%; font-size:13px; font-weight:500; color:var(--la-accent); }
         @media (hover:hover) { .bk-b2b-add:hover { text-decoration:underline; text-underline-offset:3px; } }
-        .bk-b2b-x { all:unset; cursor:pointer; width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; color:var(--la-bad); font-size:18px; flex:none; }
+        .bk-b2b { flex-basis:100%; display:grid; grid-template-columns:minmax(0,1fr) 36px; align-items:center; gap:6px 10px; }
+        .bk-b2b select { width:100%; min-width:0; }
+        .bk-b2b-tag { font-family:'JetBrains Mono', monospace; font-size:10px; font-weight:600; letter-spacing:.2em; color:var(--la-accent); padding-left:2px; }
+        .bk-b2b-btn { all:unset; cursor:pointer; width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid var(--la-line); color:var(--la-text); box-sizing:border-box; }
+        @media (hover:hover) { .bk-b2b-btn:hover { background:color-mix(in srgb, var(--la-text) 6%, transparent); } }
+        .bk-b2b-x { color:var(--la-bad); font-size:18px; }
 </style>
 </head>
 <body class="font-sans antialiased bg-background text-foreground overflow-hidden h-screen w-screen flex selection:bg-primary selection:text-black">
@@ -694,12 +699,15 @@
             // Artist A and artist B: the title reads "A B2B B", the subtitle that B2B session's name
             var ks = t.pick.split('+'), all = wmAllArtists();
             var pick = function(i) {
-                var fixed = i === 0 && _member;
+                var fixed = _member && ks[i] === _member.owner;   // an artist with access: themselves, either side
                 return '<select data-wm="b2b' + i + '" aria-label="' + (i ? 'Artist B' : 'Artist A') + '"' + (fixed ? ' disabled' : '') + '>' + all.filter(function(o) { return !fixed || o.key === _member.owner; }).map(function(o) {
                     return '<option value="' + esc(o.key) + '"' + (ks[i] === o.key ? ' selected' : '') + (ks[1 - i] === o.key ? ' disabled' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select>';
             };
-            return pick(0) + '<span class="bk-wm-font" style="color:var(--la-accent);font-weight:600">B2B</span>' + pick(1) +
-                '<button type="button" class="bk-b2b-x" data-wm="textpick" data-v="auto" aria-label="Remove the B2B artist" title="Remove the B2B artist">×</button>';
+            // A over B, lined up, with the swap (which name comes first) and × beside them in one column
+            return '<div class="bk-b2b">' + pick(0) +
+                '<button type="button" class="bk-b2b-btn" data-wm="b2bswap" data-v="1" aria-label="Swap the order" title="Swap the order"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4"/><path d="M17 20V4M21 16l-4 4-4-4"/></svg></button>' +
+                '<span class="bk-b2b-tag">B2B</span><span></span>' + pick(1) +
+                '<button type="button" class="bk-b2b-btn bk-b2b-x" data-wm="textpick" data-v="auto" aria-label="Remove the B2B artist" title="Remove the B2B artist">×</button></div>';
         }
         // B2B watermark title: two Brand Kit artists, saved as pick "artist-a+artist-b" and value "A B2B B"
         function wmAllArtists() { return _owners.filter(function(o) { return o.key.indexOf('artist-') === 0; }); }
@@ -933,6 +941,12 @@
                         else { t.source = 'custom'; t.pick = v; t.value = ((_owners.filter(function(o) { return o.key === v; })[0] || {}).name || '').toUpperCase(); }
                         // A session chosen for another artist no longer fits
                         if (t.sub && t.sub.pick && t.pick) { var sa = t.sub.pick.split('|')[0]; if (String(sa).toUpperCase() !== String(t.value).toUpperCase()) { delete t.sub.pick; t.sub.source = 'session'; } }
+                        renderWatermark(); saveWatermark(); return;
+                    }
+                    if (key === 'b2bswap') {
+                        var sw = _wm.text, sk = sw.pick.split('+').reverse();
+                        sw.pick = sk.join('+'); sw.value = wmB2BValue(sk);
+                        if (sw.sub && sw.sub.pick && String(sw.sub.pick.split('|')[0]).toUpperCase() !== sw.value) { delete sw.sub.pick; sw.sub.source = 'session'; }
                         renderWatermark(); saveWatermark(); return;
                     }
                     if (key === 'b2b0' || key === 'b2b1') {
