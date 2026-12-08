@@ -159,7 +159,7 @@ export default async function handler(req, res) {
   // Every Monday: the weekly numbers emailed to the founders
   if (req.method === 'GET' && req.query.cron === 'weekly') {
     const secret = process.env.CRON_SECRET;
-    const ok = secret ? req.headers.authorization === `Bearer ${secret}` : /vercel-cron/i.test(req.headers['user-agent'] || '');
+    const ok = secret ? req.headers.authorization === `Bearer ${secret}` : !process.env.VERCEL && /vercel-cron/i.test(req.headers['user-agent'] || '');   // on Vercel: CRON_SECRET only
     if (!ok) return res.status(401).end();
     const stripe = stripeClient();
     if (!stripe) return res.status(503).json({ error: 'Stripe is not connected' });
@@ -169,7 +169,7 @@ export default async function handler(req, res) {
   }
   if (req.method === 'GET' && req.query.cron) {
     const secret = process.env.CRON_SECRET;
-    const ok = secret ? req.headers.authorization === `Bearer ${secret}` : /vercel-cron/i.test(req.headers['user-agent'] || '');
+    const ok = secret ? req.headers.authorization === `Bearer ${secret}` : !process.env.VERCEL && /vercel-cron/i.test(req.headers['user-agent'] || '');   // on Vercel: CRON_SECRET only
     if (!ok) return res.status(401).end();
     const stripe = stripeClient();
     if (!stripe) return res.status(503).json({ error: 'Stripe is not connected' });

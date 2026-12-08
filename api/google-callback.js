@@ -140,9 +140,9 @@ export default async function handler(req, res) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.send(`<!DOCTYPE html><html><body><script>
       try { history.replaceState(null, '', '/login'); } catch (e) {}
-      localStorage.setItem('la_admin', ${JSON.stringify(sessionData)});
+      localStorage.setItem('la_admin', ${JSON.stringify(sessionData).replace(/</g, '\\u003c')});
       // A Viewer seat on the account it opens, from the first page (nav-component.js)
-      ${JSON.parse(sessionData).viewer ? `localStorage.setItem('la_viewer', ${JSON.stringify(venueSlug)});` : `localStorage.removeItem('la_viewer');`}
+      ${JSON.parse(sessionData).viewer ? `localStorage.setItem('la_viewer', ${JSON.stringify(venueSlug).replace(/</g, '\\u003c')});` : `localStorage.removeItem('la_viewer');`}
       ${venue?.name
         ? `localStorage.setItem('la_venue_name', ${JSON.stringify(venue.name.toUpperCase())});`
         : `localStorage.removeItem('la_venue_name');`}

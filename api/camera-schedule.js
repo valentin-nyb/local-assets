@@ -43,7 +43,7 @@ export function scheduleWindow(events, now = Date.now()) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   const secret = process.env.CRON_SECRET;
-  const ok = secret ? req.headers.authorization === `Bearer ${secret}` : /vercel-cron/i.test(req.headers['user-agent'] || '');
+  const ok = secret ? req.headers.authorization === `Bearer ${secret}` : !process.env.VERCEL && /vercel-cron/i.test(req.headers['user-agent'] || '');   // on Vercel: CRON_SECRET only
   if (!ok) return res.status(401).json({ error: 'Cron only' });
 
   const redis = redisClient();

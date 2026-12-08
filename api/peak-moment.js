@@ -2,7 +2,7 @@ import './_report.js';   // errors go to Rollbar
 import { spawn } from 'node:child_process';
 import ffmpegPath from 'ffmpeg-static';
 import { redisClient } from './_redis.js';
-import { getWebSessionAuth, platformAdmins } from './_venues.js';
+import { getWebSessionAuth, platformAdmins, memberSees, artistOf } from './_venues.js';
 import { muxUrlAuto } from './_signing.js';
 
 // Finds the peak moment of a set for the dashboard banner: among the stretches with the most bass
@@ -198,6 +198,8 @@ export default async function handler(req, res) {
         });
         if (!ar.ok) return res.status(404).json({ error: 'Asset not found' });
         const asset = (await ar.json()).data;
+        // An artist with access: only their own sets
+        if (session.member && !memberSees(session.member, artistOf(asset))) return res.status(404).json({ error: 'Asset not found' });
         const playbackId = (asset.playback_ids || [])[0]?.id;
         if (!playbackId || asset.status !== 'ready') return res.status(409).json({ error: 'Asset not ready' });
 

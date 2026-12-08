@@ -61,7 +61,8 @@ async function ownerOf(redis, pid, slugs) {
 
 // The accounts a person may open: their own, or every account for local / assets
 const reachOf = venue => venue && isAdminVenue(venue) ? Object.keys(getVenuesConfig()) : venue ? [venue.slug] : [];
-const allowed = (o, member) => o && (!member || !o.artist || memberSees(member, o.artist));
+// An artist with access: only files tagged with one of their sets (an untagged file isn't theirs)
+const allowed = (o, member) => o && (!member || (!!o.artist && memberSees(member, o.artist)));
 const authOf = slug => { const cfg = getVenuesConfig()[slug]; return cfg ? getMuxAuthForVenue({ slug, ...cfg }) : null; };
 
 async function signAddress(redis, url, slugs, member, ttl, extra = {}, email = '') {

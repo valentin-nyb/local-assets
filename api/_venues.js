@@ -30,7 +30,7 @@ export const EDITS_KEY = 'la_account_edits';
 export const appSecret = () => {
   const k = process.env.LOCAL_ASSETS_API_KEY;
   if (k) return k;
-  if (process.env.VERCEL_ENV === 'production') throw new Error('LOCAL_ASSETS_API_KEY is not set');
+  if (process.env.VERCEL) throw new Error('LOCAL_ASSETS_API_KEY is not set');   // production and previews alike
   return 'dev-secret-change-me';
 };
 const encKey = () => crypto.createHash('sha256').update(appSecret()).digest();
@@ -417,7 +417,7 @@ export async function signInEnded(redis, sid) {
 // What an artist with access can reach: their sets, clips and downloads (Overview), the calendar, and Brand Kit
 // (their own folder; api/brand.js checks the rest). Everything else (cameras, uploads, billing) is refused.
 const MEMBER_GET = ['list-assets', 'asset', 'download', 'session-meta', 'next-event', 'cameras', 'brand',
-  'peak-moment', 'vertical-clips', 'camera-frame', 'system-health', 'client-profile', 'venue-contacts',
+  'peak-moment', 'vertical-clips', 'system-health', 'client-profile', 'venue-contacts',
   'youtube-auth', 'soundcloud-auth', 'youtube-revenue', 'soundcloud-revenue', 'prefs'];   // their own channels (platformSlug); prefs: their own accent colour
 const MEMBER_POST = ['brand', 'media', 'switch-venue', 'peak-moment', 'push-token', 'upload-thumbnail', 'watermark-clips',
   'youtube-upload', 'soundcloud-upload', 'disconnect', 'create-checkout', 'session-meta', 'prefs',
