@@ -86,11 +86,16 @@ async function readCameras(redis, slug) {
 // How long Mux waits for a dropped stream before calling it ended: phones, own cameras and the decks are
 // started and stopped by hand, so they end within seconds; a venue OBSBOT rides out short network drops
 const reconnectFor = kind => (kind === 'obsbot' ? 60 : 10);
+// While a camera's signal drops, the stream carries a still until it's back (and the recording keeps it): our
+// broadcast colour bars, never the video service's own picture (a laptop and a mug)
+const SLATE_URL = 'https://local-assets.com/img/colour-bars.png';
+const slateKey = streamId => `cam_slate:${streamId}`;   // set once the stream carries our colour bars
 function newStreamBody(name, kind = 'obsbot') {
   return JSON.stringify({
     playback_policy: playbackPolicy(),
     latency_mode: 'low',
     reconnect_window: reconnectFor(kind),
+    reconnect_slate_url: SLATE_URL,
     // Mux now takes one passthrough for the stream and its recordings; recordings keep this label until
     // each set is saved for its DJ (api/_camera-recording.js), so they never show as sessions on their own
     passthrough: 'CAMERA // RECORDING',
@@ -135,6 +140,14 @@ export default async function handler(req, res) {
     ]);
     // Which account each stream belongs to: written only when it changed (this list is asked for every few seconds)
     const map = Object.fromEntries(saved.filter(c => c.streamId).map(c => [c.streamId, vslug])), mapSig = JSON.stringify(map);
+    // Streams made before the colour bars: given them once each (a quick check after that)
+    await withRedis(async r => {
+      for (const c of saved) {
+        if (!c.streamId || await r.get(slateKey(c.streamId))) continue;
+        const ok = await mux(auth, `/video/v1/live-streams/${encodeURIComponent(c.streamId)}`, { method: 'PATCH', body: JSON.stringify({ reconnect_slate_url: SLATE_URL }) }).then(() => true).catch(e => { console.error('[cameras] slate', c.streamId, e.message); return false; });
+        if (ok) await r.set(slateKey(c.streamId), '1');
+      }
+    }).catch(() => {});
     if (saved.length && _streamMapSeen.get(vslug) !== mapSig) {
       await withRedis(r => r.hSet(STREAM_MAP, map)).then(() => _streamMapSeen.set(vslug, mapSig)).catch(() => {});
     }
