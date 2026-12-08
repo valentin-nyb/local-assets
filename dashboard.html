@@ -3038,7 +3038,9 @@
                 tick(); _heroTimer = setInterval(tick, 1000);
                 // Never the video service's own still of a live camera (its "waiting" picture: a laptop and a mug):
                 // colour bars until the camera's picture really plays over them
-                setImg(''); heroBars(true);
+                // (the banner is drawn again every few seconds: once the picture plays, the bars stay away)
+                var pw = document.getElementById('live-feed-player-wrap');
+                setImg(''); heroBars(!(pw && pw.style.opacity === '1' && _heroLoop && _heroLoop.el && _heroLoop.el.isConnected));
                 if (s.status !== 'active' && s.here) { setImg(''); playHeroRtc(s.camId); }
                 else if (s.playbackId) playHeroLive(s.playbackId); else stopHeroLoop();
                 return;
@@ -3287,7 +3289,7 @@
             var me = _heroLoop = { key: 'rtc|' + camId, el: v, pc: pc, play: function() { if (heroCanPlay()) v.play().catch(function() {}); }, vid: function() { return v; } };
             pc.addTransceiver('video', { direction: 'recvonly' });
             pc.ontrack = function(e) { v.srcObject = e.streams[0] || new MediaStream([e.track]); v.play().catch(function() {}); };
-            v.addEventListener('playing', function() { wrap.style.opacity = '1'; });
+            v.addEventListener('playing', function() { wrap.style.opacity = '1'; heroBars(false); });
             var api = function(b) { return laFetch('/api/cameras', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(function(r) { return r.json(); }); };
             var lid = Math.random().toString(36).slice(2, 12);
             var iceDone = new Promise(function(ok) { var t = setTimeout(ok, 2500); pc.addEventListener('icegatheringstatechange', function() { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
@@ -3329,8 +3331,8 @@
             (function watch() {
                 var v = vid(); if (!v) { setTimeout(watch, 200); return; }
                 v.addEventListener('loadedmetadata', tryPlay);
-                v.addEventListener('playing', function() { wrap.style.opacity = '1'; });
-                v.addEventListener('error', function() { wrap.style.opacity = '0'; }, { once: true });   // the still stays
+                v.addEventListener('playing', function() { wrap.style.opacity = '1'; heroBars(false); });   // the picture is in: no bars, no Standby
+                v.addEventListener('error', function() { wrap.style.opacity = '0'; heroBars(true); }, { once: true });
             })();
             wrap.appendChild(mp);
             _heroLoop = { key: 'live|' + pid, el: mp, pid: pid, play: tryPlay, vid: vid };
@@ -4834,7 +4836,7 @@
         /* System Status: Distribution History's header and footer; each row a name over a mono line, the status on the right */
         .sh-card { padding:0; }
         /* The banner while a live camera's picture is on its way: broadcast colour bars, never a placeholder still */
-        .hero-bars { position:absolute; inset:0; pointer-events:none; background:linear-gradient(90deg, #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%, #00c000 0 57.14%, #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0); }
+        .hero-bars { position:absolute; inset:0; z-index:0; isolation:isolate; pointer-events:none; background:linear-gradient(90deg, #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%, #00c000 0 57.14%, #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0); }
         .hero-bars::after { content:""; position:absolute; left:0; right:0; bottom:0; height:22%; background:linear-gradient(90deg, #00214c 0 18%, #fff 0 36%, #32006a 0 54%, #131313 0 72%, #090909 0 81%, #1d1d1d 0); }
         .hero-bars span { position:absolute; z-index:1; left:50%; top:50%; transform:translate(-50%,-50%); display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font:600 11px 'JetBrains Mono', monospace; letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; }
         .hero-bars i { width:7px; height:7px; border-radius:50%; background:#f59e0b; }
