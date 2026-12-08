@@ -38,9 +38,9 @@ export function cleanWatermark(input = {}) {
   // Text in one of the account's fonts: a fixed line, or the name of the artist on each clip
   const t = input.text;
   const source = t?.source === 'artist' ? 'artist' : 'custom';
-  const value = t && String(t.value ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const value = t && String(t.value ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if ((value || source === 'artist') && typeof t.font === 'string' && BLOB_URL.test(t.font) && TEXT_FONT_FILE.test(new URL(t.font).pathname)) {
-    w.text = { source, value: value || '', font: t.font, ...(/^artist-[a-z0-9-]+$/.test(String(t.pick || '')) && source === 'custom' ? { pick: t.pick } : {}), position: TEXT_POSITIONS.includes(t.position) ? t.position : 'br', color: t.color === 'black' ? 'black' : 'white', ...(['s', 'm', 'l', 'xl'].includes(t.size) ? { size: t.size } : {}), ...(t.off === true ? { off: true } : {}) };
+    w.text = { source, value: value || '', font: t.font, ...(/^artist-[a-z0-9-]+(\+artist-[a-z0-9-]+)?$/.test(String(t.pick || '')) && source === 'custom' ? { pick: t.pick } : {}), position: TEXT_POSITIONS.includes(t.position) ? t.position : 'br', color: t.color === 'black' ? 'black' : 'white', ...(['s', 'm', 'l', 'xl'].includes(t.size) ? { size: t.size } : {}), ...(t.off === true ? { off: true } : {}) };
     // A second, smaller line under the title (e.g. the genres), in a font of its own
     // …a fixed line, or each session's own name ("Session name")
     const sv = t.sub && String(t.sub.value ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -70,6 +70,8 @@ export function newestWatermark(own, account) {
 }
 
 // The logo and text to stamp on an artist's clips, or null when watermarks are off or there is nothing to stamp.
+// The set's name, then each B2B artist in it
+const b2bNames = a => { const p = String(a || '').split(/\s+b2b\s+/i).map(x => x.trim()).filter(Boolean); return p.length > 1 ? [a, ...p] : [a]; };
 export async function resolveWatermark(redis, slug, artist, date = null) {
   // The account's watermark: an artist it invited uses the venue's or label's, as set by them
   const w = await readWatermark(redis, slug);
@@ -96,7 +98,8 @@ export async function resolveWatermark(redis, slug, artist, date = null) {
 
   let url = null;
   if (w.logo.startsWith('https://')) url = logos.find(l => l.url === w.logo)?.url || anims.find(u => u === w.logo) || null;
-  if (!url && w.logo === 'auto' && artist) url = logos.find(l => l.owner === 'artist-' + slugify(artist))?.url || null;
+  // A B2B set ("A B2B B"): its own folder, else the first of its artists with a logo
+  if (!url && w.logo === 'auto' && artist) for (const n of b2bNames(artist)) { url = logos.find(l => l.owner === 'artist-' + slugify(n))?.url || null; if (url) break; }
   if (!url) url = logos.find(l => l.owner === 'venue')?.url || null;
   // Only a font still in this account's brand kit
   let text = w.text && !w.text.off && fonts.has(w.text.font) ? w.text : null;   // text switched off: logo only
@@ -106,6 +109,11 @@ export async function resolveWatermark(redis, slug, artist, date = null) {
     let title = '';
     if (artist && date) { try { title = JSON.parse(await redis.hGet(`session_meta:${slug}`, `${String(artist).toUpperCase().trim()}|${date}`) || '{}').title || ''; } catch {} }
     text = { ...text, sub: title ? { ...text.sub, value: title } : undefined };
+  }
+  // One artist (or a B2B pair) chosen as the title, on a B2B set they play in: the set's full name, "A B2B B"
+  if (text?.source === 'custom' && text.pick && artist && b2bNames(artist).length > 2) {
+    const mine = text.pick.split('+').map(k => k.slice(7)), parts = b2bNames(artist).slice(1).map(n => slugify(n));
+    if (mine.some(k => parts.includes(k))) text = { ...text, value: String(artist).toUpperCase().trim() };
   }
   // "Artist name": each session's own artist
   if (text?.source === 'artist') text = artist ? { ...text, value: String(artist).toUpperCase().trim() } : null;

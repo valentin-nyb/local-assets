@@ -679,17 +679,31 @@
         }
         // The watermark's title: each clip's artist, one artist from Brand Kit, or any text
         function wmTitleSelect() {
-            var t = _wm.text, cur = t.source === 'artist' ? 'auto' : t.pick ? t.pick : 'custom';
+            var t = _wm.text, b2b = wmIsB2B(), cur = t.source === 'artist' ? 'auto' : b2b ? 'b2b' : t.pick ? t.pick : 'custom';
             var artists = _owners.filter(function(o) { return o.key.indexOf('artist-') === 0 && (!_member || o.key === _member.owner); });
-            return '<select data-wm="textpick" aria-label="Watermark title">' +
+            var sel = '<select data-wm="textpick" aria-label="Watermark title">' +
                 '<option value="auto"' + (cur === 'auto' ? ' selected' : '') + '>Artist name</option>' +
                 (artists.length ? '<optgroup label="Always this artist">' + artists.map(function(o) { return '<option value="' + esc(o.key) + '"' + (cur === o.key ? ' selected' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</optgroup>' : '') +
+                (wmAllArtists().length > 1 ? '<option value="b2b"' + (b2b ? ' selected' : '') + '>B2B (two artists)…</option>' : '') +
                 (_member ? '' : '<option value="custom"' + (cur === 'custom' ? ' selected' : '') + '>Custom text…</option>') + '</select>';
+            if (!b2b) return sel;
+            // Artist A and artist B: the title reads "A B2B B", the subtitle that B2B session's name
+            var ks = t.pick.split('+'), all = wmAllArtists();
+            var pick = function(i) {
+                var fixed = i === 0 && _member;
+                return '<select data-wm="b2b' + i + '" aria-label="' + (i ? 'Artist B' : 'Artist A') + '"' + (fixed ? ' disabled' : '') + '>' + all.filter(function(o) { return !fixed || o.key === _member.owner; }).map(function(o) {
+                    return '<option value="' + esc(o.key) + '"' + (ks[i] === o.key ? ' selected' : '') + (ks[1 - i] === o.key ? ' disabled' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select>';
+            };
+            return sel + pick(0) + '<span class="bk-wm-font">B2B</span>' + pick(1);
         }
+        // B2B watermark title: two Brand Kit artists, saved as pick "artist-a+artist-b" and value "A B2B B"
+        function wmAllArtists() { return _owners.filter(function(o) { return o.key.indexOf('artist-') === 0; }); }
+        function wmIsB2B() { return !!(_wm.text && _wm.text.source !== 'artist' && _wm.text.pick && _wm.text.pick.indexOf('+') > 0); }
+        function wmB2BValue(keys) { return keys.map(function(k) { return ((_owners.filter(function(o) { return o.key === k; })[0] || {}).name || '').toUpperCase(); }).filter(Boolean).join(' B2B '); }
         // The subtitle: each clip's session name, one named session (only that artist's when one is chosen), or any text
         function wmSubSelect() {
             var t = _wm.text, s = t.sub, cur = s.source === 'session' ? 'auto' : s.pick ? 'ses:' + s.pick : 'custom';
-            var artistName = _member ? _member.name : t.pick ? ((_owners.filter(function(o) { return o.key === t.pick; })[0] || {}).name || '') : '';
+            var artistName = wmIsB2B() ? t.value : _member ? _member.name : t.pick ? ((_owners.filter(function(o) { return o.key === t.pick; })[0] || {}).name || '') : '';
             var norm = function(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
             var keys = Object.keys(_sessionTitles).filter(function(k) { return !artistName || norm(k.split('|')[0]) === norm(artistName); })
                 .sort(function(a, b) { return b.split('|')[1].localeCompare(a.split('|')[1]); });
@@ -828,7 +842,7 @@
                               fontSelect('title', _wm.text.font) +
                               seg('textpos', WM_TEXT_POS, _wm.text.position) +
                               seg('textcolor', WM_TEXT_COLOR, _wm.text.color === 'black' ? 'black' : 'white') +
-                              (_wm.text.source === 'artist' ? '<div class="bk-wm-textmeta"><span class="bk-wm-font">Each clip shows the name of the artist on stage.</span></div>' : _wm.text.pick ? '<div class="bk-wm-textmeta"><span class="bk-wm-font">' + (_member ? 'Every clip shows ' + esc(_wm.text.value) + '.' : 'Previewing ' + esc(_wm.text.value) + '. Every clip still shows the name of its own artist.') + '</span></div>' : '') + '</div>' +
+                              (_wm.text.source === 'artist' ? '<div class="bk-wm-textmeta"><span class="bk-wm-font">Each clip shows the name of the artist on stage. A B2B set shows both, e.g. A B2B B.</span></div>' : wmIsB2B() ? '<div class="bk-wm-textmeta"><span class="bk-wm-font">' + (_member ? 'Clips of this B2B show ' + esc(_wm.text.value) + ' and its session name.' : 'Previewing ' + esc(_wm.text.value) + ' and its session. Every clip still shows its own artist, a B2B set both names.') + '</span></div>' : _wm.text.pick ? '<div class="bk-wm-textmeta"><span class="bk-wm-font">' + (_member ? 'Every clip shows ' + esc(_wm.text.value) + '.' : 'Previewing ' + esc(_wm.text.value) + '. Every clip still shows the name of its own artist.') + '</span></div>' : '') + '</div>' +
                               '<span class="bk-wm-label">Subtitle</span>' + (_wm.text.sub
                                 ? '<div class="bk-wm-textrow">' + wmSubSelect() +
                                   (_wm.text.sub.source === 'session' || _wm.text.sub.pick ? '' : '<input id="bk-wm-sub-input" value="' + esc(_wm.text.sub.value) + '" maxlength="80" placeholder="e.g. Disco, Jazz-funk, Soulful House" aria-label="Subtitle">') +
@@ -905,9 +919,21 @@
                         var t = _wm.text;
                         if (v === 'auto') { t.source = 'artist'; delete t.pick; }
                         else if (v === 'custom') { t.source = 'custom'; if (t.pick) t.value = ''; delete t.pick; if (!t.value) t.value = _orgName || venueName(); }
+                        else if (v === 'b2b') {
+                            // Artist A: the one chosen (an artist with access: themselves), B: the next one
+                            var all = wmAllArtists(), a = _member ? _member.owner : (t.pick && t.pick.indexOf('+') < 0 ? t.pick : all[0].key);
+                            var bk = (all.filter(function(o) { return o.key !== a; })[0] || {}).key;
+                            t.source = 'custom'; t.pick = a + '+' + bk; t.value = wmB2BValue([a, bk]);
+                        }
                         else { t.source = 'custom'; t.pick = v; t.value = ((_owners.filter(function(o) { return o.key === v; })[0] || {}).name || '').toUpperCase(); }
                         // A session chosen for another artist no longer fits
                         if (t.sub && t.sub.pick && t.pick) { var sa = t.sub.pick.split('|')[0]; if (String(sa).toUpperCase() !== String(t.value).toUpperCase()) { delete t.sub.pick; t.sub.source = 'session'; } }
+                        renderWatermark(); saveWatermark(); return;
+                    }
+                    if (key === 'b2b0' || key === 'b2b1') {
+                        var tt = _wm.text, ks = tt.pick.split('+'); ks[key === 'b2b0' ? 0 : 1] = v;
+                        tt.pick = ks.join('+'); tt.value = wmB2BValue(ks);
+                        if (tt.sub && tt.sub.pick && String(tt.sub.pick.split('|')[0]).toUpperCase() !== tt.value) { delete tt.sub.pick; tt.sub.source = 'session'; }
                         renderWatermark(); saveWatermark(); return;
                     }
                     if (key === 'subpick') {
