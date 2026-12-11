@@ -810,7 +810,7 @@ document.addEventListener("DOMContentLoaded", () => {
             btn.onclick = function(e) { e.stopPropagation(); window.location.href = '/login.html'; };
         } else {
             // Logged in → profile photo (or initial fallback)
-            btn.classList.remove('la-sign-in-btn');
+            btn.className = 'shrink-0';   // the same picture on every page (each page's own classes differed: hover zoom, glow)
             btn.style.cssText = 'width:32px;height:32px;border-radius:50%;overflow:visible;cursor:pointer;flex-shrink:0;position:relative;display:inline-flex;align-items:center;justify-content:center;';
             btn.title = session.name || session.email || 'Account';
 
@@ -1184,6 +1184,7 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(place, 1500);
         document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') load(); });
         window.LA_NOTES_REFRESH = load;
+        (window.LA_HEADER = window.LA_HEADER || []).push(place);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
@@ -1211,6 +1212,7 @@ document.addEventListener("DOMContentLoaded", () => {
             '#la-osd[data-state="live"] b{color:#ef4444}' +
             '#la-osd[data-state="on"] i{background:var(--la-ok,#39FF14);box-shadow:0 0 8px color-mix(in srgb,var(--la-ok,#39FF14) 50%,transparent)}' +
             '#la-osd[data-state="stby"] i{background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.5)}' +
+            '#la-osd[data-state="nosig"] b,#la-osd[data-state="wait"] b{color:var(--la-dim,#71717a)}#la-osd .n:empty{display:none}' +
             '@keyframes laOsd{50%{opacity:.35}}';
         document.head.appendChild(st);
     }
@@ -1219,10 +1221,12 @@ document.addEventListener("DOMContentLoaded", () => {
         var av = document.getElementById('venue-avatar');
         if (!av || !token() || av.classList.contains('la-sign-in-btn')) return null;
         css();
-        var a = document.createElement('a'); a.id = 'la-osd'; a.href = '/camera.html'; a.title = 'Camera Control';
+        var a = document.createElement('a'); a.id = 'la-osd'; a.href = '/camera'; a.title = 'Camera Control';
         a.innerHTML = '<span class="o"><i></i><b>Standby</b><span class="n"></span></span>';
         // Shown at once with the last state seen (kept in this browser), then only updated
-        try { var last = JSON.parse(localStorage.getItem('la_osd_last') || 'null'); if (last && last.n) show(a, last); } catch (_) {}
+        // Until the first reading: the last state seen in this browser, or Checking, as Camera Control starts
+        var last = null; try { last = JSON.parse(localStorage.getItem('la_osd_last') || 'null'); } catch (_) {}
+        show(a, last && last.state ? last : { n: 0, state: 'wait', label: 'Checking', count: '' });
         // First of the header's buttons: the camera box, System Status (Overview), notifications, the account picture
         var bell = document.getElementById('la-status-btn') || document.getElementById('la-bell');
         av.parentNode.insertBefore(a, bell && bell.parentNode === av.parentNode ? bell : av);
@@ -1233,13 +1237,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     function show(a, st) {
         a.dataset.state = st.state; a.querySelector('b').textContent = st.label; a.querySelector('.n').textContent = st.count;
-        a.classList.toggle('on', !!st.n);
+        a.classList.add('on');   // always, with No signal when the account has no cameras (as in Camera Control)
     }
     function paint(cams) {
         var a = place(); if (!a || !Array.isArray(cams)) return;
         var vid = cams.filter(function(c) { return c.kind !== 'audio'; });
         var rec = vid.filter(function(c) { return c.status === 'active' && c.recording; }).length, live = vid.filter(function(c) { return c.status === 'active'; }).length;
-        var st = { n: vid.length, state: rec ? 'live' : live ? 'on' : 'stby', label: rec ? 'On air' : live ? 'Live' : 'Standby', count: (rec || live) + '/' + vid.length + ' cam' };
+        var st = !vid.length ? { n: 0, state: 'nosig', label: 'No signal', count: '0 cam' }
+            : { n: vid.length, state: rec ? 'live' : live ? 'on' : 'stby', label: rec ? 'On air' : live ? 'Live' : 'Standby', count: (rec || live) + '/' + vid.length + ' cam' };
         show(a, st);
         try { localStorage.setItem('la_osd_last', JSON.stringify(st)); } catch (_) {}
     }
@@ -1252,7 +1257,175 @@ document.addEventListener("DOMContentLoaded", () => {
         fetch('/api/system-health?cams=1', { headers: { Authorization: 'Bearer ' + token() } }).then(function(r) { return r.ok ? r.json() : null; })
             .then(function(d) { if (d && d.cameras) paint(d.cameras); }).catch(function() {}).then(function() { busy = false; });
     }
-    function start() { place(); load(); setTimeout(place, 300); setInterval(load, 5000); document.addEventListener('visibilitychange', load); window.addEventListener('focus', load); setInterval(place, 3000); }
+    function start() { (window.LA_HEADER = window.LA_HEADER || []).push(place); place(); load(); setTimeout(place, 300); setInterval(load, 5000); document.addEventListener('visibilitychange', load); window.addEventListener('focus', load); setInterval(place, 3000); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+// ── System Status on every page: the button beside the bell and its panel, as on the Overview (which keeps its
+// own, with the jobs running). Cameras and vertical clips from /api/system-health every 30 s while the page is in
+// view; recordings from /api/list-assets every 2 min. Not for invited artists or viewers. ──
+(function() {
+    if (/^\/(login|download|privacy|terms|mimo|dashboard)(\.html)?$/.test(location.pathname) || location.pathname === '/') return;
+    function token() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); return a.member ? '' : (a.webToken || ''); } catch (_) { return ''; } }
+    var ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>';
+    var CSS =
+        '#la-status-btn{position:relative;width:36px;height:36px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:var(--la-bg,#000);border:1px solid var(--la-line,#27272a);color:var(--la-text,#fafafa);cursor:pointer;transition:background .15s ease;flex:none;padding:0}' +
+        '#la-status-btn:hover,#la-status-btn[aria-expanded="true"]{background:color-mix(in srgb,var(--la-text,#fafafa) 6%,var(--la-bg,#000))}' +
+        '#la-status-btn .la-status-dot{position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:var(--la-dim,#71717a);box-shadow:0 0 0 2px var(--la-bg,#000)}' +
+        '#la-status-btn[data-level="ok"] .la-status-dot{background:var(--la-ok,#39FF14)}#la-status-btn[data-level="busy"] .la-status-dot{background:var(--la-warn,#f59e0b)}#la-status-btn[data-level="bad"] .la-status-dot{background:var(--la-bad,#ef4444)}' +
+        'html.la-member #la-status-btn,html.la-viewer #la-status-btn{display:none!important}' +
+        '#la-status-drop{position:fixed;z-index:99999;width:340px;max-width:calc(100vw - 24px);max-height:calc(100vh - 90px);overflow-y:auto;box-sizing:border-box;border-radius:12px;background:var(--la-raised,#18181b);border:1px solid var(--la-line,#27272a);box-shadow:0 10px 30px -10px rgba(0,0,0,.6);font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;animation:laBellIn .16s cubic-bezier(.22,1,.36,1)}' +
+        '#la-status-drop[hidden]{display:none}' +
+        '#la-status-drop .sh-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--la-line,#27272a)}' +
+        '#la-status-drop .sh-title{margin:0;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--la-text,#fafafa)}' +
+        '#la-status-drop .sh-summary,#la-status-drop .sh-val{--c:var(--la-dim,#71717a);display:inline-flex;align-items:center;gap:7px;width:132px;font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}' +
+        '#la-status-drop .sh-summary{color:var(--la-text,#fafafa)}#la-status-drop .sh-val{color:var(--la-dim,#71717a)}' +
+        '#la-status-drop [data-level="ok"]{--c:var(--la-ok,#39FF14)}#la-status-drop [data-level="busy"]{--c:var(--la-warn,#f59e0b)}#la-status-drop [data-level="bad"]{--c:var(--la-bad,#ef4444)}#la-status-drop [data-level="standby"]{--c:var(--la-warn,#f59e0b)}' +
+        '#la-status-drop .sh-val[data-level="ok"],#la-status-drop .sh-val[data-level="busy"]{color:var(--la-text,#fafafa)}#la-status-drop .sh-val[data-level="bad"]{color:var(--la-bad,#ef4444)}#la-status-drop .sh-val[data-level="standby"]{color:var(--la-warn,#f59e0b)}' +
+        '#la-status-drop .sh-dot{width:6px;height:6px;border-radius:50%;background:var(--c);flex-shrink:0}' +
+        '#la-status-drop [data-level="busy"] .sh-dot{animation:laShPulse 1.6s ease-in-out infinite}@keyframes laShPulse{50%{opacity:.35}}' +
+        '#la-status-drop .sh-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;padding:11px 16px}' +
+        '#la-status-drop .sh-row+.sh-row{border-top:1px solid var(--la-line,#27272a)}' +
+        '#la-status-drop .sh-l{display:flex;flex-direction:column;gap:2px;min-width:0}' +
+        '#la-status-drop .sh-name{font-size:13px;line-height:1.3;color:var(--la-text,#fafafa);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+        '#la-status-drop .sh-sub{font-size:12px;line-height:1.3;color:var(--la-dim,#71717a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#la-status-drop .sh-sub:empty{display:none}' +
+        '#la-status-drop .sh-detail{grid-column:1/-1;margin-top:6px;font-size:12px;line-height:1.5;color:var(--la-bad,#ef4444)}#la-status-drop .sh-detail:empty{display:none}' +
+        '#la-status-drop .sh-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-top:1px solid var(--la-line,#27272a);font-size:12px;color:var(--la-dim,#71717a)}' +
+        '#la-status-drop .sh-foot a{color:var(--la-text,#fafafa);text-decoration:none}@media (hover:hover){#la-status-drop .sh-foot a:hover{text-decoration:underline;text-underline-offset:3px}}';
+    var ROW = function(k, name) { return '<div class="sh-row"><div class="sh-l"><span class="sh-name">' + name + '</span><span class="sh-sub" data-sub="' + k + '"></span></div><span class="sh-val" data-val="' + k + '"><span class="sh-dot"></span><span>—</span></span><div class="sh-detail" data-detail="' + k + '"></div></div>'; };
+    var btn = null, drop = null, health = { cam: null, video: null, clips: null }, assetsAt = 0, busy = false;
+    function row(k, level, text, sub, detail) {
+        if (!drop) return;
+        var v = drop.querySelector('[data-val="' + k + '"]'); v.dataset.level = level; v.lastChild.textContent = text;
+        drop.querySelector('[data-sub="' + k + '"]').textContent = sub || '';
+        drop.querySelector('[data-detail="' + k + '"]').textContent = level === 'bad' ? (detail || '') : '';
+        health[k] = level; summary();
+    }
+    function summary() {
+        var known = health.video !== null || health.clips !== null;
+        var lv = !known ? '' : (health.video === 'bad' || health.clips === 'bad') ? 'bad' : (health.video === 'busy' || health.clips === 'busy') ? 'busy' : 'ok';
+        var p = drop.querySelector('.sh-summary'); p.dataset.level = lv;
+        p.lastChild.textContent = !lv ? 'Checking' : lv === 'bad' ? 'Needs attention' : lv === 'busy' ? 'Processing' : 'Operational';
+        if (!lv) return;
+        btn.dataset.level = lv; btn.title = 'System Status: ' + p.lastChild.textContent;
+        drop.querySelector('[data-foot]').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        try { localStorage.setItem('la_status_level', lv); } catch (_) {}
+    }
+    function get(url) { return fetch(url, { headers: { Authorization: 'Bearer ' + token() } }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; }); }
+    function load(force) {
+        if (busy || !btn || (document.hidden && !force) || !token()) return;
+        busy = true;
+        var jobs = [get('/api/system-health').then(function(d) {
+            if (!d) return;
+            var cams = d.cameras;
+            if (Array.isArray(cams)) {
+                if (window.LA_CAM_OSD) window.LA_CAM_OSD(cams);
+                var on = cams.filter(function(c) { return c.status === 'active'; });
+                if (!cams.length) row('cam', 'off', 'No signal', 'No cameras added');   // as the camera box says
+                else row('cam', on.length ? 'ok' : 'standby', on.length ? 'Live' : 'Standby', on.length ? on.map(function(c) { return c.name; }).join(' · ') : cams.length + (cams.length === 1 ? ' camera' : ' cameras'));
+            }
+            var v = d.clips;
+            if (v) {
+                if (v.processing) row('clips', 'busy', 'Cutting', v.processing + (v.processing === 1 ? ' set' : ' sets') + ' in progress');
+                else if (v.failed) row('clips', 'bad', v.failed + ' failed', 'Needs a retry', ((v.failedArtists || []).length ? v.failedArtists.join(', ') + ': ' : '') + 'press Make vertical clips on the session to try again.');
+                else row('clips', 'ok', 'Up to date', v.done ? v.done + (v.done === 1 ? ' set' : ' sets') + ' cut today' : 'All sets');
+            }
+        })];
+        // The recordings list is larger: read less often
+        if (force || Date.now() - assetsAt > 120e3) jobs.push(get('/api/list-assets?t=' + Date.now()).then(function(d) {
+            var list = Array.isArray(d) ? d : d && d.data; if (!list) return;
+            assetsAt = Date.now();
+            var failed = 0, preparing = 0;
+            // Counted as the Overview counts them (removed in the last few minutes: still listed for a moment)
+            var gone = {}; try { var g = JSON.parse(sessionStorage.getItem('la_removed') || '{}'); Object.keys(g).forEach(function(k) { if (Date.now() - g[k] < 5 * 60e3) gone[k] = 1; }); } catch (_) {}
+            list.forEach(function(a) { if (a.source === 'blob' || gone[a.id]) return; if (a.status === 'errored') failed++; else if (a.status !== 'ready') preparing++; });
+            if (failed) row('video', 'bad', failed + ' failed', 'Needs attention', 'Could not be processed (empty or damaged). Open the Overview to see which and remove them.');
+            else if (preparing) row('video', 'busy', 'Processing', preparing + (preparing === 1 ? ' file' : ' files') + ' in progress');
+            else row('video', 'ok', 'Ready', list.length ? 'All processed' : 'No sets yet');
+        }));
+        Promise.all(jobs).then(function() { busy = false; });
+    }
+    function close() { if (drop) drop.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', outside); }
+    function outside(e) { if (drop && !drop.contains(e.target) && !btn.contains(e.target)) close(); }
+    function open() {
+        drop.hidden = false;
+        var r = btn.getBoundingClientRect(), w = drop.offsetWidth;
+        drop.style.top = (r.bottom + 8) + 'px';
+        drop.style.left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), window.innerWidth - w - 12) + 'px';
+        btn.setAttribute('aria-expanded', 'true');
+        setTimeout(function() { document.addEventListener('click', outside); }, 50);
+        load(true);
+    }
+    function place() {
+        if (document.getElementById('la-status-btn') || document.querySelector('.sh-card')) return true;   // the Overview's own
+        var bell = document.getElementById('la-bell'), av = document.getElementById('venue-avatar');
+        if (!bell || !av || !token() || av.classList.contains('la-sign-in-btn')) return false;
+        if (document.documentElement.classList.contains('la-member') || document.documentElement.classList.contains('la-viewer')) return true;
+        if (!document.getElementById('la-status-css')) { var st = document.createElement('style'); st.id = 'la-status-css'; st.textContent = CSS; document.head.appendChild(st); }
+        drop = document.createElement('div'); drop.id = 'la-status-drop'; drop.hidden = true;
+        drop.setAttribute('role', 'dialog'); drop.setAttribute('aria-label', 'System Status');
+        drop.innerHTML = '<div class="sh-head"><h3 class="sh-title">System status</h3><span class="sh-summary" data-level=""><span class="sh-dot"></span><span>Checking</span></span></div>'
+            + ROW('cam', 'Cameras') + ROW('video', 'Recordings') + ROW('clips', 'Vertical clips')
+            + '<div class="sh-foot"><span data-foot></span><a href="/dashboard">Open Overview</a></div>';
+        document.body.appendChild(drop);
+        btn = document.createElement('button'); btn.type = 'button'; btn.id = 'la-status-btn';
+        btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-label', 'System Status');
+        btn.innerHTML = ICON + '<span class="la-status-dot"></span>';
+        // The camera box, System Status, notifications, the account picture; 10px apart as on the Overview
+        bell.parentNode.insertBefore(btn, bell);
+        var g = parseFloat(getComputedStyle(bell.parentNode).columnGap) || 0;
+        btn.style.marginRight = (10 - g) + 'px';
+        var osd = document.getElementById('la-osd'); if (osd && osd.parentNode === btn.parentNode) btn.parentNode.insertBefore(osd, btn);
+        btn.addEventListener('click', function(e) { e.stopPropagation(); drop.hidden ? open() : close(); });
+        try { var lv = localStorage.getItem('la_status_level'); if (lv) btn.dataset.level = lv; } catch (_) {}
+        var lastW = window.innerWidth;
+        window.addEventListener('resize', function() { if (window.innerWidth !== lastW) { lastW = window.innerWidth; close(); } });
+        load(true);
+        setInterval(load, 30000);
+        document.addEventListener('visibilitychange', function() { if (!document.hidden) load(); });
+        return true;
+    }
+    function start() { (window.LA_HEADER = window.LA_HEADER || []).push(place); if (!place()) { var tries = 0, iv = setInterval(function() { if (place() || ++tries > 200) clearInterval(iv); }, 100); } }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+// The header's items (notifications, System Status, the camera box) all go in together, in the same frame as the
+// account picture, so the header doesn't shift once per item on every page load.
+// Until then the account picture's group stays hidden (it starts as a plain circle and is rebuilt after load),
+// then it fades in whole.
+(function() {
+    var running = false, html = document.documentElement;
+    var signedIn = false;
+    try { var s = JSON.parse(localStorage.getItem('la_admin') || '{}'); signedIn = !!(s.webToken && !s.member); } catch (_) {}
+    if (signedIn && !/^\/(login|download|privacy|terms|mimo)(\.html)?$/.test(location.pathname)) {
+        html.classList.add('la-hdr-wait');
+        var st = document.createElement('style');
+        st.textContent = '*:has(> #venue-avatar){transition:opacity .18s ease}html.la-hdr-wait *:has(> #venue-avatar){opacity:0;pointer-events:none}';
+        (document.head || html).appendChild(st);
+        setTimeout(reveal, 2500);   // never left hidden
+    }
+    function reveal() { html.classList.remove('la-hdr-wait'); }
+    function done() {
+        return document.getElementById('la-bell') && (document.getElementById('la-osd') || document.getElementById('cam-osd')) && (document.getElementById('la-status-btn') || document.querySelector('.sh-card') || /la-(member|viewer)/.test(html.className));
+    }
+    function all() {
+        if (running) return;
+        var av = document.getElementById('venue-avatar');
+        if (!av) return;
+        if (av.classList.contains('la-sign-in-btn')) return reveal();
+        if (done()) return reveal();
+        if (!window.LA_HEADER) return;
+        running = true;
+        try { window.LA_HEADER.forEach(function(f) { try { f(); } catch (_) {} }); } finally { running = false; }
+        if (done()) reveal();
+    }
+    function start() {
+        all();
+        if (!document.getElementById('venue-avatar')) reveal();
+        var mo = new MutationObserver(all);   // runs before the browser paints, so the items arrive with the picture
+        mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        setTimeout(function() { mo.disconnect(); }, 30000);
+    }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 

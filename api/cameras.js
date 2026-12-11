@@ -153,20 +153,23 @@ export default async function handler(req, res) {
     }
     // One read for all the cameras' manual starts, one for the decks' devices, instead of one per camera
     const mget = (r, keys) => keys.some(Boolean) ? r.mGet(keys.map(k => k || '_none')).then(v => keys.map((k, i) => k ? v[i] : null)) : keys.map(() => null);
-    const [manual, ended, sess, here, waves] = saved.length ? await withRedis(r => Promise.all([
+    const [manual, ended, sess, here, waves, sounds] = saved.length ? await withRedis(r => Promise.all([
       mget(r, saved.map(c => c.streamId ? manualKey(c.streamId) : null)),
       Promise.all(saved.map(c => c.streamId ? r.exists(`cam_ended:${c.streamId}`) : 0)),
       Promise.all(saved.map(c => c.streamId ? inSession(r, c.streamId) : false)),
       // Decks on an iPad or phone that said it's there in the last 20 s
       mget(r, saved.map(c => deckHereKey(vslug, c.id))),
       mget(r, saved.map(c => c.kind === 'audio' ? deckWaveKey(vslug, c.id) : null)),
-    ])).catch(() => [[], [], [], [], []]) : [[], [], [], [], []];
+      // Whether each one's picture (or the decks' sound) really reaches the recording (api/_stream-health.js)
+      mget(r, saved.map(c => c.streamId ? `stream_health:${c.streamId}` : null)),
+    ])).catch(() => [[], [], [], [], [], []]) : [[], [], [], [], [], []];
     const byId = new Map(streams.map(s => [s.id, s]));
     const cameras = saved.map(c => {
       const s = byId.get(c.streamId);
       byId.delete(c.streamId);
       return { ...c, manual: Number(manual[saved.indexOf(c)]) || null, ended: !!ended[saved.indexOf(c)], status: s ? s.status : 'missing', playbackId: s?.playbackId || null, liveSince: s?.liveSince || null, recording: s ? s.recording : true, inSession: !!sess[saved.indexOf(c)], here: (() => { try { return JSON.parse(here[saved.indexOf(c)] || 'null'); } catch { return null; } })(),
-        wave: (() => { try { return JSON.parse((waves || [])[saved.indexOf(c)] || 'null'); } catch { return null; } })() };
+        wave: (() => { try { return JSON.parse((waves || [])[saved.indexOf(c)] || 'null'); } catch { return null; } })(),
+        health: (() => { try { return JSON.parse((sounds || [])[saved.indexOf(c)] || 'null'); } catch { return null; } })() };
     });
     // Streams created directly in Mux still show up, without camera details.
     for (const s of byId.values()) {

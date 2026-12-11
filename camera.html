@@ -28,13 +28,13 @@
     <meta name="apple-mobile-web-app-title" content="a™">
     <meta name="theme-color" content="#000000">
     <title>local / assets™ - Cameras</title>
-    <link rel="icon" type="image/x-icon" href="favicon/favicon.ico?v=5">
-    <link rel="icon" type="image/svg+xml" href="favicon/favicon.svg?v=4">
+    <link rel="icon" type="image/x-icon" sizes="32x32" href="favicon/favicon.ico?v=5">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="favicon/favicon.svg?v=5">
     <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png?v=3">
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=54">
+    <link rel="stylesheet" href="styles/theme.css?v=56">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=11"></script>
@@ -111,6 +111,9 @@
         body.cal-view #cal-admin-note.on { display:block; }
         /* Cameras header: exactly like Decks audio (title, one line, the button) */
         /* Header status like a broadcast monitor's on-screen display: a tally light, the state, the camera count */
+        /* The same box as the one every other page shows beside the bell (nav-component.js #la-osd): 36px tall,
+           9px corners, 10px before the bell (the header's gap is 16px) */
+        .cam-osd-box { height:36px; box-sizing:border-box; padding:0 12px; border-radius:9px; margin-right:-6px; }
         .cam-osd { display:inline-flex; align-items:center; gap:8px; font-family:'JetBrains Mono',monospace; font-size:10px; line-height:1; letter-spacing:.18em; text-transform:uppercase; white-space:nowrap; }
         .cam-osd b { font-weight:700; color:var(--la-text); }
         .cam-osd-tally { width:8px; height:8px; border-radius:2px; background:#71717a; flex-shrink:0; }
@@ -150,6 +153,7 @@
         .cam-onstage .go { margin-left:auto; font-size:11px; color:var(--la-sub); flex-shrink:0; }
         @media (hover:hover) { .cam-onstage:hover { background:var(--la-line-soft); } }
         .cam-recoff { display:flex; align-items:center; gap:8px; margin:0 14px 12px; font-size:12px; color:var(--la-warn); }
+        .cam-recoff.deck-silent { color:#ff453a; font-weight:500; }
         .cam-recoff button { margin-left:auto; height:28px; padding:0 10px; border-radius:8px; border:1px solid var(--la-line); background:none; color:var(--la-text); font-size:12px; cursor:pointer; font-family:inherit; flex-shrink:0; }
         /* B2B: more artists on the same set, each with its own picker under the first */
         .b2b-wrap { display:flex; flex-direction:column; gap:10px; margin-top:-4px; }
@@ -317,6 +321,15 @@
         #deck-grid:empty::before { content:"No decks connected yet."; display:block; padding:22px; border:1px dashed var(--la-line); border-radius:14px; font-size:13px; color:var(--la-dim); text-align:center; }
         .cam-howto { padding:14px 16px; border:1px solid color-mix(in srgb, var(--la-text) 16%, transparent); border-radius:8px; background:color-mix(in srgb, var(--la-text) 3%, transparent); }
         .cam-howto-t { margin:0 0 8px; font-size:14px; font-weight:600; color:var(--la-text); }
+        details.cam-howto summary.cam-howto-t { margin:0; cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; }
+        details.cam-howto[open] summary.cam-howto-t { margin-bottom:10px; }
+        details.cam-howto summary::-webkit-details-marker, .cam-more summary::-webkit-details-marker { display:none; }
+        details.cam-howto summary::after, .cam-more summary::after { content:'+'; font-weight:400; color:var(--la-dim); margin-left:8px; }
+        details[open].cam-howto summary::after, .cam-more[open] summary::after { content:'\2212'; }
+        .cam-more summary { cursor:pointer; list-style:none; font-size:13px; color:var(--la-sub); display:inline-flex; align-items:center; }
+        .cam-more[open] { display:flex; flex-direction:column; gap:14px; }
+        .cam-more[open] summary { margin-bottom:0; }
+        .cam-more[hidden], details.cam-howto[hidden] { display:none; }
         .cam-howto ol { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:7px; font-size:13px; line-height:1.5; color:var(--la-sub); }
         .cam-howto b { color:var(--la-text); font-weight:600; }
         .cam-howto code { font-family:'JetBrains Mono',monospace; font-size:11px; padding:1px 5px; border-radius:4px; background:var(--la-chip); color:var(--la-text); }
@@ -735,11 +748,15 @@
                 </h1><script>if (CAL_VIEW) document.currentScript.previousElementSibling.textContent = 'CALENDAR';</script>
             </div>
             <div class="flex items-center gap-4 shrink-0">
-                <div class="hidden md:flex items-center gap-2 bg-[#0a0a0a] border border-[#27272a] px-3 py-1.5 rounded-md shadow-[inset_0_0_10px_rgba(0,0,0,0.5)]">
+                <div class="cam-osd-box hidden md:flex items-center gap-2 bg-[#0a0a0a] border border-[#27272a] shadow-[inset_0_0_10px_rgba(0,0,0,0.5)]">
                     <span class="cam-osd" id="cam-osd" data-state="wait"><i class="cam-osd-tally" id="cam-badge-dot"></i><b id="cam-badge">Checking</b><span class="cam-osd-count" id="cam-badge-count"></span></span><script>
                     // The last state seen on any page (nav-component.js keeps it): shown at once, then only updated
-                    (function() { try { var l = JSON.parse(localStorage.getItem('la_osd_last') || 'null'); if (!l || !l.n) return; var o = document.getElementById('cam-osd');
+                    (function() { try { var l = JSON.parse(localStorage.getItem('la_osd_last') || 'null'); if (!l || !l.state) return; var o = document.getElementById('cam-osd');
                         o.dataset.state = l.state; document.getElementById('cam-badge').textContent = l.label; document.getElementById('cam-badge-count').textContent = l.count; } catch (_) {} })();
+                    // On the Calendar it opens Camera Control, as it does on every other page
+                    if (CAL_VIEW) (function() { var box = document.getElementById('cam-osd').parentElement, a = document.createElement('a');
+                        a.href = '/camera'; a.title = 'Camera Control'; a.className = box.className + ' hover:border-[#3f3f46]'; a.style.textDecoration = 'none';
+                        while (box.firstChild) a.appendChild(box.firstChild); box.replaceWith(a); })();
                     </script>
                 </div>
 <button id="venue-avatar" onclick="openVenueEditor()" class="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center font-bold text-xs shrink-0 cursor-pointer hover:scale-105 transition-transform shadow-[0_0_10px_rgba(255,255,255,0.1)]" title="Change venue name"></button>
@@ -944,7 +961,8 @@
             document.getElementById('cam-badge-count').textContent = count || '';
             // Kept for every page's camera box (nav-component.js), so none starts from "Checking"
             if (state === 'live' || state === 'on' || state === 'stby') try { localStorage.setItem('la_osd_last', JSON.stringify({ n: 1, state: state, label: label, count: count || '' })); } catch (_) {}
-            else if (state === 'nosig' || state === 'fault') try { localStorage.removeItem('la_osd_last'); } catch (_) {}   // no stale On air elsewhere
+            else if (state === 'nosig') try { localStorage.setItem('la_osd_last', JSON.stringify({ n: 0, state: state, label: label, count: count || '' })); } catch (_) {}
+            else if (state === 'fault') try { localStorage.removeItem('la_osd_last'); } catch (_) {}   // no stale On air elsewhere
         }
         // On air: cameras recording a session (a calendar set, or Create a session). Live: streaming, not kept.
         function camCount(live, total, failed, rec) {
@@ -1780,7 +1798,18 @@
                     '<span style="min-width:0"><span class="lbl">ON STAGE</span><span class="val' + (_calNow || c.artist ? '' : ' empty') + '">' + esc(_calNow ? _calNow.artist : (c.artist || 'Set the artist')) + '</span></span>' +
                     '<span class="go">' + (c.kind === 'audio' ? 'Saved as HQ audio' : _calNow ? 'From calendar' : c.autoClips === false ? 'Recording only' : 'Recording + clips') + '</span></button>' +
                     (_calSched && c.followCalendar !== false ? '<div class="cam-sched' + (_calSched.open && isLive && !c.ended ? ' on' : '') + '"><span>' + (_calSched.open && c.ended ? esc(_calSched.currentArtist || 'This set') + ' was stopped early · nothing is recorded until the next set' : _calSched.open ? (isLive ?'Recording ' : 'Waiting for the camera · ') + esc(_calSched.currentArtist || 'this set') + ' · stops ' + fmtTime(_calSched.closesAt) : _calSched.opensAt ? 'Starts ' + fmtDay(_calSched.opensAt) + ' ' + fmtTime(_calSched.opensAt) + (_calSched.nextArtist ? ' · ' + esc(_calSched.nextArtist) : '') : 'No sets coming up in the calendar') + '</span>' + '<span class="lbl">' + (_calSched.open ? 'Calendar' : 'Records then') + '</span>' + '</div>' : '') +
-                    (c.recording === false && c.status !== 'missing' ? '<div class="cam-recoff"><span>Recording is off for this camera</span><button type="button" data-act="rec">Turn on</button></div>' : '')) +
+                    (c.recording === false && c.status !== 'missing' ? '<div class="cam-recoff"><span>Recording is off for this camera</span><button type="button" data-act="rec">Turn on</button></div>' : '') +
+                    // What reaches the recording itself (api/_stream-health.js), not what's drawn here
+                    (function(h) {
+                        if (!c.inSession || !h || !h.problem || !h.since || Date.now() - h.at > 5 * 60e3 || Date.now() - h.since < 60e3) return '';
+                        var t = fmtTime(h.since), say = {
+                            silent: 'No sound reaching the recording since ' + t + ' \u00b7 check the mixer cable and level, then restart a\u2122',
+                            black: 'Black picture recorded since ' + t + ' \u00b7 check the lens, power and cable',
+                            frozen: 'Picture frozen since ' + t + ' \u00b7 restart a\u2122, OBS or the camera',
+                            lost: 'Stopped reaching the recording at ' + t + ' \u00b7 check the network and power'
+                        }[h.problem];
+                        return say ? '<div class="cam-recoff deck-silent"><span>' + say + '</span></div>' : '';
+                    })(c.health)) +
                 (actions ? '<div class="cam-row-actions">' + actions + '</div>' : '');
             var stage = card.querySelector('.cam-stage');
             stage.dataset.cam = c.id; stage.dataset.live = isLive ? '1' : '';
@@ -2999,26 +3028,26 @@
                 '</div>' +
                 '<label class="cam-other-only">Which camera<select name="model">' + ['DJI', 'Sony Alpha', 'Phone', 'OBS', 'Other camera with RTMP'].map(function(m) { return '<option' + (c && (c.model === m || m === 'DJI' && c.model === 'DJI Osmo') ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
                 '<label>Name<input name="name" maxlength="40" required placeholder="Main floor" value="' + esc(c && c.name) + '"></label>' +
-                '<label class="cam-obsbot-only">NDI source name<input name="ndiName" maxlength="80" placeholder="OBSBOT-TAIL2 (MAIN FLOOR)" value="' + esc(c && c.ndiName) + '"><small>As shown in the OBSBOT app or NDI Studio Monitor.</small></label>' +
-                '<label class="cam-obsbot-only">IP address<input name="ip" maxlength="70" placeholder="192.168.1.50" value="' + esc(c && c.ip) + '"><small>The camera\'s address on the venue network. Needed for Control.</small></label>' +
-                '<label class="cam-check cam-not-audio"><input type="checkbox" name="main"' + (c && (c.main || (!_cams.some(function(x) { return x.main; }) && _cams.filter(function(x) { return !x.external && x.kind !== 'audio'; })[0] === c)) ? ' checked' : '') + '><span>Main camera<small>Its recording is each session\u2019s 4K long form, and it leads the Overview banner.</small></span></label>' +
-                '<label class="cam-check"><input type="checkbox" name="followCalendar"' + (!c || c.followCalendar !== false ? ' checked' : '') + '><span>Start and stop with the calendar<small>Records each set, 2 minutes either side.</small></span></label>' +
-                '<label class="cam-check cam-obsbot-only"><input type="checkbox" name="sleepBetween"' + (c && c.sleepBetween ? ' checked' : '') + '><span>Sleep between sets<small>Wakes 30 minutes before each set in the calendar and goes to standby after. Needs the IP address, VISCA over IP and the venue relay; keep the camera on PoE.</small></span></label>' +
-                (c ? '' : '<div class="cam-obsbot-only cam-howto">' +
-                    '<p class="cam-howto-t">How to connect an OBSBOT Tail 2</p>' +
+                '<label class="cam-obsbot-only">IP address<input name="ip" maxlength="70" placeholder="192.168.1.50" value="' + esc(c && c.ip) + '"><small>Optional. Lets you steer it from Control.</small></label>' +
+                '<label class="cam-check cam-not-audio"><input type="checkbox" name="main"' + (c && (c.main || (!_cams.some(function(x) { return x.main; }) && _cams.filter(function(x) { return !x.external && x.kind !== 'audio'; })[0] === c)) ? ' checked' : '') + '><span>Main camera<small>Its recording is each session\u2019s 4K long form.</small></span></label>' +
+                '<label class="cam-check"><input type="checkbox" name="followCalendar"' + (!c || c.followCalendar !== false ? ' checked' : '') + '><span>Start and stop with the calendar<small>Records each set, 2 minutes either side. Off: it records only with Create a session.</small></span></label>' +
+                // Rarely needed: folded away
+                '<details class="cam-more cam-obsbot-only"' + (c && (c.ndiName || c.sleepBetween) ? ' open' : '') + '><summary>More options</summary>' +
+                    '<label>NDI source name<input name="ndiName" maxlength="80" placeholder="OBSBOT-TAIL2 (MAIN FLOOR)" value="' + esc(c && c.ndiName) + '"><small>Only if you send it with NDI.</small></label>' +
+                    '<label class="cam-check"><input type="checkbox" name="sleepBetween"' + (c && c.sleepBetween ? ' checked' : '') + '><span>Sleep between sets<small>Standby between sets, awake 30 minutes before each one. Needs the IP address.</small></span></label>' +
+                '</details>' +
+                (c ? '' : '<details class="cam-obsbot-only cam-howto"><summary class="cam-howto-t">How to connect it</summary>' +
                     '<ol>' +
-                    '<li><b>One cable to the network.</b> Ethernet from a PoE+ switch powers the camera and carries its picture and control. Wi-Fi works too, but is less steady over a long set.</li>' +
-                    '<li><b>The decks straight into the camera.</b> The mixer\'s <b>Rec Out</b> or <b>Booth Out</b> into the camera\'s <b>LINE IN</b> (3.5 mm jack; an RCA to 3.5 mm cable). Not MIC IN: it\'s too loud for a mixer. The recording and every clip then carry the mixer\'s sound.</li>' +
-                    '<li><b>Send it here.</b> Easiest: the camera\'s USB-C into the venue\'s Mac with a™ open, and link it in <em>This Mac</em>. No other software. Or turn on <b>NDI</b> in the OBSBOT Start app, name it (e.g. <code>MAIN FLOOR</code>) and send it with OBS and the DistroAV plugin: Stream setup gives a ready profile.</li>' +
-                    '<li><b>Control from anywhere.</b> Turn on <em>VISCA over IP</em> in the OBSBOT Start app and enter the camera\'s IP address below: pan, tilt, zoom, tracking and the AI Director then work from <em>Control</em>.</li>' +
+                    '<li><b>Plug it in.</b> Ethernet from a PoE+ switch: one cable for power, picture and control.</li>' +
+                    '<li><b>Send it here.</b> Its USB-C into the venue\u2019s Mac with a\u2122 open, then link it in <em>This Mac</em>.</li>' +
+                    '<li><b>To steer it,</b> turn on <em>VISCA over IP</em> in the OBSBOT Start app and enter its IP address above.</li>' +
                     '</ol>' +
-                '</div>') +
+                '</details>') +
                 (!inApp && !c && window.laDeckRec ? '<label class="cam-check cam-audio-only"><input type="checkbox" name="hereRec" checked><span>Decks plugged into this device<small>The mixer into this iPad, iPhone or computer by USB or the audio jack: recorded here and uploaded as each set\'s HQ audio.</small></span></label>' : '') +
                 (inApp && !c ? '<label class="cam-audio-only">Mixer on this Mac<select name="macMixer"></select><small>Plug the mixer in by USB, or into an audio interface, and choose it here. a™ sends it by itself during every set. No OBS needed.</small></label>' : '') +
                 '<div class="cam-audio-only cam-howto">' +
                     '<p class="cam-howto-t">How to connect your decks</p>' +
                     '<ol>' +
-                    '<li><b>Got an OBSBOT Tail 2?</b> Plug the mixer\'s Rec Out into the camera\'s <b>LINE IN</b> instead: the camera\'s recording carries the sound, and you don\'t need to add decks audio here.</li>' +
                     '<li><b>Take the sound from the mixer.</b> Use its <b>Rec Out</b> or <b>Booth Out</b>, or its USB port (most Pioneer, Allen &amp; Heath and Rane mixers work as a USB sound card).</li>' +
                     '<li><b>Plug it into something that streams:</b> a computer with OBS (free), a phone with a USB audio adapter and Larix (audio only), or a streaming box like an ATEM Mini Pro.</li>' +
                     '<li><b>Send it here.</b> After you add it, Stream setup gives the address and a QR code to scan with the phone.</li>' +
@@ -3045,8 +3074,6 @@
                 var sb = form.querySelector('[type=submit]'); if (sb && !c) sb.disabled = k === 'mac' && !inApp;
                 var sub = form.querySelector('[type=submit]'); if (sub && !c) sub.textContent = k === 'audio' ? 'Add decks audio' : 'Add camera';
                 if (e && !c && k === 'audio' && !form.name.value) form.name.value = 'Decks';
-                // A phone or own camera is started by hand: by default it streams whenever it's on (sets are still cut by the calendar)
-                if (e && !c) form.followCalendar.checked = k !== 'other';
             };
             form.querySelectorAll('[name=kind]').forEach(function(r) { r.addEventListener('change', syncKind); });
             syncKind();
@@ -3076,9 +3103,14 @@
                 btn.disabled = true; btn.textContent = c ? 'Saving…' : 'Adding…';
                 var k = form.kind.value;
                 var macVid = form.macVideo ? form.macVideo.value : '', macAud = form.macAudio ? form.macAudio.value : '', mixer = form.macMixer ? form.macMixer.value : '';
-                if (k === 'mac' && !macVid) { document.getElementById('cam-form-error').textContent = 'Choose the camera plugged into this Mac.'; btn.disabled = false; btn.textContent = 'Add camera'; return; }
+                var label = c ? 'Save' : k === 'audio' ? 'Add decks audio' : 'Add camera';
+                var stop = function(msg) { document.getElementById('cam-form-error').textContent = msg; btn.disabled = false; btn.textContent = label; };
+                if (k === 'mac' && !macVid) return stop('Choose the camera plugged into this Mac.');
+                if (k === 'obsbot' && form.sleepBetween.checked && !form.ip.value.trim()) { form.querySelector('.cam-more').open = true; return stop('Sleep between sets needs the camera\u2019s IP address.'); }
+                var added = null;
                 camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: k === 'mac' ? 'other' : k, model: k === 'mac' ? 'This Mac' : form.model.value, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked, main: k === 'audio' ? false : form.main.checked })
                     .then(async function(d) {
+                        if (!c) added = d.camera || {};
                         // On this Mac, or the decks' mixer on this Mac: linked straight away, the app streams it
                         var linkKind = !c && k === 'mac' ? 'camera' : !c && k === 'audio' && mixer ? 'audio' : '';
                         if (linkKind && d.camera) {
@@ -3091,7 +3123,12 @@
                         else if (k === 'audio' && form.hereRec && form.hereRec.checked && window.laDeckRec) window.laDeckRec.open(d.camera);
                         else openStreamSetup(d.camera);
                     })
-                    .catch(function(err) { document.getElementById('cam-form-error').textContent = err.message; btn.disabled = false; btn.textContent = c ? 'Save' : 'Add camera'; });
+                    .catch(function(err) {
+                        // Added, but what came after failed (linking it to this Mac): it's there already, so the form
+                        // closes rather than offer Add again (that made a second camera)
+                        if (added) { closeCamDialog(); _camKey = ''; loadCameras(); laAlert((added.name || 'The camera') + ' was added. ' + err.message + (k === 'mac' || (k === 'audio' && mixer) ? ' Link it under THIS MAC.' : ''), { tone: 'error' }); return; }
+                        stop(err.message);
+                    });
             });
         }
 
@@ -3254,8 +3291,25 @@
         function setupB2B(form, cur) {
             var wrap = form.querySelector('[data-b2b]'); if (!wrap) return;
             var list = wrap.querySelector('.b2b-list'), names = [];
+            // An artist already in the set (above, or in another B2B row) isn't offered again
+            function taken(except) {
+                var t = {}, m = form.elements.artist ? String(form.elements.artist.value || '').trim().toUpperCase() : '';
+                if (m) t[m] = 1;
+                list.querySelectorAll('.b2b-row').forEach(function(r) { if (r.querySelector('select') === except) return; var x = rowVal(r); if (x) t[x.toUpperCase()] = 1; });
+                return t;
+            }
+            function refresh() { list.querySelectorAll('.b2b-row select').forEach(function(s3) { if (s3.value !== '__new') opts(s3, s3.value); }); refreshMain(); }
+            // The artist picker above doesn't offer anyone already in a B2B row either (after a swap, it could)
+            function refreshMain() {
+                var s0 = form.querySelector('[data-sel="artist"]'); if (!s0) return;
+                var t = {}; list.querySelectorAll('.b2b-row').forEach(function(r) { var x = rowVal(r); if (x) t[x.toUpperCase()] = 1; });
+                Array.prototype.forEach.call(s0.options, function(o) {
+                    var off = !!(o.value && o.value !== '__new' && o.value !== s0.value && t[o.value.toUpperCase()]);
+                    o.hidden = off; o.disabled = off;
+                });
+            }
             function opts(sel, v) {
-                var all = names.slice(); if (v && all.indexOf(v) < 0) all.unshift(v);
+                var t = taken(sel), all = names.filter(function(n) { return n === v || !t[n.toUpperCase()]; }); if (v && all.indexOf(v) < 0) all.unshift(v);
                 sel.innerHTML = '<option value="">Choose an artist</option>' + all.map(function(n) { return '<option' + (n === v ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '<option value="__new">+ New artist…</option>';
             }
             function add(v) {
@@ -3265,15 +3319,18 @@
                     '<button type="button" class="b2b-btn b2b-x" aria-label="Remove this artist">×</button>';
                 var sel = row.querySelector('select'), inp = row.querySelector('input');
                 opts(sel, v || '');
-                sel.addEventListener('change', function() { inp.hidden = sel.value !== '__new'; if (!inp.hidden) inp.focus(); });
-                row.querySelector('.b2b-x').addEventListener('click', function() { row.remove(); });
+                sel.addEventListener('change', function() { inp.hidden = sel.value !== '__new'; if (!inp.hidden) inp.focus(); refresh(); });
+                inp.addEventListener('change', refresh);
+                row.querySelector('.b2b-x').addEventListener('click', function() { row.remove(); refresh(); });
                 // Which name comes first: this artist and the one above trade places
                 row.querySelector('.b2b-swap').addEventListener('click', function() {
                     var above = row.previousElementSibling, mine = rowVal(row);
                     if (above) { var a = rowVal(above); setRow(above, mine); setRow(row, a); }
                     else { if (mainFixed()) return; var m = form.artist.value.trim(); setMain(mine); setRow(row, m); }
+                    refresh();
                 });
                 list.appendChild(row);
+                refresh();
                 return sel;
             }
             function rowVal(r) { var s2 = r.querySelector('select'), i2 = r.querySelector('input'); return s2.value === '__new' ? i2.value.trim() : s2.value; }
@@ -3286,6 +3343,10 @@
                 var nl = form.querySelector('[data-pick-new="artist"]'); if (nl) nl.hidden = true;
             }
             wrap.querySelector('.b2b-add').addEventListener('click', function() { add('').focus(); });
+            // The artist above changed: the rows offer everyone else
+            var s0w = form.querySelector('[data-sel="artist"]'), n0 = form.querySelector('[data-new="artist"]');
+            if (s0w) s0w.addEventListener('change', function() { setTimeout(refresh); });
+            if (n0) n0.addEventListener('change', refresh);
             // A set saved as "A B2B B": A in the main picker, B here
             var parts = splitB2B(cur);
             if (parts.length > 1) {
@@ -3294,7 +3355,7 @@
                 if (sel0) Array.from(sel0.options).forEach(function(o) { if (o.selected && o.value !== '__new' && o.value) { o.textContent = parts[0]; o.value = parts[0]; } });
                 parts.slice(1).forEach(function(n) { add(n); });
             }
-            loadBrandInfo().then(function(info) { names = info.artist || []; list.querySelectorAll('select').forEach(function(sel) { if (sel.value !== '__new') opts(sel, sel.value); }); });
+            loadBrandInfo().then(function(info) { names = info.artist || []; refresh(); setTimeout(refreshMain); });   // after the picker above is rebuilt with the same list
         }
         // The artist field and the B2B ones as one name: "A B2B B B2B C" (each once)
         function artistWithB2B(form) {
@@ -3320,7 +3381,10 @@
                 else if (type === 'artist') fixed.artist = own;
                 if (type === 'venue' && own) fixed.venue = own;
                 if (type === 'label' && own) fixed.label = own;
-                return { fixed: fixed, artist: Object.keys(artists).sort(), venue: Object.keys(venues).sort(), label: Object.keys(labels).sort() };
+                // A B2B set ("A B2B B", a camera's last set or its Brand Kit folder) gives its artists, each once
+                var one = {}, seenA = {};
+                Object.keys(artists).forEach(function(n) { splitB2B(n).forEach(function(p) { var k2 = p.toUpperCase(); if (!seenA[k2]) { seenA[k2] = 1; one[p] = 1; } }); });
+                return { fixed: fixed, artist: Object.keys(one).sort(), venue: Object.keys(venues).sort(), label: Object.keys(labels).sort() };
             }));
         }
         function setupPicks(form) {
@@ -3348,6 +3412,7 @@
                     }
                     if (sel.value === '__new') return;
                     var cur = sel.value, names = info[k].slice();
+                    if (k === 'artist' && form.querySelector('[data-b2b]') && splitB2B(cur).length > 1) { cur = splitB2B(cur)[0]; hid.value = cur; }
                     if (cur && names.indexOf(cur) < 0) names.unshift(cur);
                     sel.innerHTML = '<option value="">' + PICK[k].none + '</option>' + names.map(function(n) { return '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
                         '<option value="__new">+ New ' + (k === 'label' ? 'record label' : k) + '…</option>';

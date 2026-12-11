@@ -64,19 +64,26 @@ export async function readCalendar(url, redis = null) {
   // or down), so a set still opens the cameras and its recording is still kept and named
   if (redis) {
     const k = 'cal_copy:' + crypto.createHash('sha1').update(url).digest('hex').slice(0, 20);
-    try { const text = await calendarText(url); if (text.length < 4e6) await redis.set(k, text, { EX: 7 * 86400 }).catch(() => {}); return ical.sync.parseICS(text); }
+    // A blip (network error, timeout, Google 5xx) is tried again once, briefly, before the copy is used; a wrong
+    // or private link (4xx, a web page) isn't: trying again wouldn't change the answer
+    const blip = e => e.name === 'TypeError' || e.name === 'TimeoutError' || e.name === 'AbortError' || /answered 5\d\d/.test(e.message);
+    const read = () => calendarText(url).catch(async e => { if (!blip(e)) throw e; await new Promise(r => setTimeout(r, 1500)); return calendarText(url, 6000); });
+    try { const text = await read(); if (text.length < 4e6) await redis.multi().set(k, text, { EX: 7 * 86400 }).set(k + ':at', String(Date.now()), { EX: 7 * 86400 }).exec().catch(() => {}); return ical.sync.parseICS(text); }
     catch (e) {
-      const copy = await redis.get(k).catch(() => null);
+      const [copy, at] = await Promise.all([redis.get(k), redis.get(k + ':at')]).catch(() => [null, null]);
       if (!copy) throw e;
-      console.error('[calendar] link unreadable, using the last copy:', e.message);
+      // Reported (Rollbar) only once the link has been unreadable for over an hour, and then once an hour
+      const stale = !Number(at) || Date.now() - Number(at) > 3600e3;
+      if (stale && await redis.set(k + ':told', '1', { NX: true, EX: 3600 }).catch(() => null)) console.error('[calendar] link unreadable for over an hour, using the last copy:', e.message);
+      else console.warn('[calendar] link unreadable, using the last copy:', e.message);
       return ical.sync.parseICS(copy);
     }
   }
   return ical.sync.parseICS(await calendarText(url));
 }
 
-async function calendarText(url) {
-  const r = await fetch(url, { headers: { Accept: 'text/calendar, text/plain;q=0.9, */*;q=0.8', 'User-Agent': 'Mozilla/5.0 (compatible; local-assets-calendar/1.0; +https://local-assets.com)' }, redirect: 'follow', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+async function calendarText(url, ms = 15000) {
+  const r = await fetch(url, { headers: { Accept: 'text/calendar, text/plain;q=0.9, */*;q=0.8', 'User-Agent': 'Mozilla/5.0 (compatible; local-assets-calendar/1.0; +https://local-assets.com)' }, redirect: 'follow', cache: 'no-store', signal: AbortSignal.timeout(ms) });
   if (!r.ok) {
     if (/calendar\.google\.com/.test(url) && (r.status === 404 || r.status === 403))
       throw new Error('Google Calendar won\'t share this calendar from that link (it isn\'t public). In Google Calendar open Settings, choose the calendar, and copy "Secret address in iCal format".');

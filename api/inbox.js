@@ -72,6 +72,40 @@ async function sortAlertsNow() {
   return found.length;
 }
 
+//   POST { action: 'autoReply', thread }      a reply drafted now with the agent's own settings in Resend
+//                                             (its instructions and tone): saved as a draft, nothing is sent
+const TONES = {
+  concise_professional: 'concise and professional', concise_casual: 'concise and casual',
+  expanded_professional: 'detailed and professional', expanded_casual: 'detailed and casual',
+};
+const plainOf = h => String(h || '').replace(/<(style|script)[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n').replace(/<[^>]+>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n{3,}/g, '\n\n').trim();
+
+// Resend's agent only runs when an email arrives (no way to ask it again), so AUTO REPLY writes the reply here
+// with the same instructions and tone set for it in Resend, and saves it to the thread as Resend's own draft
+async function autoReply(thread) {
+  const [agent, list] = await Promise.all([rs('/agent'), rs('/threads/' + thread + '/emails?limit=100')]);
+  const emails = list.data || [];
+  const last = emails.filter(m => m.direction === 'inbound').slice(-1)[0];
+  if (!last) throw Object.assign(new Error('There is no email here to reply to.'), { status: 400 });
+  const convo = emails.slice(-8).map(m => (m.direction === 'outbound' ? 'FROM US (' + INBOX() + ')' : 'FROM ' + m.from) + ' · ' + m.received_at
+    + (m.subject ? '\nSubject: ' + m.subject : '') + '\n\n' + (m.text || plainOf(m.html)).slice(0, 6000)).join('\n\n-----\n\n');
+  const system = 'You write email replies for the inbox ' + INBOX() + ' (local / assets™). Write only the body of the reply to the last email '
+    + 'from them, as plain text: no subject line, no quoted earlier emails, no placeholders in brackets. Never promise anything the emails '
+    + 'and instructions don\'t support.' + (agent.tone && TONES[agent.tone] ? ' Tone: ' + TONES[agent.tone] + '.' : '')
+    + (agent.instructions ? '\n\nThe inbox owner\'s instructions:\n' + agent.instructions : '');
+  const token = (process.env.AI_GATEWAY_API_KEY || '').trim() || await import('@vercel/functions/oidc').then(m => m.getVercelOidcToken()).catch(() => '');
+  if (!token) throw Object.assign(new Error('AUTO REPLY needs Vercel\'s AI Gateway: it isn\'t reachable from here.'), { status: 503 });
+  const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60000),
+    body: JSON.stringify({ model: 'anthropic/claude-sonnet-5.5', max_tokens: 1200, messages: [{ role: 'system', content: system }, { role: 'user', content: convo }] }),
+  });
+  const d = await r.json().catch(() => ({}));
+  const text = String(d.choices?.[0]?.message?.content || '').trim();
+  if (r.status === 403 && /credit|free tier/i.test(JSON.stringify(d))) throw Object.assign(new Error('AUTO REPLY needs AI Gateway credit in Vercel (Vercel → AI Gateway → Top up).'), { status: 503 });
+  if (!r.ok || !text) { console.error('[inbox] auto reply failed', r.status, JSON.stringify(d).slice(0, 300)); throw Object.assign(new Error('The reply couldn\'t be written just now. Try again in a minute.'), { status: 502 }); }
+  return (await rs('/drafts', { method: 'POST', body: { thread_id: thread, reply_to_email_id: last.id, text, html: toHtml(text) } })).id;
+}
 const toHtml = t => String(t).split(/\n{2,}/).map(p => '<p>' + p.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\n/g, '<br>') + '</p>').join('');
 
 export default async function handler(req, res) {
@@ -124,6 +158,7 @@ export default async function handler(req, res) {
         const text = String(b.text || '').trim(); if (!text) return res.status(400).json({ error: 'Write the reply first.' });
         return res.json({ sent: (await rs('/threads/' + thread + '/emails/' + id(b.email) + '/reply', { method: 'POST', body: { text, html: toHtml(text) }, idem: b.key && id(b.key) ? 'reply-' + b.key : undefined })).id });
       }
+      if (b.action === 'autoReply' && thread) return res.json({ draft: await autoReply(thread) });
       if (b.action === 'move' && thread && FOLDERS.includes(b.folder) && b.folder !== 'sent') { await rs('/threads/' + thread, { method: 'PATCH', body: { folder: b.folder } }); return res.json({ ok: true }); }
       if (b.action === 'readAll' && b.folder === 'alerts') {
         const list = await rs('/threads?labels=' + await alertsLabelId() + '&folders=inbox,archive&limit=100');

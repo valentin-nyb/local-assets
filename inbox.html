@@ -27,13 +27,13 @@
     <meta name="apple-mobile-web-app-title" content="a™">
     <meta name="theme-color" content="#000000">
     <title>local / assets™ - Inbox</title>
-    <link rel="icon" type="image/x-icon" href="favicon/favicon.ico?v=5">
-    <link rel="icon" type="image/svg+xml" href="favicon/favicon.svg?v=4">
+    <link rel="icon" type="image/x-icon" sizes="32x32" href="favicon/favicon.ico?v=5">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="favicon/favicon.svg?v=5">
     <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png?v=3">
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=54">
+    <link rel="stylesheet" href="styles/theme.css?v=56">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=11"></script>
@@ -266,7 +266,7 @@
             });
             if (!drafts.length && last) {
                 var r = document.createElement('div'); r.className = 'ib-reply'; r.setAttribute('data-email', last.id);
-                r.innerHTML = '<textarea placeholder="Write a reply to ' + esc(who(last.from)) + '" aria-label="Reply"></textarea><span class="ib-err"></span><div class="ib-acts"><button type="button" class="cam-btn primary" data-a="reply">Send reply</button></div>';
+                r.innerHTML = '<textarea placeholder="Write a reply to ' + esc(who(last.from)) + '" aria-label="Reply"></textarea><span class="ib-err"></span><div class="ib-acts"><button type="button" class="cam-btn ghost" data-a="auto">AUTO REPLY</button><button type="button" class="cam-btn primary" data-a="reply">Send reply</button></div>';
                 viewEl.appendChild(r);
             }
             if (window.innerWidth <= 900) document.getElementById('ib-scroll').scrollTop = 0;
@@ -294,6 +294,13 @@
                     if (!ok) return; busy(true);
                     post({ action: 'discard', draft: box.getAttribute('data-draft') }).then(function() { openThread(tid); refresh(); }).catch(function(x) { busy(false); err.textContent = x.message; });
                 });
+                return;
+            }
+            // AUTO REPLY: written with the agent's settings in Resend, then shown as the reply waiting to be sent
+            if (a === 'auto') {
+                busy(true); b.textContent = 'Writing…';
+                post({ action: 'autoReply', thread: tid }).then(function() { openThread(tid); refresh(); })
+                    .catch(function(x) { busy(false); b.textContent = 'AUTO REPLY'; err.textContent = x.message; });
                 return;
             }
             var text = ta.value.trim(); if (!text) { err.textContent = 'The reply is empty.'; return; }

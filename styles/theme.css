@@ -480,7 +480,7 @@ h1:not(header h1), h2, h3,
 }
 
 /* Dialog titles: a calm title, not the page headline style */
-:root body :is(.cam-dialog-title, .lad-title) { font-family:"Helvetica Neue", Helvetica, Arial, sans-serif !important; font-weight:600 !important; font-size:16px !important; text-transform:none !important; letter-spacing:0 !important; }
+/* (dialog titles: see BOXES at the end) */
 
 /* ── Buttons, site-wide: rounded pill, regular weight, quiet outline ──
    Outline buttons sit on the surface colour with a soft border; filled ones keep their colour. */
@@ -685,8 +685,6 @@ html body.cal-view .cal-panel { border: 0 !important; background: none !importan
 .la-logo-link:hover .la-logo, .la-logo-link:focus-visible .la-logo, .la-logo-link:active .la-logo { background-position: 0 0; }   /* white until hovered or touched, whatever the accent */
 @media (prefers-reduced-motion: reduce) { .la-logo { transition: none; } }
 
-/* Dialog titles in capitals, like every title on the platform */
-.cam-dialog-title, .lad-title { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif !important; font-weight: 700 !important; text-transform: uppercase !important; letter-spacing: .01em !important; }
 
 /* Camera Control: Cameras and Decks audio headings at 22px, the same size */
 html .la-page > .cam-toolbar .deck-h.deck-h, html .la-page .deck-section .deck-head .deck-h.deck-h { font-size: 22px !important; }
@@ -858,3 +856,46 @@ html:not(.dark) .la-accent-dots [data-accent="teal"]   { --dot: #0D9488; }
 
 /* A button marked hidden stays hidden on every page (the button styles set their own display) */
 .cam-btn[hidden], .se-btn[hidden], .vs-btn[hidden], .lad-btn[hidden] { display: none !important; }
+
+/* ============================================
+   BOXES — one spacing system on every page
+   Every dialog, card, row and note box uses the same inside space, corners, type and button order,
+   whichever page it's on (each page had its own: dialogs from 20 to 32px, cards from 14 to 26px).
+     dialogs  28px inside (20px on phones), 28px corners, title 17px, buttons on the left: the action, then Cancel
+     cards    24px inside (18px on phones), 16px corners
+     rows     16px 20px inside (14px 16px on phones), 16px corners: one item in a list
+     notes    14px 16px inside, 12px corners: a box inside a card or dialog
+   ============================================ */
+:root { --la-dlg-pad: 28px; --la-card-pad: 24px; --la-row-pad: 16px 20px; --la-note-pad: 14px 16px; }
+@media (max-width: 480px) { :root { --la-dlg-pad: 20px; --la-card-pad: 18px; --la-row-pad: 14px 16px; } }
+
+/* Dialogs: the confirm ones (la-dialogs.js) and every page's own */
+:root body :is(.lad-panel, .ladd-panel, .cam-dialog-panel, .se-panel, .vs-panel, .ac-panel) {
+    padding: var(--la-dlg-pad) !important; border-radius: 28px !important;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+}
+@media (max-width: 480px) { :root body :is(.lad-panel, .ladd-panel, .cam-dialog-panel, .se-panel, .vs-panel, .ac-panel) { border-radius: 22px !important; } }
+:root body :is(.lad-panel, .ladd-panel) :is(.lad-btn, .ladd-btn, kbd) { font-family: inherit !important; }
+:root body :is(.cam-dialog-title, .lad-title, .ladd-title, .se-title, .vs-title, .ac-panel h3) {
+    font: 600 17px/1.3 "Helvetica Neue", Helvetica, Arial, sans-serif !important; text-transform: none !important; letter-spacing: 0 !important; color: var(--la-text) !important;
+}
+:root body :is(.lad-msg, .ladd-msg) { font-size: 14.5px !important; line-height: 1.55 !important; }
+/* Buttons on the same left edge as the title and text, the action first, then Cancel (a delete set apart on
+   the far right) */
+:root body :is(.lad-actions, .ladd-bar, .cam-form-actions, .se-actions, .vs-actions, .ac-panel .ac-bar) { flex-direction: row !important; justify-content: flex-start !important; }
+:root body :is(.cam-form-actions, .se-actions, .vs-actions, .ac-bar) > :is(.primary, .danger, .primary-acc) { order: -1; }
+:root body .se-actions > .se-del { order: 3; margin-right: 0 !important; margin-left: auto !important; }
+:root body #bk-thumb-form .cam-form-actions > .bk-thumb-note { order: -2; }
+/* 24px between the last line and the buttons, as in the confirm dialogs (the others sit 14px apart in their column) */
+:root body :is(.cam-form-actions, .se-actions, .vs-actions, .ac-panel .ac-bar) { margin-top: 10px; }
+
+/* Cards: a section of a page */
+:root body :is(.bl-card, .bl-plan, .blm-plan, .bk-wm, .pf-id, .ctl-full, .pl-audio) { padding: var(--la-card-pad) !important; border-radius: 16px !important; }
+:root body:not(.cal-view) .cal-panel { padding: var(--la-card-pad) !important; border-radius: 16px !important; }
+:root body .kpi { padding: 20px var(--la-card-pad) !important; }
+
+/* Rows: one item in a list */
+:root body :is(.ac-row, .ac-on, .ct-row, .vp-block, .vp-acct, .bk-link, .rec-bar, .mac-row, .bl-addon, .ib-draft, .cal-source) { padding: var(--la-row-pad) !important; border-radius: 16px !important; }
+
+/* Notes: a box inside a card or dialog */
+:root body :is(.cam-howto, .cam-obs, .cam-keys, .dc-note, .vp-step, .bl-pay-card, #la-terms .lat-check) { padding: var(--la-note-pad) !important; border-radius: 12px !important; }

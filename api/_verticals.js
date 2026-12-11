@@ -554,8 +554,9 @@ export async function processIntakes(redis, slug, auth, origin) {
   return started;
 }
 
-// The loudest point of a stretch of sound (dB), from its playlist; null if it can't be read
-function maxVolume(url, seconds = 20) {
+// The loudest point of a stretch of sound (dB), from its playlist; null if it can't be read (a live playlist: from
+// its live edge; api/_stream-health.js)
+export function maxVolume(url, seconds = 20) {
   return new Promise(resolve => {
     const ff = spawn(ffmpegPath, ['-hide_banner', '-t', String(seconds), '-i', url, '-map', '0:a:0?', '-af', 'volumedetect', '-f', 'null', '-'], { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';

@@ -10,6 +10,7 @@ import { viscaFor, privateHost } from './_visca.js';
 import { cmdsKey, seenKey } from './camera-relay.js';
 import { fillWaiting } from './_mux-pool.js';
 import { cameraPipeline } from './mux-webhook.js';
+import { checkStream, healthKey } from './_stream-health.js';
 
 // Cameras and the venue calendar (Vercel cron, every minute).
 // A camera's Mux live stream is open while Camera Control is open somewhere (so it shows live; Mux bills
@@ -71,6 +72,7 @@ export default async function handler(req, res) {
       }
       // Someone has Camera Control open (api/cameras.js "viewing", renewed every minute)
       const viewing = !!(await redis.exists(`cam_view:${slug}`));
+      const listening = [];   // the cameras and decks in a session, looked at together after the loop
       for (const cam of cams) {
         if (!cam.streamId) continue;
         // A session: a set in the connected calendar (when the camera follows it), or one started with
@@ -98,6 +100,12 @@ export default async function handler(req, res) {
           else if (!session && was) { await closeSession(redis, auth, cam.streamId); changes.push(`${slug}/${cam.name}: session ended`); }
           // From now on, what this camera streams outside sessions isn't kept
           await redis.set(managedKey(cam.streamId), '1');
+          // In a session: is its picture (or the decks' sound) really reaching the recording? (api/_stream-health.js)
+          if (session) listening.push((async () => {
+            let here = null; try { here = JSON.parse(await redis.get(`deck_here:${slug}:${cam.id}`) || 'null'); } catch {}
+            await checkStream(redis, slug, auth, cam, here, now);
+          })().catch(e => console.error('[camera-schedule] stream health', slug, cam.name, e.message)));
+          else await redis.del(healthKey(cam.streamId));
         } catch (e) { console.error('[camera-schedule]', slug, cam.name, e.message); }
         // Wake or sleep, sent through the venue relay once each time it changes (tried again next minute
         // while the relay is offline)
@@ -119,6 +127,7 @@ export default async function handler(req, res) {
           } catch (e) { console.error('[camera-schedule] power', slug, cam.name, e.message); }
         }
       }
+      await Promise.all(listening);
     }
     // Sessions filmed by several cameras (calendar sets and Create a session): once every camera's recording is
     // saved (10 min after the last one came in, at the latest an hour after), queue the auto edit on the
