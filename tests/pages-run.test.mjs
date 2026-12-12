@@ -37,6 +37,10 @@ before(async () => {
     const u = new URL(q.url, 'http://x');
     if (u.pathname.startsWith('/api/')) {
       r.setHeader('Content-Type', 'application/json');
+      // Brand Kit with a file, so it draws its grid (it once froze for good, but only once files were shown)
+      if (u.pathname === '/api/brand' && q.method === 'GET') return r.end(JSON.stringify({ files: [{ owner: 'venue', category: 'logos', name: 'logo.svg', url: '/favicon/favicon.svg', downloadUrl: '/favicon/favicon.svg', link: 'https://local-assets.com/asset/x', size: 1000, uploadedAt: new Date().toISOString() }], orgType: 'venue', orgName: 'EXAMPLE VENUE' }));
+      // The header complete (camera box, System Status, bell), as on the real site
+      if (u.pathname === '/api/system-health') return r.end(JSON.stringify({ cameras: [], clips: { done: 0 } }));
       if (u.pathname === '/api/list-assets') return r.end(JSON.stringify(u.searchParams.get('only') === 'thumbs' ? [] : ASSETS));
       if (u.pathname === '/api/switch-venue') return r.end(JSON.stringify({ ok: true, accepted: true, version: 'test', ...(q.headers.authorization === 'Bearer viewer' ? { viewer: true, role: 'viewer' } : {}) }));
       return r.end('{}');

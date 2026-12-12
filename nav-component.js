@@ -1404,7 +1404,10 @@ document.addEventListener("DOMContentLoaded", () => {
         (document.head || html).appendChild(st);
         setTimeout(reveal, 2500);   // never left hidden
     }
-    function reveal() { html.classList.remove('la-hdr-wait'); }
+    // Only when still hidden: removing a class that isn't there still rewrites the attribute, and pages that
+    // redraw on a class change (Brand Kit) would then set this off again, forever
+    var mo = null;
+    function reveal() { if (html.classList.contains('la-hdr-wait')) html.classList.remove('la-hdr-wait'); if (mo) { mo.disconnect(); mo = null; } }
     function done() {
         return document.getElementById('la-bell') && (document.getElementById('la-osd') || document.getElementById('cam-osd')) && (document.getElementById('la-status-btn') || document.querySelector('.sh-card') || /la-(member|viewer)/.test(html.className));
     }
@@ -1422,9 +1425,10 @@ document.addEventListener("DOMContentLoaded", () => {
     function start() {
         all();
         if (!document.getElementById('venue-avatar')) reveal();
-        var mo = new MutationObserver(all);   // runs before the browser paints, so the items arrive with the picture
+        if (!html.classList.contains('la-hdr-wait')) return;   // already complete: nothing to watch
+        mo = new MutationObserver(all);   // runs before the browser paints, so the items arrive with the picture
         mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-        setTimeout(function() { mo.disconnect(); }, 30000);
+        setTimeout(function() { if (mo) { mo.disconnect(); mo = null; } }, 30000);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

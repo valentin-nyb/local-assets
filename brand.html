@@ -1783,7 +1783,13 @@
             } catch (_) { fitPreviewBg(img); }
         }
         // Theme switched: redraw so profile logos swap colour
-        new MutationObserver(function() { if (_files.length && typeof render === 'function') render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        // Only when light/dark actually changes, not on every rewrite of the page's classes
+        var _themeWas = document.documentElement.classList.contains('dark') + '|' + document.documentElement.classList.contains('light');
+        new MutationObserver(function() {
+            var t = document.documentElement.classList.contains('dark') + '|' + document.documentElement.classList.contains('light');
+            if (t === _themeWas) return; _themeWas = t;
+            if (_files.length && typeof render === 'function') render();
+        }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         // An animated GIF: a browser reads only its first frame onto a canvas, and that frame can be empty
         // (a logo that animates in). Decode a frame from the middle instead, where the logo shows.
         var _gifStats = {};
