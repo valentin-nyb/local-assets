@@ -37,7 +37,10 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'POST') {
-    const redis = await redisClient();
+    // No key or sign-in at all: refused before opening the database
+    if (!String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim()) return res.status(401).json({ error: 'Relay key not valid' });
+    let redis;
+    try { redis = await redisClient(); } catch (e) { console.error('[djlink] redis', e.message); return res.status(503).json({ error: 'Try again in a moment' }); }
     try {
       const slug = await relaySlug(req, redis);
       if (!slug) return res.status(401).json({ error: 'Relay key not valid' });
