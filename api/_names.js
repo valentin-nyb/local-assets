@@ -1,4 +1,4 @@
-import { getVenuesConfig, MEMBERS_KEY, sameArtist, accountLogins, refreshRegistry } from './_venues.js';
+import { getVenuesConfig, MEMBERS_KEY, sameArtist, accountLogins, refreshRegistry, markVenuesChanged } from './_venues.js';
 
 // An account's name is its own (brand_org_name). Other accounts keep copies of it: the folder it's linked into in
 // their Brand Kit (brand_owner_names) and the venue or label typed on a session (session_meta). A rename rewrites
@@ -100,6 +100,7 @@ export async function renameArtistMember(r, email, oldName, newName, kit) {
   }
   if (mine.length) await r.hSet(MEMBERS_KEY, email, JSON.stringify(mem));
   if (kit && await r.hGet(`brand_owner_names:${kit.slug}`, kit.owner)) await r.hSet(`brand_owner_names:${kit.slug}`, kit.owner, name);
+  await markVenuesChanged(r);   // the new name in every running copy's lists
   console.log('[names] artist renamed', email, JSON.stringify(oldName), '→', JSON.stringify(name), mine.length, 'accounts');
   return { name };
 }

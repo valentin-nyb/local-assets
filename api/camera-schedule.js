@@ -26,6 +26,9 @@ const stateKey = streamId => `cam_sched:${streamId}`;
 // when no set is on or due within 30 min, nobody watches in Camera Control and no session is running
 const WAKE_MS = 30 * 60e3;
 const powerKey = streamId => `cam_power:${streamId}`;
+// Each calendar is downloaded every 3 minutes, not every minute (a set added 3 min before it starts can open up to
+// 3 min late; Google's own calendar links often take longer than that to show a change anyway)
+const CAL_REUSE_MS = 3 * 60e3;
 
 async function mux(auth, path, method = 'GET') {
   const r = await fetch('https://api.mux.com' + path, { method, headers: { Authorization: auth }, signal: AbortSignal.timeout(10000) });
@@ -49,7 +52,7 @@ async function camerasOf(redis, slug, auth, cams, now, changes) {
   const url = await redis.get(calendarKey(slug));
   let win = null;
   if (url) {
-    try { win = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3, redis)), now); }
+    try { win = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3, redis, { reuseMs: CAL_REUSE_MS })), now); }
     catch (e) { console.error('[camera-schedule] calendar', slug, e.message); return; }   // unreadable calendar: change nothing
   }
   // Someone has Camera Control open (api/cameras.js "viewing", renewed every minute)

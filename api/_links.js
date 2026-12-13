@@ -10,6 +10,7 @@ export async function forgetFolder(redis, acct, owner) {
     redis.hGetAll(`brand_artist_label:${acct}`).then(m => { const gone = Object.keys(m || {}).filter(a => m[a] === owner); return gone.length ? redis.hDel(`brand_artist_label:${acct}`, gone) : null; }),
     redis.sAdd(`brand_hidden_owners:${acct}`, owner),
   ]);
+  await redis.incr('la_venues_ver').catch(() => {});   // gone from the account menus of every running copy (markVenuesChanged in api/_venues.js)
 }
 
 export async function forgetAccountLinks(redis, slug) {

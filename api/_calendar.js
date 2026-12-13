@@ -57,18 +57,42 @@ export async function venueEvents(redis, slug, fromMs, toMs) {
   return withEventArtists(redis, slug, await fetchEvents(url, fromMs, toMs, redis));
 }
 
-// Downloads and parses the calendar; throws when the link isn't a calendar
-export async function readCalendar(url, redis = null) {
+// Calendars read lately, parsed, by link and when they were downloaded (this running copy only; at most 1,000)
+const parsedCopies = new Map();
+function keepParsed(k, at, parsed) {
+  parsedCopies.delete(k); parsedCopies.set(k, { at, parsed });
+  if (parsedCopies.size > 1000) parsedCopies.delete(parsedCopies.keys().next().value);
+  return parsed;
+}
+
+// Downloads and parses the calendar; throws when the link isn't a calendar.
+// reuseMs (the every-minute camera job): a copy downloaded less than that long ago is used as it is, so 500 clients
+// aren't 500 downloads a minute. A new link has no copy, so it's downloaded straight away.
+export async function readCalendar(url, redis = null, { reuseMs = 0 } = {}) {
   url = cleanCalendarUrl(url) || url;   // links saved before Google share links were converted
   // With redis: the last calendar read is kept, and used when the link can't be read for a moment (Google slow
   // or down), so a set still opens the cameras and its recording is still kept and named
   if (redis) {
     const k = 'cal_copy:' + crypto.createHash('sha1').update(url).digest('hex').slice(0, 20);
+    if (reuseMs) {
+      // When it was last downloaded is one tiny read; the calendar itself only when this copy of the site hasn't it
+      const at = Number(await redis.get(k + ':at').catch(() => null)) || 0;
+      if (at && Date.now() - at < reuseMs) {
+        const mine = parsedCopies.get(k);
+        if (mine && mine.at === at) return mine.parsed;
+        const copy = await redis.get(k).catch(() => null);
+        if (copy) return keepParsed(k, at, ical.sync.parseICS(copy));
+      }
+    }
     // A blip (network error, timeout, Google 5xx) is tried again once, briefly, before the copy is used; a wrong
     // or private link (4xx, a web page) isn't: trying again wouldn't change the answer
     const blip = e => e.name === 'TypeError' || e.name === 'TimeoutError' || e.name === 'AbortError' || /answered 5\d\d/.test(e.message);
     const read = () => calendarText(url).catch(async e => { if (!blip(e)) throw e; await new Promise(r => setTimeout(r, 1500)); return calendarText(url, 6000); });
-    try { const text = await read(); if (text.length < 4e6) await redis.multi().set(k, text, { EX: 7 * 86400 }).set(k + ':at', String(Date.now()), { EX: 7 * 86400 }).exec().catch(() => {}); return ical.sync.parseICS(text); }
+    try {
+      const text = await read(), at = Date.now(), parsed = ical.sync.parseICS(text);
+      if (text.length < 4e6) { await redis.multi().set(k, text, { EX: 7 * 86400 }).set(k + ':at', String(at), { EX: 7 * 86400 }).exec().catch(() => {}); keepParsed(k, at, parsed); }
+      return parsed;
+    }
     catch (e) {
       const [copy, at] = await Promise.all([redis.get(k), redis.get(k + ':at')]).catch(() => [null, null]);
       if (!copy) throw e;
@@ -129,7 +153,7 @@ export function eventsBetween(data, fromMs, toMs) {
   return out.sort((a, b) => a.start - b.start);
 }
 
-export async function fetchEvents(url, fromMs, toMs, redis = null) {
-  return eventsBetween(await readCalendar(url, redis), fromMs, toMs);
+export async function fetchEvents(url, fromMs, toMs, redis = null, opts) {
+  return eventsBetween(await readCalendar(url, redis, opts), fromMs, toMs);
 }
 

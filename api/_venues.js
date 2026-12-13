@@ -46,10 +46,37 @@ export function openSecret(sealed) {
     return Buffer.concat([d.update(data), d.final()]).toString('utf8');
   } catch { return ''; }
 }
-export async function refreshRegistry(redis = null) {
+// Something in the accounts changed (a sign-up, a rename, access given or taken back, an artist or label added):
+// the stamp moves on, and every running copy of the site reloads the accounts the next time it looks (a few seconds)
+export const VENUES_VER_KEY = 'la_venues_ver';
+export async function markVenuesChanged(redis) { await redis.incr(VENUES_VER_KEY).catch(() => {}); }
+let _ver = null, _fullAt = 0;
+const FULL_MS = 5 * 60e3;   // and in full every 5 minutes anyway
+// After a change: marks it for every running copy, then reloads here straight away
+export async function refreshRegistry(redis = null) { return loadRegistry(redis, true); }
+// What sign-ins depend on (deleted accounts, ended sign-ins, logins and their roles) and the stamp are read every
+// time: a few small reads. Every account's setup, artists and labels (three reads per account, so 1,500 with 500
+// clients) only when the stamp moved, or after 5 minutes.
+async function loadRegistry(redis = null, changed = false) {
   const own = !redis;
   try {
     if (own) { redis = redisClient(); await redis.connect(); }
+    if (changed) await markVenuesChanged(redis);
+    const [ver, deleted, logins, roles, out2] = await Promise.all([
+      redis.get(VENUES_VER_KEY).catch(() => null),
+      redis.sMembers('la_deleted').catch(() => []),   // accounts deleted by the admin
+      redis.hGetAll(LOGINS_KEY).catch(() => ({})),
+      redis.hGetAll(ROLES_KEY).catch(() => ({})),
+      redis.hGetAll(SIGNED_OUT_KEY).catch(() => ({})),
+    ]);
+    _deleted = new Set(deleted || []);
+    _logins = Object.fromEntries(Object.entries(logins || {}).map(([k, v]) => { try { return [k, JSON.parse(v).map(e => String(e).toLowerCase().trim())]; } catch { return [k, []]; } }));
+    _roles = Object.fromEntries(Object.entries(roles || {}).map(([k, v]) => { try { return [k, JSON.parse(v) || {}]; } catch { return [k, {}]; } }));
+    // Ended sign-ins, kept until their last token has expired (tokens last an hour)
+    const stale = Object.keys(out2 || {}).filter(k => Date.now() - Number(out2[k]) > 2 * 3_600_000);
+    if (stale.length) await redis.hDel(SIGNED_OUT_KEY, stale).catch(() => {});
+    _signedOut = new Set(Object.keys(out2 || {}).filter(k => !stale.includes(k)));
+    if (!changed && ver === _ver && Date.now() - _fullAt < FULL_MS) { _registryAt = Date.now(); return _registry; }
     const raw = await redis.hGetAll(REGISTRY_KEY);
     const out = {};
     for (const [slug, v] of Object.entries(raw || {})) {
@@ -59,17 +86,9 @@ export async function refreshRegistry(redis = null) {
         out[slug] = { ...o, mux: undefined, muxWebhook: undefined, mux_token_id: id || '', mux_token_secret: secret || '', mux_webhook_secret: o.muxWebhook ? openSecret(o.muxWebhook) : '' };
       } catch {}
     }
-    _deleted = new Set(await redis.sMembers('la_deleted').catch(() => []));   // accounts deleted by the admin
-    _logins = Object.fromEntries(Object.entries(await redis.hGetAll(LOGINS_KEY).catch(() => ({})) || {}).map(([k, v]) => { try { return [k, JSON.parse(v).map(e => String(e).toLowerCase().trim())]; } catch { return [k, []]; } }));
-    _roles = Object.fromEntries(Object.entries(await redis.hGetAll(ROLES_KEY).catch(() => ({})) || {}).map(([k, v]) => { try { return [k, JSON.parse(v) || {}]; } catch { return [k, {}]; } }));
     _edits = Object.fromEntries(Object.entries(await redis.hGetAll(EDITS_KEY).catch(() => ({})) || {}).map(([k, v]) => { try { const o = JSON.parse(v); return [k, { ...(o.name ? { name: String(o.name) } : {}), ...(Array.isArray(o.removed) && o.removed.length ? { removed: o.removed.map(e => String(e).toLowerCase().trim()) } : {}) }]; } catch { return [k, {}]; } }));
-    // Ended sign-ins, kept until their last token has expired (tokens last an hour)
-    const out2 = await redis.hGetAll(SIGNED_OUT_KEY).catch(() => ({})) || {};
-    const stale = Object.keys(out2).filter(k => Date.now() - Number(out2[k]) > 2 * 3_600_000);
-    if (stale.length) await redis.hDel(SIGNED_OUT_KEY, stale).catch(() => {});
-    _signedOut = new Set(Object.keys(out2).filter(k => !stale.includes(k)));
     _members = Object.fromEntries(Object.entries(await redis.hGetAll(MEMBERS_KEY).catch(() => ({})) || {}).map(([e, v]) => { try { return [e, JSON.parse(v)]; } catch { return [e, []]; } }));
-    _registry = out; _registryAt = Date.now();
+    _registry = out; _registryAt = Date.now(); _ver = ver; _fullAt = Date.now();
     // Each account's artists (its artist logins and Brand Kit artist folders), for the admin's account menu
     const artists = {};
     const add = (slug, owner, name) => { if (!owner || !name) return; const l = artists[slug] || (artists[slug] = []); if (!l.some(a => a.owner === owner)) l.push({ owner, name: String(name).toUpperCase() }); };
@@ -110,11 +129,11 @@ export async function saveRegistryEntry(redis, slug, entry) {
   await redis.hSet(REGISTRY_KEY, slug, JSON.stringify(entry));
   await refreshRegistry(redis);
 }
-if ((process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL)) await refreshRegistry();
+if ((process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL)) await loadRegistry();
 // Re-reads sign-ups and deleted accounts when the cached copy is older than a few seconds, so an
 // account the admin deletes disappears from every list straight away, not after the 60 s refresh
 export async function freshVenues(maxAgeMs = 5000) {
-  if ((process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) && Date.now() - _registryAt > maxAgeMs) await (_registryLoading || refreshRegistry());
+  if ((process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL) && Date.now() - _registryAt > maxAgeMs) await (_registryLoading || loadRegistry());
 }
 
 
@@ -122,7 +141,7 @@ export async function freshVenues(maxAgeMs = 5000) {
 
 export function getVenuesConfig() {
   if (Date.now() - _registryAt > 60_000 && !_registryLoading && (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL)) {
-    _registryLoading = refreshRegistry().finally(() => { _registryLoading = null; });
+    _registryLoading = loadRegistry().finally(() => { _registryLoading = null; });
   }
   // Configured venues win over sign-ups with the same slug
   const all = { ..._registry, ...readEnvConfig() };

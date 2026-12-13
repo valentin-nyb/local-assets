@@ -5,7 +5,7 @@ import { blist as list, bdel as del, bcopy as copy, bput as put, privateBrand, r
 import crypto from 'crypto';
 import { redisClient } from './_redis.js';
 import { handleUpload } from '@vercel/blob/client';
-import { findVenuesByEmail, platformAdmins, getWebSessionAuth, MEMBERS_KEY, refreshRegistry, getVenuesConfig, accountLogins, venueChoicesTyped } from './_venues.js';
+import { findVenuesByEmail, platformAdmins, getWebSessionAuth, MEMBERS_KEY, refreshRegistry, markVenuesChanged, getVenuesConfig, accountLogins, venueChoicesTyped } from './_venues.js';
 import { Resend } from 'resend';
 import { accessInviteEmail, linkRequestEmail, mailFrom } from './_emails.js';
 import { cleanWatermark, readWatermark, watermarkKey, resolveWatermark } from './_watermark.js';
@@ -98,6 +98,7 @@ async function grantMember(r, slug, owner, name, email, give) {
   if (give) { acc.push(email); mem.push({ slug, owner, name }); await clearOrphan(r, email).catch(() => {}); }
   acc.length ? await r.hSet(`artist_access:${slug}`, owner, JSON.stringify(acc)) : await r.hDel(`artist_access:${slug}`, owner);
   mem.length ? await r.hSet(MEMBERS_KEY, email, JSON.stringify(mem)) : await r.hDel(MEMBERS_KEY, email);
+  await markVenuesChanged(r);   // every running copy: access given or taken back counts in seconds
   return acc;
 }
 // @username → whose it is: an account (its slug) or one person ("person:<email>"); every one is unique.
