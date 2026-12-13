@@ -1,7 +1,41 @@
 // Mux live streams for a venue (one per camera). Stream keys are never returned.
 // includeDisabled: also streams switched off between sessions (the camera page's own cameras: closed until a set
 // or Record now, they still exist and must not read as missing), shown with status 'idle'
-export async function listLiveStreams(muxAuth, { includeDisabled = false } = {}) {
+import crypto from 'crypto';
+
+// Shared between everyone looking at one account (redis given): Camera Control asks every 5 s from every open
+// screen, and the System Status panel every 30 s. The list is fetched from Mux at most once every few seconds per
+// account and the same answer handed to each screen. After a change to a stream (liveStreamsChanged) it's fetched
+// fresh for a few seconds, so whoever made the change sees it straight away.
+const SHARE_MS = 4000, HOLD_MS = 6000;
+const shareKey = muxAuth => 'live_list:' + crypto.createHash('sha1').update(String(muxAuth)).digest('hex').slice(0, 16);
+const fetching = new Map();   // this running copy: one Mux call for an account at a time
+export async function liveStreamsChanged(redis, muxAuth) {
+  const k = shareKey(muxAuth);
+  await redis.multi().set(k + ':hold', '1', { PX: HOLD_MS }).del(k).exec().catch(() => {});
+}
+
+export async function listLiveStreams(muxAuth, { includeDisabled = false, redis = null } = {}) {
+  const pick = all => includeDisabled ? all : all.filter(s => !s.disabled);
+  if (!redis) return pick(await fetchLiveStreams(muxAuth));
+  const k = shareKey(muxAuth);
+  const [copy, hold] = await redis.mGet([k, k + ':hold']).catch(() => [null, '1']);
+  if (!hold && copy) { try { return pick(JSON.parse(copy)); } catch {} }
+  if (hold) return pick(await fetchLiveStreams(muxAuth));   // just changed: straight from Mux, not shared
+  let p = fetching.get(k);
+  if (!p) {
+    p = fetchLiveStreams(muxAuth).then(async all => {
+      // Not kept if the account's streams were changed while it was being fetched (it may be the old list)
+      if (!(await redis.get(k + ':hold').catch(() => '1'))) await redis.set(k, JSON.stringify(all), { PX: SHARE_MS }).catch(() => {});
+      return all;
+    }).finally(() => fetching.delete(k));
+    fetching.set(k, p);
+  }
+  return pick(await p);
+}
+
+// Every live stream of the account, closed ones included (shown as 'idle', disabled: true)
+async function fetchLiveStreams(muxAuth) {
   // Mux now and then takes over 10 s to answer: asked once more before the page is told it failed
   const ask = ms => fetch('https://api.mux.com/video/v1/live-streams?limit=100', { headers: { Authorization: muxAuth }, signal: AbortSignal.timeout(ms) });
   const res = await ask(10000).catch(e => {
@@ -13,7 +47,6 @@ export async function listLiveStreams(muxAuth, { includeDisabled = false } = {})
   const { data = [] } = await res.json();
 
   const streams = data
-    .filter(s => includeDisabled || s.status !== 'disabled')
     .map(s => ({
       id:          s.id,
       name:        s.passthrough || '',

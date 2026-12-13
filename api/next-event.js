@@ -72,7 +72,7 @@ export default async function handler(req, res) {
     const r = redisClient(); await r.connect();
     let read, here = '';
     try {
-      read = await withEventArtists(r, session.venueSlug, await fetchEvents(calUrl, now, now + 60 * 86400e3));
+      read = await withEventArtists(r, session.venueSlug, await fetchEvents(calUrl, now, now + 60 * 86400e3, r, { reuseMs: 60e3 }));
       // Where: the event's own place, else this venue (it's the venue's own calendar; one shared as free/busy
       // only leaves the place out too)
       here = (await r.get(`brand_org_name:${session.venueSlug}`).catch(() => null)) || getVenuesConfig()[session.venueSlug]?.name || '';

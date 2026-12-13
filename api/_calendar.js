@@ -59,6 +59,7 @@ export async function venueEvents(redis, slug, fromMs, toMs) {
 
 // Calendars read lately, parsed, by link and when they were downloaded (this running copy only; at most 1,000)
 const parsedCopies = new Map();
+const downloading = new Map();   // calendar downloads under way, by link
 function keepParsed(k, at, parsed) {
   parsedCopies.delete(k); parsedCopies.set(k, { at, parsed });
   if (parsedCopies.size > 1000) parsedCopies.delete(parsedCopies.keys().next().value);
@@ -87,7 +88,15 @@ export async function readCalendar(url, redis = null, { reuseMs = 0 } = {}) {
     // A blip (network error, timeout, Google 5xx) is tried again once, briefly, before the copy is used; a wrong
     // or private link (4xx, a web page) isn't: trying again wouldn't change the answer
     const blip = e => e.name === 'TypeError' || e.name === 'TimeoutError' || e.name === 'AbortError' || /answered 5\d\d/.test(e.message);
-    const read = () => calendarText(url).catch(async e => { if (!blip(e)) throw e; await new Promise(r => setTimeout(r, 1500)); return calendarText(url, 6000); });
+    // Several screens asking at the same moment share one download (this running copy)
+    const read = () => {
+      let p = downloading.get(k);
+      if (!p) {
+        p = calendarText(url).catch(async e => { if (!blip(e)) throw e; await new Promise(r => setTimeout(r, 1500)); return calendarText(url, 6000); }).finally(() => downloading.delete(k));
+        downloading.set(k, p);
+      }
+      return p;
+    };
     try {
       const text = await read(), at = Date.now(), parsed = ical.sync.parseICS(text);
       if (text.length < 4e6) { await redis.multi().set(k, text, { EX: 7 * 86400 }).set(k + ':at', String(at), { EX: 7 * 86400 }).exec().catch(() => {}); keepParsed(k, at, parsed); }

@@ -13,6 +13,7 @@ import { cameraPipeline } from './mux-webhook.js';
 import { checkStream, healthKey } from './_stream-health.js';
 import { eachClient, withLock } from './_each-client.js';
 import { alertTeam } from './_alerts.js';
+import { liveStreamsChanged } from './_live.js';
 const venueName = slug => getVenuesConfig()[slug]?.name || slug;
 
 // Cameras and the venue calendar (Vercel cron, every minute).
@@ -77,6 +78,7 @@ async function camerasOf(redis, slug, auth, cams, now, changes) {
       if (await redis.get(stateKey(cam.streamId)) !== want) {
         await mux(auth, `/video/v1/live-streams/${encodeURIComponent(cam.streamId)}/${want === 'enabled' ? 'enable' : 'disable'}`, 'PUT');
         await redis.set(stateKey(cam.streamId), want);
+        await liveStreamsChanged(redis, auth);   // Camera Control's screens see it open or close straight away
         changes.push(`${slug}/${cam.name}: ${want === 'enabled' ? 'live' : 'closed'}`);
       }
       const was = await inSession(redis, cam.streamId);

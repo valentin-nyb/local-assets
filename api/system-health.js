@@ -23,9 +23,10 @@ export default async function handler(req, res) {
   // this account was on
   let djPlayers = null;   // null: no Pro DJ Link on this account
   const ownCameras = async () => {
-    const all = await listLiveStreams(session.muxAuth, { includeDisabled: true });   // closed ones count as off
     const redis = redisClient();
     await redis.connect();
+    // closed ones count as off; the same list Camera Control's screens share
+    const all = await listLiveStreams(session.muxAuth, { includeDisabled: true, redis }).catch(async e => { await redis.quit().catch(() => {}); throw e; });
     let cams = [];
     const rec = {};   // streamId → in a session now (what's streamed outside one isn't recorded)
     const here = {};  // slot id → an iPad or phone filming or recording it now (Film here / Record here)

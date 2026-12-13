@@ -3,7 +3,7 @@ import { pausedBy, sendPaused } from './_suspend.js';
 import { redisClient } from './_redis.js';
 import { getWebSessionAuth, getVenuesConfig, getMuxAuthForVenue, platformAdmins, isAdminVenue, framePass, sameArtist, memberSees } from './_venues.js';
 import { calendarKey, cleanCalendarUrl, fetchEvents, withEventArtists } from './_calendar.js';
-import { listLiveStreams } from './_live.js';
+import { listLiveStreams, liveStreamsChanged } from './_live.js';
 import crypto from 'crypto';
 import dns from 'dns';
 import { viscaFor, isContinuous, privateHost } from './_visca.js';
@@ -118,6 +118,8 @@ async function mux(muxAuth, path, init = {}) {
     return ask(15000);
   });
   const body = r.status === 204 ? {} : await r.json().catch(() => ({}));
+  // A camera opened, closed, added or removed: the list everyone's screens share is fetched afresh (api/_live.js)
+  if (method !== 'GET' && path.startsWith('/video/v1/live-streams')) await withRedis(rd => liveStreamsChanged(rd, muxAuth)).catch(() => {});
   if (!r.ok) throw new Error(body?.error?.messages?.[0] || `Cloud Storage error (${r.status})`);
   return body.data;
 }
@@ -136,7 +138,7 @@ export default async function handler(req, res) {
   const venueCameras = async (vslug, auth) => {
     const [saved, streams] = await Promise.all([
       withRedis(r => readCameras(r, vslug)),
-      listLiveStreams(auth, { includeDisabled: true }),
+      withRedis(r => listLiveStreams(auth, { includeDisabled: true, redis: r })),
     ]);
     // Which account each stream belongs to: written only when it changed (this list is asked for every few seconds)
     const map = Object.fromEntries(saved.filter(c => c.streamId).map(c => [c.streamId, vslug])), mapSig = JSON.stringify(map);
@@ -205,7 +207,7 @@ export default async function handler(req, res) {
         calendar = { connected: true, host: cu.hostname, linkKind };
         try {
           const now = Date.now();
-          const events = await withRedis(r => fetchEvents(calUrl, now - 12 * 3600e3, now + 60 * 86400e3).then(ev => withEventArtists(r, slug, ev)));
+          const events = await withRedis(r => fetchEvents(calUrl, now - 12 * 3600e3, now + 60 * 86400e3, r, { reuseMs: 60e3 }).then(ev => withEventArtists(r, slug, ev)));
           const cur = events.find(e => e.start <= now && e.end > now);
           calendar.current = cur ? { artist: cur.artist, venue: cur.venue, start: cur.start, end: cur.end } : null;
           // A set stopped early with Stop set: finished, at the time it was stopped
