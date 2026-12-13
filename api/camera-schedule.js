@@ -11,6 +11,7 @@ import { cmdsKey, seenKey } from './camera-relay.js';
 import { fillWaiting } from './_mux-pool.js';
 import { cameraPipeline } from './mux-webhook.js';
 import { checkStream, healthKey } from './_stream-health.js';
+import { eachClient, withLock } from './_each-client.js';
 
 // Cameras and the venue calendar (Vercel cron, every minute).
 // A camera's Mux live stream is open while Camera Control is open somewhere (so it shows live; Mux bills
@@ -43,7 +44,124 @@ export function scheduleWindow(events, now = Date.now()) {
   return { open: !!on, current: on || null, closesAt: on ? on.end + AFTER_MS : null, opensAt: next ? next.start - BEFORE_MS : null, next: next || null };
 }
 
+// One client's cameras: opened and closed for its sessions and Camera Control, woken and put to sleep
+async function camerasOf(redis, slug, auth, cams, now, changes) {
+  const url = await redis.get(calendarKey(slug));
+  let win = null;
+  if (url) {
+    try { win = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3, redis)), now); }
+    catch (e) { console.error('[camera-schedule] calendar', slug, e.message); return; }   // unreadable calendar: change nothing
+  }
+  // Someone has Camera Control open (api/cameras.js "viewing", renewed every minute)
+  const viewing = !!(await redis.exists(`cam_view:${slug}`));
+  const listening = [];   // the cameras and decks in a session, looked at together after the loop
+  for (const cam of cams) {
+    if (!cam.streamId) continue;
+    // A session: a set in the connected calendar (when the camera follows it), or one started with
+    // Create a session / Record now, until Stop
+    const follow = cam.followCalendar !== false && !!win;
+    const manual = await redis.exists(`cam_manual:${cam.streamId}`);
+    // "Stop set": the set finished early, so nothing more is kept until the set's time is over
+    const endedSet = follow && win.open && !manual ? await redis.get(`cam_ended:${cam.streamId}`) : null;
+    // Only the set that was stopped (its start is kept; '1' from before that: any set)
+    const ended = !!endedSet && (endedSet === '1' || Number(endedSet) === win.current?.start);
+    const session = !!(((follow && win.open) || manual) && !ended);
+    try {
+      // Open while someone watches in Camera Control, or for a session; closed otherwise
+      const want = session || viewing ? 'enabled' : 'disabled';
+      if (await redis.get(stateKey(cam.streamId)) !== want) {
+        await mux(auth, `/video/v1/live-streams/${encodeURIComponent(cam.streamId)}/${want === 'enabled' ? 'enable' : 'disable'}`, 'PUT');
+        await redis.set(stateKey(cam.streamId), want);
+        changes.push(`${slug}/${cam.name}: ${want === 'enabled' ? 'live' : 'closed'}`);
+      }
+      const was = await inSession(redis, cam.streamId);
+      // A session already recording when cameras first ran this way: kept whole, from its start
+      const since = session && !was && !(await isManaged(redis, cam.streamId))
+        ? (Number(await redis.get(`cam_manual:${cam.streamId}`)) || (win?.current ? win.current.start - BEFORE_MS : now)) : 0;
+      if (session && !was) { await openSession(redis, auth, cam.streamId, since); changes.push(`${slug}/${cam.name}: session started${win?.current ? ' (' + win.current.artist + ')' : ''}`); }
+      else if (!session && was) { await closeSession(redis, auth, cam.streamId); changes.push(`${slug}/${cam.name}: session ended`); }
+      // From now on, what this camera streams outside sessions isn't kept
+      await redis.set(managedKey(cam.streamId), '1');
+      // In a session: is its picture (or the decks' sound) really reaching the recording? (api/_stream-health.js)
+      if (session) listening.push((async () => {
+        let here = null; try { here = JSON.parse(await redis.get(`deck_here:${slug}:${cam.id}`) || 'null'); } catch {}
+        await checkStream(redis, slug, auth, cam, here, now);
+      })().catch(e => console.error('[camera-schedule] stream health', slug, cam.name, e.message)));
+      else await redis.del(healthKey(cam.streamId));
+    } catch (e) { console.error('[camera-schedule]', slug, cam.name, e.message); }
+    // Wake or sleep, sent through the venue relay once each time it changes (tried again next minute
+    // while the relay is offline)
+    const ip = String(cam.ip || '').split(':')[0];
+    if (cam.sleepBetween && (cam.kind || 'obsbot') === 'obsbot' && win && privateHost(ip)) {
+      try {
+        const due = win.open || (win.opensAt && win.opensAt - now <= WAKE_MS);
+        const want = due || manual || viewing ? 'on' : 'standby';
+        if (await redis.get(powerKey(cam.streamId)) !== want) {
+          const seen = JSON.parse(await redis.get(seenKey(slug)) || 'null');
+          if (seen && now - seen.at < 45000) {
+            await redis.rPush(cmdsKey(slug), JSON.stringify({ ip, bytes: viscaFor({ type: 'power', on: want === 'on' }), hold: false, at: now }));
+            await redis.lTrim(cmdsKey(slug), -50, -1);
+            await redis.expire(cmdsKey(slug), 60);
+            await redis.set(powerKey(cam.streamId), want, { EX: 7 * 86400 });
+            changes.push(`${slug}/${cam.name}: ${want === 'on' ? 'woken' : 'asleep'}`);
+          }
+        }
+      } catch (e) { console.error('[camera-schedule] power', slug, cam.name, e.message); }
+    }
+  }
+  await Promise.all(listening);
+}
+
+  // Sessions filmed by several cameras (calendar sets and Create a session): once every camera's recording is
+  // saved (10 min after the last one came in, at the latest an hour after), queue the auto edit on the
+  // venue's Mac. An angle that comes in after an edit that isn't confirmed yet makes it again with that angle.
+async function editsOf(redis, slug, auth, now, changes) {
+  const pending = await redis.hGetAll(pendingKey(slug));
+  const due = Object.entries(pending || {}).map(([k, v]) => { try { return [k, JSON.parse(v)]; } catch { return null; } }).filter(x => x && now > x[1].end + 10 * 60e3);
+  if (!due.length) return;
+  try {
+    const assets = await listAllAssets(auth);
+    const expected = JSON.parse(await redis.get(`cameras:${slug}`) || '[]').filter(c => c.streamId && c.kind !== 'audio').length;
+    for (const [key, p] of due) {
+      const [artist, date] = key.split('|');
+      const src = sessionSources(assets, artist, date);
+      const waiting = assets.some(a => a.status === 'preparing' && String(a.passthrough || '').includes(`"artist":"${artist}"`));
+      if ((src.cams.length < expected || waiting) && now < p.end + 60 * 60e3) continue;   // more recordings still on their way
+      if (src.edit?.accepted) { await redis.hDel(pendingKey(slug), key); continue; }   // confirmed by the client: left as it is
+      // An edit is being made: waits for it, then makes it again with what came in meanwhile
+      const jobId = await redis.get(`mc_session:${slug}:${artist}|${date}`);
+      const job = jobId ? JSON.parse(await redis.hGet(`mc_jobs:${slug}`, jobId) || 'null') : null;
+      if (job && ['queued', 'running'].includes(job.status) && now - (job.updatedAt || 0) < 10 * 60e3) continue;
+      await redis.hDel(pendingKey(slug), key);
+      if (src.cams.length < 2) {
+        // Only one camera filmed it: no auto edit, so that camera's own clips and thumbnails
+        console.log('[multicam] only', src.cams.length, 'camera for', slug, key);
+        const one = src.cams[0] && assets.find(a => a.id === src.cams[0].id);
+        if (one && one.status === 'ready') await cameraPipeline({ slug, auth, asset: one }, artist, date, !src.audio).catch(e => console.error('[camera-schedule] one camera clips', slug, key, e.message));
+        continue;
+      }
+      // Already made with every recording there is now: nothing new to add
+      const made = src.edit && assets.find(a => a.id === src.edit.id);
+      const newest = Math.max(0, ...[...src.cams.map(c => c.id), src.audio?.id].filter(Boolean).map(id => Number(assets.find(a => a.id === id)?.created_at) || 0));
+      if (made && Number(made.created_at) >= newest) continue;
+      // A failed start is tried again next minute, up to 5 times (the set stays waiting meanwhile)
+      const again = async why => {
+        const tries = (p.tries || 0) + 1;
+        if (tries <= 5) await redis.hSet(pendingKey(slug), key, JSON.stringify({ ...p, tries }));
+        console.error('[multicam] start failed', slug, key, why, tries <= 5 ? '(tried again next minute)' : '(gave up after 5 tries)');
+      };
+      let started;
+      try { started = await startMulticam(redis, slug, auth, artist, date, src, { auto: true }); }
+      catch (e) { await again(e.message); continue; }
+      if (started.notOnPlan) { console.log('[multicam] not on this plan:', slug, key); continue; }
+      if (started.error) await again(started.error);
+      changes.push(`${slug}/${artist}: multi-camera edit ${started.error ? 'not started (' + started.error + ')' : 'queued'}`);
+    }
+  } catch (e) { console.error('[camera-schedule] multicam', slug, e.message); }
+}
+
 export default async function handler(req, res) {
+  const began = Date.now();
   res.setHeader('Cache-Control', 'no-store');
   const secret = process.env.CRON_SECRET;
   const ok = secret ? req.headers.authorization === `Bearer ${secret}` : !process.env.VERCEL && /vercel-cron/i.test(req.headers['user-agent'] || '');   // on Vercel: CRON_SECRET only
@@ -57,129 +175,28 @@ export default async function handler(req, res) {
   // Recordings made outside a session and never named, after their 7 days
   await sweepUnsaved(redis).catch(e => console.error('[camera-schedule] unsaved', e.message));
   try {
-    const now = Date.now();
-    for (const [slug, cfg] of Object.entries(getVenuesConfig())) {
+    const now = Date.now(), venues = getVenuesConfig(), busy = [];
+    // Every client, a few at a time (api/_each-client.js), so a slow one never holds up the rest. A client with
+    // no cameras and no session waiting for its edit costs two reads; one still running from last minute is left to it.
+    const run = await eachClient(Object.keys(venues), async slug => {
       let cams;
       try { cams = JSON.parse(await redis.get(`cameras:${slug}`) || '[]'); } catch { cams = []; }
-      if (!cams.length) continue;
-      const auth = getMuxAuthForVenue({ slug, ...cfg });
-      if (!auth) continue;
-      const url = await redis.get(calendarKey(slug));
-      let win = null;
-      if (url) {
-        try { win = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3, redis)), now); }
-        catch (e) { console.error('[camera-schedule] calendar', slug, e.message); continue; }   // unreadable calendar: change nothing
-      }
-      // Someone has Camera Control open (api/cameras.js "viewing", renewed every minute)
-      const viewing = !!(await redis.exists(`cam_view:${slug}`));
-      const listening = [];   // the cameras and decks in a session, looked at together after the loop
-      for (const cam of cams) {
-        if (!cam.streamId) continue;
-        // A session: a set in the connected calendar (when the camera follows it), or one started with
-        // Create a session / Record now, until Stop
-        const follow = cam.followCalendar !== false && !!win;
-        const manual = await redis.exists(`cam_manual:${cam.streamId}`);
-        // "Stop set": the set finished early, so nothing more is kept until the set's time is over
-        const endedSet = follow && win.open && !manual ? await redis.get(`cam_ended:${cam.streamId}`) : null;
-        // Only the set that was stopped (its start is kept; '1' from before that: any set)
-        const ended = !!endedSet && (endedSet === '1' || Number(endedSet) === win.current?.start);
-        const session = !!(((follow && win.open) || manual) && !ended);
-        try {
-          // Open while someone watches in Camera Control, or for a session; closed otherwise
-          const want = session || viewing ? 'enabled' : 'disabled';
-          if (await redis.get(stateKey(cam.streamId)) !== want) {
-            await mux(auth, `/video/v1/live-streams/${encodeURIComponent(cam.streamId)}/${want === 'enabled' ? 'enable' : 'disable'}`, 'PUT');
-            await redis.set(stateKey(cam.streamId), want);
-            changes.push(`${slug}/${cam.name}: ${want === 'enabled' ? 'live' : 'closed'}`);
-          }
-          const was = await inSession(redis, cam.streamId);
-          // A session already recording when cameras first ran this way: kept whole, from its start
-          const since = session && !was && !(await isManaged(redis, cam.streamId))
-            ? (Number(await redis.get(`cam_manual:${cam.streamId}`)) || (win?.current ? win.current.start - BEFORE_MS : now)) : 0;
-          if (session && !was) { await openSession(redis, auth, cam.streamId, since); changes.push(`${slug}/${cam.name}: session started${win?.current ? ' (' + win.current.artist + ')' : ''}`); }
-          else if (!session && was) { await closeSession(redis, auth, cam.streamId); changes.push(`${slug}/${cam.name}: session ended`); }
-          // From now on, what this camera streams outside sessions isn't kept
-          await redis.set(managedKey(cam.streamId), '1');
-          // In a session: is its picture (or the decks' sound) really reaching the recording? (api/_stream-health.js)
-          if (session) listening.push((async () => {
-            let here = null; try { here = JSON.parse(await redis.get(`deck_here:${slug}:${cam.id}`) || 'null'); } catch {}
-            await checkStream(redis, slug, auth, cam, here, now);
-          })().catch(e => console.error('[camera-schedule] stream health', slug, cam.name, e.message)));
-          else await redis.del(healthKey(cam.streamId));
-        } catch (e) { console.error('[camera-schedule]', slug, cam.name, e.message); }
-        // Wake or sleep, sent through the venue relay once each time it changes (tried again next minute
-        // while the relay is offline)
-        const ip = String(cam.ip || '').split(':')[0];
-        if (cam.sleepBetween && (cam.kind || 'obsbot') === 'obsbot' && win && privateHost(ip)) {
-          try {
-            const due = win.open || (win.opensAt && win.opensAt - now <= WAKE_MS);
-            const want = due || manual || viewing ? 'on' : 'standby';
-            if (await redis.get(powerKey(cam.streamId)) !== want) {
-              const seen = JSON.parse(await redis.get(seenKey(slug)) || 'null');
-              if (seen && now - seen.at < 45000) {
-                await redis.rPush(cmdsKey(slug), JSON.stringify({ ip, bytes: viscaFor({ type: 'power', on: want === 'on' }), hold: false, at: now }));
-                await redis.lTrim(cmdsKey(slug), -50, -1);
-                await redis.expire(cmdsKey(slug), 60);
-                await redis.set(powerKey(cam.streamId), want, { EX: 7 * 86400 });
-                changes.push(`${slug}/${cam.name}: ${want === 'on' ? 'woken' : 'asleep'}`);
-              }
-            }
-          } catch (e) { console.error('[camera-schedule] power', slug, cam.name, e.message); }
-        }
-      }
-      await Promise.all(listening);
-    }
-    // Sessions filmed by several cameras (calendar sets and Create a session): once every camera's recording is
-    // saved (10 min after the last one came in, at the latest an hour after), queue the auto edit on the
-    // venue's Mac. An angle that comes in after an edit that isn't confirmed yet makes it again with that angle.
-    for (const [slug, cfg] of Object.entries(getVenuesConfig())) {
-      const pending = await redis.hGetAll(pendingKey(slug));
-      const due = Object.entries(pending || {}).map(([k, v]) => { try { return [k, JSON.parse(v)]; } catch { return null; } }).filter(x => x && now > x[1].end + 10 * 60e3);
-      if (!due.length) continue;
-      const auth = getMuxAuthForVenue({ slug, ...cfg });
-      if (!auth) continue;
-      try {
-        const assets = await listAllAssets(auth);
-        const expected = JSON.parse(await redis.get(`cameras:${slug}`) || '[]').filter(c => c.streamId && c.kind !== 'audio').length;
-        for (const [key, p] of due) {
-          const [artist, date] = key.split('|');
-          const src = sessionSources(assets, artist, date);
-          const waiting = assets.some(a => a.status === 'preparing' && String(a.passthrough || '').includes(`"artist":"${artist}"`));
-          if ((src.cams.length < expected || waiting) && now < p.end + 60 * 60e3) continue;   // more recordings still on their way
-          if (src.edit?.accepted) { await redis.hDel(pendingKey(slug), key); continue; }   // confirmed by the client: left as it is
-          // An edit is being made: waits for it, then makes it again with what came in meanwhile
-          const jobId = await redis.get(`mc_session:${slug}:${artist}|${date}`);
-          const job = jobId ? JSON.parse(await redis.hGet(`mc_jobs:${slug}`, jobId) || 'null') : null;
-          if (job && ['queued', 'running'].includes(job.status) && now - (job.updatedAt || 0) < 10 * 60e3) continue;
-          await redis.hDel(pendingKey(slug), key);
-          if (src.cams.length < 2) {
-            // Only one camera filmed it: no auto edit, so that camera's own clips and thumbnails
-            console.log('[multicam] only', src.cams.length, 'camera for', slug, key);
-            const one = src.cams[0] && assets.find(a => a.id === src.cams[0].id);
-            if (one && one.status === 'ready') await cameraPipeline({ slug, auth, asset: one }, artist, date, !src.audio).catch(e => console.error('[camera-schedule] one camera clips', slug, key, e.message));
-            continue;
-          }
-          // Already made with every recording there is now: nothing new to add
-          const made = src.edit && assets.find(a => a.id === src.edit.id);
-          const newest = Math.max(0, ...[...src.cams.map(c => c.id), src.audio?.id].filter(Boolean).map(id => Number(assets.find(a => a.id === id)?.created_at) || 0));
-          if (made && Number(made.created_at) >= newest) continue;
-          // A failed start is tried again next minute, up to 5 times (the set stays waiting meanwhile)
-          const again = async why => {
-            const tries = (p.tries || 0) + 1;
-            if (tries <= 5) await redis.hSet(pendingKey(slug), key, JSON.stringify({ ...p, tries }));
-            console.error('[multicam] start failed', slug, key, why, tries <= 5 ? '(tried again next minute)' : '(gave up after 5 tries)');
-          };
-          let started;
-          try { started = await startMulticam(redis, slug, auth, artist, date, src, { auto: true }); }
-          catch (e) { await again(e.message); continue; }
-          if (started.notOnPlan) { console.log('[multicam] not on this plan:', slug, key); continue; }
-          if (started.error) await again(started.error);
-          changes.push(`${slug}/${artist}: multi-camera edit ${started.error ? 'not started (' + started.error + ')' : 'queued'}`);
-        }
-      } catch (e) { console.error('[camera-schedule] multicam', slug, e.message); }
-    }
+      if (!cams.length && !(await redis.exists(pendingKey(slug)))) return;
+      const auth = getMuxAuthForVenue({ slug, ...venues[slug] });
+      if (!auth) return;
+      const ran = await withLock(redis, `cam_sched_lock:${slug}`, 115, async () => {
+        if (cams.length) await camerasOf(redis, slug, auth, cams, now, changes);
+        await editsOf(redis, slug, auth, now, changes);
+      });
+      if (!ran) busy.push(slug);
+    }, { limit: 16, deadlineMs: 80e3, start: began });   // the function stops at 120 s
+    const ms = Date.now() - now, clients = Object.keys(venues).length;
+    // Every run is kept for a day (how long it took, who was left), so a job falling behind shows before it's felt
+    await redis.set('cam_sched_run', JSON.stringify({ at: now, ms, clients, done: run.done, busy: busy.length, late: run.late.length, failed: run.failed.length }), { EX: 86400 }).catch(() => {});
+    if (run.late.length) console.error('[camera-schedule] out of time:', run.late.length, 'of', clients, 'clients left for next minute', run.late.slice(0, 20).join(', '));
+    if (busy.length) console.warn('[camera-schedule] still running from last minute:', busy.join(', '));
     if (changes.length) console.log('[camera-schedule]', changes.join(' | '));
-    return res.status(200).json({ changes });
+    return res.status(200).json({ changes, ms, clients, late: run.late.length, busy: busy.length, failed: run.failed.length });
   } finally {
     await redis.quit().catch(() => {});
   }
