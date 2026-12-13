@@ -4,6 +4,7 @@ import { mailFrom, mailError } from './_emails.js';
 import { weeklyMetrics, metricsEmail, METRICS_KEY } from './_metrics.js';
 import { unpaidKey, readUnpaid } from './_suspend.js';
 import { redisClient } from './_redis.js';
+import { eachClient } from './_each-client.js';
 import { getWebSessionAuth, getVenuesConfig, readRegistryRaw, saveRegistryEntry, sealSecret, freshVenues, isAdminVenue } from './_venues.js';
 import { venueAuth } from './_verticals.js';
 import { createCheckout } from './_checkout.js';
@@ -71,23 +72,29 @@ async function overviewThisMonth(redis, fresh = false, isAdminEntry = k => isAdm
     const [rates, plans] = await Promise.all([readRates(redis), readPlans(redis)]);
     const seenEnv = new Set(), rows = [], usages = [];
     const entries = venueEntries();
-    for (const { slug: s, cfg: c, auth: a } of entries) {
+    // Accounts sharing one environment: its video is counted once (on the first), files for each
+    const jobs = entries.map(({ slug: s, cfg: c, auth: a }) => { const shared = !!(a && seenEnv.has(a)); if (a) seenEnv.add(a); return { s, c, a, shared }; });
+    // Eight accounts at a time (api/_each-client.js): one after another, 500 accounts took longer than the function may run
+    const found = new Map();
+    const run = await eachClient(jobs, async ({ s, c, a, shared }) => {
       const own = isAdminEntry(s);
       const type = own ? 'admin' : await accountTypeOf(redis, s);
-      // Accounts sharing one environment: its video is counted once (on the first), files for each
-      const shared = !!(a && seenEnv.has(a));
-      if (a) seenEnv.add(a);
       let usage;
       try { usage = await venueUsage(s, shared ? null : a, period); }
-      catch (e) { rows.push({ slug: s, name: c?.name || s, type, error: e.message }); continue; }
+      catch (e) { found.set(s, { row: { slug: s, name: c?.name || s, type, error: e.message } }); return; }
       const gb = usage.fileBytes / 1e9;
-      usages.push(usage);
       const asg = (await readAssignments(redis, s)).venue || {};
       const plan = own ? null : planForType(plans.find(p => p.id === asg.plan) || null, type);
       const billed = own ? 0 : priceUsage(usage, await readRates(redis, s), plan, await readDiscount(redis, s)).total;
-      rows.push({ slug: s, name: c?.name || s, type, plan: plan?.name || (own ? 'local / assets™' : 'No plan'), shared, notes: usage.notes,
+      found.set(s, { usage, row: { slug: s, name: c?.name || s, type, plan: plan?.name || (own ? 'local / assets™' : 'No plan'), shared, notes: usage.notes,
         storedHours: usage.storedMinutes / 60, streamedHours: usage.deliveredMinutes / 60, newHours: usage.newMinutes / 60, recordedHours: (usage.liveMinutes || 0) / 60, fileGB: gb,
-        billed: Math.round(billed * 100) / 100, _u: usage });
+        billed: Math.round(billed * 100) / 100, _u: usage } });
+    }, { limit: 8, deadlineMs: 200e3 });
+    for (const { s, c } of jobs) {
+      const f = found.get(s);
+      if (!f) { rows.push({ slug: s, name: c?.name || s, error: run.late.includes(jobs.find(j => j.s === s)) ? 'Not counted in time: open the overview again' : 'Could not be counted' }); continue; }
+      if (f.usage) usages.push(f.usage);
+      rows.push(f.row);
     }
     // What Mux charges, in dollars: each account's own rows; the free streaming minutes are shared out
     // between the accounts by how much each streamed (Mux gives them to the organisation, not to an account)
@@ -176,8 +183,10 @@ export default async function handler(req, res) {
     const period = previousMonth();
     const results = await withRedis(async redis => {
       const out = [];
-      for (const v of venueEntries()) {
-        if (isAdminVenue({ slug: v.slug, ...v.cfg })) continue;   // local / assets itself is never billed
+      // Eight clients at a time (api/_each-client.js), so 500 are invoiced inside the run; anyone not reached in
+      // time is invoiced by the next run on the 1st (vercel.json runs it every hour from 6 to 12; each account is
+      // invoiced once, so a run finds the ones already done and moves on)
+      const run = await eachClient(venueEntries().filter(v => !isAdminVenue({ slug: v.slug, ...v.cfg })), async v => {   // local / assets itself is never billed
         const all = await readAssignments(redis, v.slug);
         const assigned = Object.entries(all).filter(([target, a]) => target === 'venue' || a.monthly);
         if (!all.venue) assigned.unshift(['venue', {}]);
@@ -185,6 +194,13 @@ export default async function handler(req, res) {
           try { out.push({ slug: v.slug, target, ...(await invoiceVenue(redis, stripe, { slug: v.slug, auth: v.auth, email: billingEmailFor(v.slug, target === 'venue' ? a : { email: a.email }), name: a.name || v.cfg.name || v.slug, target, planId: a.plan || null }, period)) }); }
           catch (e) { console.error('[billing] invoice', v.slug, target, e.message); out.push({ slug: v.slug, target, error: e.message }); }
         }
+      }, { limit: 8, deadlineMs: 240e3 });
+      if (run.late.length) console.error('[billing] monthly', period.key, run.late.length, 'accounts left for the next run on the 1st');
+      const failed = out.filter(o => o.error);
+      if ((run.late.length && new Date().getUTCHours() >= 12) || failed.length) {
+        const { alertTeam } = await import('./_alerts.js');
+        await alertTeam(redis, { key: `billing:${period.key}`, everyMs: 12 * 3600e3, href: '/billing', subject: `Invoices for ${period.key} not all sent`,
+          lines: [...(run.late.length ? [`${run.late.length} accounts weren't reached by the last run on the 1st.`] : []), ...failed.slice(0, 20).map(f => `${f.slug} (${f.target}): ${f.error}`), 'Send them from Billing → the account → Send invoice.'] });
       }
       return out;
     });
@@ -676,7 +692,38 @@ export default async function handler(req, res) {
       // Accounts that have no video storage yet (e.g. added by hand to VENUES_CONFIG): ready storage can be given to them
       const cfg = getVenuesConfig();
       const without = Object.entries(cfg).filter(([slug, v]) => slug !== ADMIN_VENUE && !/^local\s*[\/-]?\s*assets\b/i.test(String(v?.name || '')) && !venueAuth(slug)).map(([slug, v]) => ({ slug, name: v?.name || slug }));
-      return res.status(200).json({ pool, without });
+      // Accounts whose keys are kept here (sign-ups and ready storage): theirs can be replaced (Replace keys)
+      const reg = await withRedis(r => readRegistryRaw(r));
+      const withKeys = Object.entries(reg).filter(([slug, v]) => v.mux && cfg[slug]).map(([slug]) => ({ slug, name: cfg[slug]?.name || slug }));
+      return res.status(200).json({ pool, without, withKeys });
+    }
+    // New keys for an account's own environment (rotating them, or after a token was revoked). Saved only when they
+    // open the same environment: every camera of the account and its newest video must be there. Revoke the old
+    // token in Mux afterwards.
+    if (body.action === 'replaceKeys') {
+      const slug = String(body.slug || ''), id = String(body.tokenId || '').trim(), secret = String(body.tokenSecret || '').trim(), webhook = String(body.webhookSecret || '').trim();
+      if (!id || !secret) return res.status(400).json({ error: 'Paste the new access token ID and secret' });
+      const fresh = 'Basic ' + Buffer.from(`${id}:${secret}`).toString('base64');
+      const ask = (auth, path) => fetch('https://api.mux.com' + path, { headers: { Authorization: auth }, signal: AbortSignal.timeout(15000) });
+      const works = await ask(fresh, '/video/v1/assets?limit=1');
+      if (!works.ok) return res.status(400).json({ error: works.status === 401 ? 'Mux rejected these keys. Copy them again from the environment\'s Access Tokens.' : `Mux answered ${works.status}` });
+      const out = await withRedis(async r => {
+        const reg = await readRegistryRaw(r);
+        if (!reg[slug]?.mux) return { status: 404, error: 'This account\'s keys aren\'t kept here (set in Vercel instead, or no storage yet)' };
+        // Same environment: the account's cameras…
+        const cams = JSON.parse(await r.get(`cameras:${slug}`) || '[]').filter(c => c.streamId);
+        for (const c of cams) if (!(await ask(fresh, `/video/v1/live-streams/${encodeURIComponent(c.streamId)}`)).ok) return { status: 400, error: `These keys open a different environment: camera ${c.name || c.id} isn't in it.` };
+        // …and its newest video, when the old keys still work
+        const old = venueAuth(slug);
+        const was = old ? await ask(old, '/video/v1/assets?limit=1').then(x => x.ok ? x.json() : null).catch(() => null) : null;
+        const newest = was?.data?.[0]?.id;
+        if (newest && !(await ask(fresh, `/video/v1/assets/${encodeURIComponent(newest)}`)).ok) return { status: 400, error: 'These keys open a different environment: the account\'s videos aren\'t in it.' };
+        await saveRegistryEntry(r, slug, { ...reg[slug], mux: sealSecret(`${id}:${secret}`), ...(webhook ? { muxWebhook: sealSecret(webhook) } : {}), keysReplacedAt: new Date().toISOString() });
+        return { ok: true };
+      });
+      if (out.error) return res.status(out.status).json({ error: out.error });
+      console.log('[billing] video keys replaced', slug, 'by', session.email);
+      return res.status(200).json({ ok: true });
     }
     // A new account that just got its video storage: each login gets the "your account is ready" email, once
     const mailReady = async (slug) => {

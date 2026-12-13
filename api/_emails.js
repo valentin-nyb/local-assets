@@ -260,6 +260,27 @@ export function invoiceEmail({ name, period, plan, lines, total, url, charged, e
   return { subject: `${example ? '[Example] ' : ''}Your local / assets™ invoice for ${period}: ${money(total)}`, html, text };
 }
 
+// A card payment that failed (Stripe's webhook invoice.payment_failed). retryAt: when Stripe tries the card again
+// (null: no more tries, the account is paused until the invoice is paid). url: Stripe's page to pay it now.
+export function paymentFailedEmail({ name, amount, url, retryAt, paused }) {
+  const when = retryAt ? new Date(retryAt).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/London' }) : '';
+  const lead = paused
+    ? `${esc(name)}: we couldn't take ${esc(amount)} from your card, and the tries are over, so your account is paused. Cameras, recordings and clips start again as soon as the invoice is paid.`
+    : `${esc(name)}: we couldn't take ${esc(amount)} from your card. Nothing has stopped. We'll try the card again${when ? ' on ' + esc(when) : ''}; to sort it now, pay the invoice or update your card.`;
+  const html = page({ title: 'Your payment didn\'t go through', preheader: paused ? `Account paused until ${amount} is paid.` : `We'll try again${when ? ' on ' + when : ''}.`, body: [
+    header('Billing'),
+    hero(paused ? 'Account paused' : 'Payment failed', paused ? 'Account paused' : 'Payment didn\'t go through', lead, 40),
+    buttons([...(url ? [[esc(url), 'Pay the invoice']] : []), [`${SITE}/billing`, 'Update your card']]),
+    note(`Card declined by mistake? Your bank may have blocked it: ask them to allow local / assets™, then pay the invoice. Questions? Reply to this email or write to ${mailLink}.`),
+  ].join('\n') });
+  const text = [
+    paused ? 'Your local / assets™ account is paused' : 'Your local / assets™ payment didn\'t go through', '', lead.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'"), '',
+    ...(url ? [`Pay the invoice: ${url}`] : []), `Update your card: ${SITE}/billing`, 'Questions? Reply to this email or write to info@local-assets.com.',
+    '', `© ${new Date().getUTCFullYear()} ${COMPANY}`,
+  ].join('\n');
+  return { subject: paused ? `Your local / assets™ account is paused: ${amount} unpaid` : `Your local / assets™ payment of ${amount} didn't go through`, html, text };
+}
+
 // The email someone gets when they're given access to an account: an artist given access to their own sets
 // (Brand Kit → Give access), or a person added as a login of the whole account (Accounts → Logins). It says
 // what they can do in the app. example: a sample sent by local / assets.

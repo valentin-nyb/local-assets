@@ -12,6 +12,8 @@ import { fillWaiting } from './_mux-pool.js';
 import { cameraPipeline } from './mux-webhook.js';
 import { checkStream, healthKey } from './_stream-health.js';
 import { eachClient, withLock } from './_each-client.js';
+import { alertTeam } from './_alerts.js';
+const venueName = slug => getVenuesConfig()[slug]?.name || slug;
 
 // Cameras and the venue calendar (Vercel cron, every minute).
 // A camera's Mux live stream is open while Camera Control is open somewhere (so it shows live; Mux bills
@@ -152,6 +154,8 @@ async function editsOf(redis, slug, auth, now, changes) {
         const tries = (p.tries || 0) + 1;
         if (tries <= 5) await redis.hSet(pendingKey(slug), key, JSON.stringify({ ...p, tries }));
         console.error('[multicam] start failed', slug, key, why, tries <= 5 ? '(tried again next minute)' : '(gave up after 5 tries)');
+        if (tries > 5) await alertTeam(redis, { key: `edit:${slug}:${key}`, subject: `Auto edit not made: ${artist} at ${venueName(slug)}`,
+          lines: [`The multi-camera edit of ${artist}'s set (${date}) failed to start 5 times: ${why}.`, 'Its recordings are kept. Check the venue\'s Mac is on with a™ open.'] });
       };
       let started;
       try { started = await startMulticam(redis, slug, auth, artist, date, src, { auto: true }); }

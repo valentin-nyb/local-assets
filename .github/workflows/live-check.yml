@@ -1,0 +1,38 @@
+name: Live check
+
+# Every morning, the live site checked from outside: the pages open, sign-in pages and the app download are there,
+# the API refuses anyone not signed in, and the every-minute camera job and last night's backup are on time.
+# A failure emails the repository's owner (GitHub's own email for a failed run), like a failed test.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+jobs:
+  live:
+    name: Live site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pages open
+        run: |
+          set -e
+          for p in / /login /download /privacy /terms /help /nav-component.js; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://local-assets.com$p")
+            echo "$p $code"
+            [ "$code" = "200" ] || { echo "::error::$p answered $code"; exit 1; }
+          done
+      - name: The API refuses anyone not signed in
+        run: |
+          set -e
+          for p in /api/switch-venue /api/cameras /api/billing /api/camera-schedule /api/watchdog; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://local-assets.com$p")
+            echo "$p $code"
+            case "$code" in 401|403|405) ;; *) echo "::error::$p answered $code to someone not signed in"; exit 1;; esac
+          done
+      - name: Camera job and backup on time
+        run: |
+          set -e
+          out=$(curl -s --max-time 20 "https://local-assets.com/api/watchdog?status=1")
+          echo "$out"
+          echo "$out" | grep -q '"cameraJob":true' || { echo "::error::The every-minute camera job hasn't run in the last 5 minutes"; exit 1; }
+          echo "$out" | grep -q '"backup":true' || { echo "::error::No database backup in the last 36 hours"; exit 1; }

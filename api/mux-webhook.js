@@ -6,7 +6,7 @@ import { thumbnailPrefix, encodeThumbPassthrough } from './_thumbnails.js';
 import { redisClient } from './_redis.js';
 import { startVerticals, venueForAsset, startAudioOnly } from './_verticals.js';
 import crypto from 'crypto';
-import { freshVenues, registryWebhookSecrets, artistOf, getVenuesConfig } from './_venues.js';
+import { freshVenues, registryWebhookSecrets, accountsOfWebhookSecret, artistOf, getVenuesConfig } from './_venues.js';
 import { notifyClips, notifyEdit } from './_links.js';
 
 // Signature check: every event must be signed by one of our Mux environments' webhook secrets
@@ -21,10 +21,11 @@ function signedByMux(raw, header) {
     const parts = Object.fromEntries(String(header || '').split(',').map(p => p.trim().split('=')).filter(x => x.length === 2));
     const t = Number(parts.t), sig = String(parts.v1 || '');
     if (!t || !/^[0-9a-f]{64}$/.test(sig) || Math.abs(Date.now() / 1000 - t) > 300) return false;
-    return webhookSecrets().some(secret => {
+    // The secret that signed it: which account's environment sent the event (venueForAsset asks that one first)
+    return webhookSecrets().find(secret => {
         const want = crypto.createHmac('sha256', secret).update(`${t}.`).update(raw).digest('hex');
         return crypto.timingSafeEqual(Buffer.from(want), Buffer.from(sig));
-    });
+    }) || false;
 }
 function rawBody(req) {
     return new Promise((resolve, reject) => {
@@ -233,7 +234,8 @@ export default async function handler(req, res) {
 
     const raw = await rawBody(req);
     await freshVenues(60000);
-    if (!signedByMux(raw, req.headers['mux-signature'])) {
+    const signedWith = signedByMux(raw, req.headers['mux-signature']);
+    if (!signedWith) {
         // No signature at all: not Mux (a probe or a test call), kept out of Rollbar. A signature that doesn't
         // match any of our secrets is a real problem (a webhook secret out of date): reported.
         if (!req.headers['mux-signature']) console.warn('[Webhook] rejected: unsigned request (not from Mux)');
@@ -250,7 +252,7 @@ export default async function handler(req, res) {
         const passthrough = (data.passthrough || '').toUpperCase().trim();
         const duration = data.duration || 0;
         const playbackId = data.playback_ids?.[0]?.id;
-        const found = await venueForAsset(assetId);
+        const found = await venueForAsset(assetId, accountsOfWebhookSecret(signedWith));
         // Mux charges for encoding as soon as a video is ready, even if it's deleted later: note its minutes
         // for this month (Billing → What Mux charges), once per video
         await noteEncoded(found?.slug || '', data).catch(e => console.error('[Webhook] encode ledger', e.message));
@@ -355,6 +357,20 @@ export default async function handler(req, res) {
 
     // A set cut from a camera recording failed: its uncut recording is kept
     if (type === 'video.asset.errored' && !data?.live_stream_id && data?.id) await dropUncut(null, data.id, true).catch(e => console.error('[Webhook] uncut recording', e.message));
+    // A clip, cut set or upload that failed: the team hears of it (once an hour per account, however many failed)
+    if (type === 'video.asset.errored' && !data?.live_stream_id && data?.id && (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL)) {
+        const slug = accountsOfWebhookSecret(signedWith)[0] || '';
+        const venue = (slug && getVenuesConfig()[slug]?.name) || slug || 'an account';
+        let what = String(data.passthrough || ''); try { const o = JSON.parse(what); what = [o.artist, o.title || o.kind].filter(Boolean).join(' · ') || what; } catch {}
+        const r = redisClient();
+        try {
+            await r.connect();
+            const { alertTeam } = await import('./_alerts.js');
+            await alertTeam(r, { key: `clipfail:${slug || 'unknown'}`, everyMs: 3600e3, subject: `A video failed at ${venue}`,
+                lines: [`${what || 'A video'} (${data.id}) couldn't be processed: ${(data.errors?.messages || []).join('; ') || data.errors?.type || 'no reason given'}.`, 'Further failures for this account in the next hour aren\'t emailed; they\'re in the logs.'] });
+        } catch (e) { console.error('[Webhook] clip failure alert', e.message); }
+        finally { await r.quit().catch(() => {}); }
+    }
 
     // ── BROKEN CAMERA RECORDINGS ARE NEVER KEPT ──
     // A camera or decks stream that connects and drops (a device cutting out, a reconnect) leaves a recording
@@ -363,7 +379,7 @@ export default async function handler(req, res) {
     if (data?.live_stream_id && (type === 'video.asset.errored' || (type === 'video.asset.live_stream_completed' && Number(data.duration) > 0 && Number(data.duration) < 15))) {
         const assetId = data.id;
         try {
-            const found = await venueForAsset(assetId);
+            const found = await venueForAsset(assetId, accountsOfWebhookSecret(signedWith));
             const a = found?.asset;
             // Checked again with Mux before deleting: still a live recording, and still broken or seconds long
             if (a && a.live_stream_id && (a.status === 'errored' || (a.status === 'ready' && Number(a.duration) < 15))) {

@@ -84,6 +84,13 @@ export async function checkStream(redis, slug, auth, cam, here = null, now = Dat
     const mins = Math.round((now - next.since) / 60e3);
     console.error('[stream-health]', problem, 'in a session', slug, name, mins + ' min', from);
     await notify(redis, slug, { who: name, kind: 'venue', pic: [slug, 'venue'], what: WHAT[problem](mins), href: '/camera' });
+    // …and the team, so a venue that doesn't look at its bell mid-set still gets a call
+    const { alertTeam } = await import('./_alerts.js');
+    const { getVenuesConfig } = await import('./_venues.js');
+    const venue = getVenuesConfig()[slug]?.name || slug;
+    await alertTeam(redis, { key: `cam:${cam.streamId}:${problem}`, everyMs: 3 * 3600e3, href: '/camera',
+      subject: `${name} ${{ silent: 'silent', black: 'black', frozen: 'frozen', lost: 'dropped' }[problem]} at ${venue}, in a session`,
+      lines: [`${venue}: ${name} ${WHAT[problem](mins)}.`, 'The venue was told in its bell and Camera Control.'] });
   } else if (st.alerted && !problem) {
     console.log('[stream-health] fixed', slug, name, st.problem);
     await notify(redis, slug, { who: name, kind: 'venue', pic: [slug, 'venue'], what: audio ? 'sound is reaching the recording again' : 'picture is reaching the recording again', href: '/camera' });

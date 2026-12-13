@@ -161,13 +161,23 @@ export function venueAuth(slug) {
 
 // The venue whose Cloud Storage holds this asset (for webhook events, which don't say)
 // null when no venue holds it; { gone: true } when every venue answered "not found" (already deleted)
-export async function venueForAsset(assetId) {
+// hint: the accounts the event's signature belongs to (api/mux-webhook.js), asked first, so it's normally one
+// question, not one per client. Otherwise every account is asked, 16 at a time (one at a time, 500 clients took
+// longer than the webhook may run); the first in account order that holds it is the one, as before.
+export async function venueForAsset(assetId, hint = []) {
+  const all = Object.keys(getVenuesConfig());
+  const first = [...new Set(hint)].filter(s => all.includes(s)), rest = all.filter(s => !first.includes(s));
   let gone = true;
-  for (const slug of Object.keys(getVenuesConfig())) {
+  const ask = async slug => {
     const auth = venueAuth(slug);
-    if (!auth) continue;
+    if (!auth) return null;
     const a = await muxReq(auth, `/video/v1/assets/${encodeURIComponent(assetId)}`).catch(e => { if (e.status !== 404) gone = false; return null; });
-    if (a) return { slug, auth, asset: a };
+    return a ? { slug, auth, asset: a } : null;
+  };
+  for (const slug of first) { const f = await ask(slug); if (f) return f; }
+  for (let i = 0; i < rest.length; i += 16) {
+    const f = (await Promise.all(rest.slice(i, i + 16).map(ask))).find(Boolean);
+    if (f) return f;
   }
   return gone ? { gone: true } : null;
 }

@@ -7,7 +7,12 @@ import crypto from 'crypto';
 import { redisClient } from './_redis.js';
 import { readRegistryRaw, saveRegistryEntry, getVenuesConfig } from './_venues.js';
 import { activateFromPool, poolSize } from './_mux-pool.js';
-import { welcomeEmail, mailFrom, mailError, sendFromInbox } from './_emails.js';
+import { welcomeEmail, paymentFailedEmail, mailFrom, mailError, sendFromInbox } from './_emails.js';
+import { readAssignments, billingEmailFor } from './_billing.js';
+import { alertTeam } from './_alerts.js';
+
+// The account an invoice is for: usage invoices carry it themselves, plan invoices on their subscription
+const invoiceSlug = inv => inv?.metadata?.venueSlug || inv?.parent?.subscription_details?.metadata?.venueSlug || inv?.subscription_details?.metadata?.venueSlug || '';
 
 // Vercel: disable body parsing so we get raw bytes for signature verification
 export const config = { api: { bodyParser: false } };
@@ -62,12 +67,47 @@ export default async function handler(req, res) {
       }
     } catch (e) { console.error('[Stripe Webhook] pending plan', e.message); }
     finally { await redis.quit().catch(() => {}); }
-    if (!event.data.object.metadata?.venueSlug) return res.status(200).json({ received: true });
+    if (!invoiceSlug(event.data.object)) return res.status(200).json({ received: true });
   }
 
-  // ── USAGE INVOICES: paid lifts a pause; written off as uncollectible pauses the account ─
-  if ((event.type === 'invoice.paid' || event.type === 'invoice.marked_uncollectible') && event.data.object.metadata?.venueSlug) {
-    const inv = event.data.object, slug = inv.metadata.venueSlug;
+  // ── A CARD PAYMENT THAT FAILED: Stripe tries the card again by itself (Smart Retries, Stripe → Settings →
+  // Billing → Subscriptions and emails). Each failed try, the account is emailed (pay now or update the card) and
+  // so is the team; after the last try the account is paused until the invoice is paid (invoice.paid lifts it) ─
+  if (event.type === 'invoice.payment_failed') {
+    const inv = event.data.object, slug = invoiceSlug(inv);
+    const last = !inv.next_payment_attempt;
+    const amount = (inv.currency === 'gbp' ? '£' : (inv.currency || '').toUpperCase() + ' ') + ((inv.amount_remaining ?? inv.amount_due ?? 0) / 100).toFixed(2);
+    const name = (slug && getVenuesConfig()[slug]?.name) || slug || inv.customer_name || inv.customer_email || 'An account';
+    const redis = redisClient();
+    try {
+      await redis.connect();
+      if (slug && last) {
+        await redis.hSet(`billing_unpaid:${slug}`, inv.id, JSON.stringify({ target: inv.metadata?.target || 'venue', number: inv.number || '', url: inv.hosted_invoice_url || '' }));
+        await redis.hSet(`billing_status:${slug}`, inv.id, 'unpaid');
+      }
+      // Once per try (Stripe may send the same event twice)
+      if (await redis.set(`payfail_mailed:${inv.id}:${inv.attempt_count || 0}`, '1', { NX: true, EX: 60 * 86400 })) {
+        const to = (slug && billingEmailFor(slug, (await readAssignments(redis, slug)).venue)) || inv.customer_email || '';
+        const key = (process.env.LA_RESEND_API_KEY || process.env.RESEND_API_KEY || '').trim();
+        if (to && key) {
+          const m = paymentFailedEmail({ name, amount, url: inv.hosted_invoice_url || '', retryAt: inv.next_payment_attempt ? inv.next_payment_attempt * 1000 : null, paused: !!(slug && last) });
+          const sent = await sendFromInbox(new Resend(key), { to, subject: m.subject, html: m.html, text: m.text });
+          if (sent?.error) console.error('[Stripe Webhook] payment failed email', slug, mailError(sent.error));
+        }
+        await alertTeam(redis, { key: `payfail:${inv.id}:${inv.attempt_count || 0}`, everyMs: 7 * 86400e3, href: '/billing',
+          subject: `${last ? 'Account paused, payment failed' : 'Payment failed'}: ${name} ${amount}`,
+          lines: [`${name}'s card was declined for invoice ${inv.number || inv.id} (${amount}), try ${inv.attempt_count || 1}.`,
+            last ? (slug ? 'No more tries: the account is paused until it is paid.' : 'No more tries. No account was found on the invoice, so nothing was paused.') : `Stripe tries again ${new Date(inv.next_payment_attempt * 1000).toISOString().slice(0, 10)}.`,
+            `The client was emailed${to ? '' : ' (no address found: nobody was)'}.`] });
+      }
+    } catch (e) { console.error('[Stripe Webhook] payment failed', slug, e.message); }
+    finally { await redis.quit().catch(() => {}); }
+    return res.status(200).json({ received: true });
+  }
+
+  // ── INVOICES: paid lifts a pause; written off as uncollectible pauses the account ─
+  if ((event.type === 'invoice.paid' || event.type === 'invoice.marked_uncollectible') && invoiceSlug(event.data.object)) {
+    const inv = event.data.object, slug = invoiceSlug(inv);
     const redis = redisClient();
     try {
       await redis.connect();

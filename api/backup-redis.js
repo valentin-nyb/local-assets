@@ -37,6 +37,7 @@ export default async function handler(req, res) {
       cursor = page.hasMore ? page.cursor : undefined;
     } while (cursor);
     if (old.length) await blob.del(old, { token });
+    await redis.set('backup_last', String(Date.now())).catch(() => {});   // the watchdog (api/watchdog.js) alerts when it's over a day old
 
     if (Object.keys(data.skipped).length) console.error('[backup-redis] keys of a type not backed up:', JSON.stringify(data.skipped));
     console.log('[backup-redis]', pathname, data.count, 'keys', body.length, 'bytes;', old.length, 'old removed');

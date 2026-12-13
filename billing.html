@@ -561,6 +561,22 @@
                         </form>
                         <div class="bl-admin-actions" style="padding:0"><button type="button" class="cam-btn primary" id="bl-pool-add">Add to ready list</button><span class="bl-msg" id="bl-pool-msg"></span></div>
                     </div>
+                    <!-- Rotating an account's keys: a new token in its own environment, checked to be the same environment -->
+                    <div class="bl-setup-item">
+                        <p class="bl-setup-name">Replace an account's keys</p>
+                        <ol class="bl-setup-steps">
+                            <li>In the account's Mux environment: <b>Settings → Access Tokens → Generate new token</b> with Mux Video read and write.</li>
+                            <li>Paste it here. It's saved only if it opens that account's own environment (its cameras and videos are checked).</li>
+                            <li>Then revoke the old token in Mux.</li>
+                        </ol>
+                        <form class="bl-admin" id="bl-keys-form" style="padding:0;grid-template-columns:repeat(2,minmax(0,1fr))" autocomplete="off">
+                            <label>Account<select name="slug" id="bl-keys-slug"></select></label>
+                            <label>Access token ID<input name="tokenId" autocomplete="off"></label>
+                            <label>Secret key<input name="tokenSecret" type="password" autocomplete="new-password"></label>
+                            <label>Webhook signing secret (only if it changed)<input name="webhookSecret" type="password" autocomplete="new-password"></label>
+                        </form>
+                        <div class="bl-admin-actions" style="padding:0"><button type="button" class="cam-btn primary" id="bl-keys-go">Replace keys</button><span class="bl-msg" id="bl-keys-msg"></span></div>
+                    </div>
                 </section>
             </div>
         </div>
@@ -1654,7 +1670,21 @@
             });
         }
         var _without = [];   // accounts with no video storage yet
-        function loadPool() { post({ action: 'muxPool' }).then(function(d) { _without = d.without || []; drawPool(d.pool); }).catch(function() {}); }
+        function loadPool() { post({ action: 'muxPool' }).then(function(d) {
+            _without = d.without || []; drawPool(d.pool);
+            document.getElementById('bl-keys-slug').innerHTML = (d.withKeys || []).sort(function(a, b) { return a.name.localeCompare(b.name); }).map(function(a) { return '<option value="' + esc(a.slug) + '">' + esc(a.name) + '</option>'; }).join('');
+        }).catch(function() {}); }
+        document.getElementById('bl-keys-go').addEventListener('click', async function() {
+            var f = document.getElementById('bl-keys-form'), msg = document.getElementById('bl-keys-msg'), b = this;
+            b.disabled = true; msg.textContent = 'Checking the keys with Mux…';
+            try {
+                await post({ action: 'replaceKeys', slug: f.slug.value, tokenId: f.tokenId.value, tokenSecret: f.tokenSecret.value, webhookSecret: f.webhookSecret.value });
+                f.tokenId.value = f.tokenSecret.value = f.webhookSecret.value = '';
+                msg.textContent = 'Saved. Now revoke the old token in Mux.';
+                laToast('New keys saved for ' + f.slug.options[f.slug.selectedIndex].text);
+            } catch (e) { msg.textContent = e.message; }
+            b.disabled = false;
+        });
         // Give a ready environment to an existing account (e.g. one added by hand) that has no storage yet
         function giveForm(b) {
             var item = b.closest('.bl-setup-item');

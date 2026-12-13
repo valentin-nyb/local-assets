@@ -121,6 +121,16 @@ async function loadRegistry(redis = null, changed = false) {
 export function registryWebhookSecrets() {
   return Object.entries(_registry).filter(([slug]) => !_deleted.has(slug)).map(([, v]) => v.mux_webhook_secret).filter(Boolean);
 }
+// The accounts whose environment signs its events with this secret (its own in the registry, or
+// <ACCOUNT>_MUX_WEBHOOK_SECRET), in account order; none for the shared MUX_WEBHOOK_SECRET
+export function accountsOfWebhookSecret(secret) {
+  if (!secret) return [];
+  return Object.keys(getVenuesConfig()).filter(slug => {
+    if (_registry[slug]?.mux_webhook_secret === secret) return true;
+    const k = venueEnvKey(slug);
+    return [k, k.replace(/_TEAM$/, ''), k.replace(/_TEAM$/, '') + '_TEAM'].some(n => (process.env[n + '_MUX_WEBHOOK_SECRET'] || '').trim() === secret);
+  });
+}
 export async function readRegistryRaw(redis) {
   const raw = await redis.hGetAll(REGISTRY_KEY);
   return Object.fromEntries(Object.entries(raw || {}).map(([k, v]) => { try { return [k, JSON.parse(v)]; } catch { return [k, null]; } }).filter(([, v]) => v));

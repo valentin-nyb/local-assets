@@ -3,6 +3,8 @@ import { blist as list } from './_brandstore.js';
 import { getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { Resend } from 'resend';
 import { invoiceEmail, mailFrom, mailError, sendFromInbox } from './_emails.js';
+import { withLock } from './_each-client.js';
+
 
 // Usage-based billing: each venue's real usage of the services it runs on (Mux video, Vercel Blob
 // files), priced at cost plus the local / assets margin, invoiced monthly through Stripe.
@@ -814,8 +816,16 @@ export function billingEmailFor(slug, assignment) {
   return (assignment?.email || list.map(e => String(e).trim()).find(e => /@/.test(e)) || '').toLowerCase();
 }
 
-// Creates and sends the invoice for one venue and one month (once)
-export async function invoiceVenue(redis, stripe, { slug, auth, email, name, target = 'venue', planId }, period) {
+// Creates and sends the invoice for one venue and one month (once). Two runs at the same time (the monthly job run
+// again to pick up who's left, or the admin's Send invoice while it runs) never invoice the same account twice:
+// the second finds it locked and leaves it.
+export async function invoiceVenue(redis, stripe, who, period) {
+  const lock = `billing_lock:${who.slug}:${who.target || 'venue'}:${period.key}`;
+  let out = { skipped: true, reason: 'Being invoiced already' };
+  await withLock(redis, lock, 300, async () => { out = await invoiceVenueOnce(redis, stripe, who, period); });
+  return out;
+}
+async function invoiceVenueOnce(redis, stripe, { slug, auth, email, name, target = 'venue', planId }, period) {
   const doneKey = `billing_invoiced:${slug}:${target}:${period.key}`;
   const existing = await redis.get(doneKey);
   if (existing) return { skipped: true, invoice: existing };
