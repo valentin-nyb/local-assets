@@ -54,7 +54,7 @@
          Video.js's own background engine can't play Mux's MPEG-TS segments yet) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/hlsjs-video/+esm"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="nav-component.js?v=115"></script>
+    <script src="nav-component.js?v=116"></script>
     <style>
         /* Standardized sidebar styles used by the JS component */
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -256,6 +256,7 @@
                         <span id="hero-badge" class="hidden inline-flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest"></span>
                         <span id="hero-sub" class="font-mono text-[10px] uppercase" style="color:#ffffff"></span>
                     </div>
+                    <la-spin id="hero-loading" topic="banner" style="padding:0 0 10px"></la-spin>
                     <h2 id="hero-title" class="text-3xl font-extrabold tracking-tighter uppercase" style="color:#ffffff">&nbsp;</h2>
                     <div id="hero-meta" class="hero-meta"></div>
                 </div>
@@ -2882,7 +2883,7 @@
                 var day = sessionDay(a, meta);
                 if (!latest || day > latest.day || (day === latest.day && Number(a.created_at) > Number(latest.a.created_at))) latest = { a: a, meta: meta, day: day };
             });
-            _health.latest = latest;
+            _health.latest = latest; _health.sessionsKnown = true;
             if (_health.video && !_health.video.failed) paintRecordings();
             renderHero();
         }
@@ -3075,6 +3076,7 @@
                 setImg(''); heroBars(!(pw && pw.style.opacity === '1' && _heroLoop && _heroLoop.el && _heroLoop.el.isConnected));
                 if (s.status !== 'active' && s.here) { setImg(''); playHeroRtc(s.camId); }
                 else if (s.playbackId) playHeroLive(s.playbackId); else stopHeroLoop();
+                heroLoaded();   // a camera live: its colour bars show until the picture is in
                 return;
             }
 
@@ -3105,7 +3107,8 @@
                 // (the account's owner or admin opening it as one of its artists: viewAs)
                 var adminLogin = (function() { try { var a = JSON.parse(localStorage.getItem('la_admin') || '{}'); return !!(a.member && a.member.viewAs) || (a.venues || []).some(function(v) { return v && (v.slug === 'local-assets-admin' || v.type === 'admin'); }); } catch (_) { return false; } })();
                 var hmv = document.getElementById('hero-move'); if (hmv) hmv.classList.toggle('hidden', (document.documentElement.classList.contains('la-member') && !adminLogin) || document.documentElement.classList.contains('la-viewer'));
-            } else if (_health.loaded) {
+            } else if (_health.loaded && _health.sessionsKnown) {
+                heroLoaded();
                 badge.className = 'hidden';
                 sub.textContent = '';
                 var hmE = document.getElementById('hero-meta'); if (hmE) hmE.innerHTML = '';
@@ -3199,6 +3202,9 @@
         // Only an account with 4K on in Accounts (noted by the side menu from /api/prefs)
         function account4k() { try { var s = JSON.parse(localStorage.getItem('la_admin') || '{}').venueSlug; return !!s && localStorage.getItem('la_4k') === s; } catch (_) { return false; } }
         document.addEventListener('la-4k', function() { if (_heroLoop) { stopHeroLoop(); renderHero(); } });
+        // The banner's loading line (the moving words, as every list has) goes once its video plays, or once it's
+        // known there are no sessions; a still that can't play by itself (Low Power Mode) ends it after a few seconds
+        function heroLoaded() { var l = document.getElementById('hero-loading'); if (l) l.remove(); }
         function playHeroLoop(a) {
             var wrap = document.getElementById('live-feed-player-wrap');
             // iPhone and iPad: a plain muted video playing the clip natively (a video inside another element's
@@ -3267,7 +3273,8 @@
             // sharp still of the moment and the video starts at the first touch.
             var vid = function() { return ios ? mp : mp.target; };   // the <video> inside Video.js's element
             var tryPlay = function() { var v = vid(); if (!v || !heroCanPlay()) { if (v && !v.paused) v.pause(); return; } v.muted = true; var p = v.play && v.play(); if (p && p.catch) p.catch(function() {}); };
-            var watch = function() { var v = vid(); if (!v) { setTimeout(watch, 200); return; } v.addEventListener('loadedmetadata', tryPlay); v.addEventListener('canplay', function() { if (v.paused) tryPlay(); }); };
+            setTimeout(heroLoaded, 10000);
+            var watch = function() { var v = vid(); if (!v) { setTimeout(watch, 200); return; } v.addEventListener('playing', heroLoaded, { once: true }); v.addEventListener('loadedmetadata', tryPlay); v.addEventListener('canplay', function() { if (v.paused) tryPlay(); }); };
             watch();
             // The clip refused (a private video's token): the whole stream instead, from the same moment
             var fellBack = false;
