@@ -72,39 +72,23 @@ async function sortAlertsNow() {
   return found.length;
 }
 
-//   POST { action: 'autoReply', thread }      a reply drafted now with the agent's own settings in Resend
-//                                             (its instructions and tone): saved as a draft, nothing is sent
-const TONES = {
-  concise_professional: 'concise and professional', concise_casual: 'concise and casual',
-  expanded_professional: 'detailed and professional', expanded_casual: 'detailed and casual',
-};
-const plainOf = h => String(h || '').replace(/<(style|script)[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n').replace(/<[^>]+>/g, '')
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n{3,}/g, '\n\n').trim();
-
-// Resend's agent only runs when an email arrives (no way to ask it again), so AUTO REPLY writes the reply here
-// with the same instructions and tone set for it in Resend, and saves it to the thread as Resend's own draft
+//   POST { action: 'autoReply', thread }      the reply Resend's inbox agent drafted for this conversation
+// AUTO REPLY is Resend's own agent (Resend → the inbox → Settings → Customize: its instructions, tone and Draft
+// replies). It drafts a reply when an email arrives; nothing is written here. The button fetches that draft once it's
+// there (it can take a moment after the email lands), or says why there is none.
 async function autoReply(thread) {
-  const [agent, list] = await Promise.all([rs('/agent'), rs('/threads/' + thread + '/emails?limit=100')]);
+  const [agent, list, drafts] = await Promise.all([rs('/agent'), rs('/threads/' + thread + '/emails?limit=100'), rs('/drafts?limit=100')]);
+  const mine = (drafts.data || []).find(d => d.thread_id === thread);
+  if (mine) return mine.id;
   const emails = list.data || [];
   const last = emails.filter(m => m.direction === 'inbound').slice(-1)[0];
   if (!last) throw Object.assign(new Error('There is no email here to reply to.'), { status: 400 });
-  const convo = emails.slice(-8).map(m => (m.direction === 'outbound' ? 'FROM US (' + INBOX() + ')' : 'FROM ' + m.from) + ' · ' + m.received_at
-    + (m.subject ? '\nSubject: ' + m.subject : '') + '\n\n' + (m.text || plainOf(m.html)).slice(0, 6000)).join('\n\n-----\n\n');
-  const system = 'You write email replies for the inbox ' + INBOX() + ' (local / assets™). Write only the body of the reply to the last email '
-    + 'from them, as plain text: no subject line, no quoted earlier emails, no placeholders in brackets. Never promise anything the emails '
-    + 'and instructions don\'t support.' + (agent.tone && TONES[agent.tone] ? ' Tone: ' + TONES[agent.tone] + '.' : '')
-    + (agent.instructions ? '\n\nThe inbox owner\'s instructions:\n' + agent.instructions : '');
-  const token = (process.env.AI_GATEWAY_API_KEY || '').trim() || await import('@vercel/functions/oidc').then(m => m.getVercelOidcToken()).catch(() => '');
-  if (!token) throw Object.assign(new Error('AUTO REPLY needs Vercel\'s AI Gateway: it isn\'t reachable from here.'), { status: 503 });
-  const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60000),
-    body: JSON.stringify({ model: 'anthropic/claude-sonnet-5.5', max_tokens: 1200, messages: [{ role: 'system', content: system }, { role: 'user', content: convo }] }),
-  });
-  const d = await r.json().catch(() => ({}));
-  const text = String(d.choices?.[0]?.message?.content || '').trim();
-  if (r.status === 403 && /credit|free tier/i.test(JSON.stringify(d))) throw Object.assign(new Error('AUTO REPLY needs AI Gateway credit in Vercel (Vercel → AI Gateway → Top up).'), { status: 503 });
-  if (!r.ok || !text) { console.error('[inbox] auto reply failed', r.status, JSON.stringify(d).slice(0, 300)); throw Object.assign(new Error('The reply couldn\'t be written just now. Try again in a minute.'), { status: 502 }); }
-  return (await rs('/drafts', { method: 'POST', body: { thread_id: thread, reply_to_email_id: last.id, text, html: toHtml(text) } })).id;
+  if (!String(agent.instructions || '').trim() || !(agent.actions || []).includes('draft_reply'))
+    throw Object.assign(new Error('Resend\'s inbox agent isn\'t drafting replies. In Resend, open the inbox → Settings → Customize, write its instructions and turn on Draft replies.'), { status: 409 });
+  // Just arrived: the agent may still be writing it
+  if (Date.now() - new Date(last.received_at || last.created_at || 0).getTime() < 120e3)
+    throw Object.assign(new Error('Resend\'s agent is still writing the reply. Try again in a moment.'), { status: 409 });
+  throw Object.assign(new Error('Resend\'s agent didn\'t draft a reply to this email. It only drafts one when an email arrives and needs an answer. Write this one yourself.'), { status: 409 });
 }
 const toHtml = t => String(t).split(/\n{2,}/).map(p => '<p>' + p.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/\n/g, '<br>') + '</p>').join('');
 
