@@ -43,7 +43,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=120"></script>
+    <script src="nav-component.js?v=122"></script>
     <script src="la-deckrec.js?v=14"></script>
     <script src="la-camrec.js?v=8"></script>
     <style>
@@ -202,6 +202,7 @@
         .cam-kind.three { grid-template-columns:repeat(3, minmax(0,1fr)); }
         @media (max-width:520px) { .cam-kind.three { grid-template-columns:minmax(0,1fr); } }
         .cam-kind label[hidden] { display:none !important; }
+        .cam-form label.cam-session-new[hidden] { display:none !important; }
         @media (max-width:520px) { .cam-kind { grid-template-columns:minmax(0,1fr); } }
         .cam-kind { align-items:stretch; }
         .cam-kind label { position:relative; display:flex; cursor:pointer; min-width:0; }
@@ -233,6 +234,7 @@
         .rec-bar.idle .rec-dot { background:var(--la-dim); box-shadow:none; animation:none; }
         .rec-bar.idle .rec-stop, .rec-bar:not(.idle) .rec-start, .rec-bar:not(.cal) .rec-see { display:none; }
         .rec-bar.idle.cal .rec-endset { display:inline-flex; }
+        .rec-bar:not(.idle) .rec-endset, .rec-bar.idle:not(.cal) .rec-endset { display:none !important; }   /* a session's own Stop only: ending the calendar's set is for the calendar's bar */
         .rec-bar.cal { border-color:color-mix(in srgb, #ef4444 45%, transparent); background:color-mix(in srgb, #ef4444 7%, var(--la-surface)); }
         .rec-bar.cal .rec-dot { background:#ef4444; box-shadow:0 0 12px #ef4444; animation:camBlink 1.2s ease-in-out infinite; }
         /* See session: the set the calendar is recording now */
@@ -706,6 +708,12 @@
         @media (max-width: 520px) { .ctl-inline .ctl-grid { grid-template-columns:minmax(0,1fr); } }
         .ctl-relay.ex { height:20px; padding:0 8px; display:inline-flex; align-items:center; border:1px solid var(--la-line); border-radius:999px; font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:.14em; }
         .cam-grid > .ctl-full { grid-column:1 / -1; }
+        /* Cameras and decks divided by the artist on stage (drawCameras): a heading across the grid for each set */
+        .cam-grid > .cam-group-h { grid-column:1 / -1; display:flex; align-items:baseline; gap:10px; padding-top:8px; }
+        .cam-grid > .cam-group-h:not(:first-child) { margin-top:12px; padding-top:20px; border-top:1px solid var(--la-line-soft, var(--la-line)); }
+        .cam-group-h .lbl { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.16em; color:var(--la-dim); }
+        .cam-group-h .val { font-size:15px; font-weight:700; color:var(--la-text); text-transform:uppercase; }
+        .cam-group-h .n { margin-left:auto; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--la-sub); }
         .ctl-full { border:1px solid var(--la-line); background:var(--la-surface); border-radius:20px; padding:24px; }
         .ctl-full.ctl-inline .ctl-grid { grid-template-columns:repeat(4, minmax(0,1fr)); }
         @media (max-width: 900px) { .ctl-full.ctl-inline .ctl-grid { grid-template-columns:repeat(2, minmax(0,1fr)); } .ctl-full { padding:16px; } }
@@ -1154,10 +1162,27 @@
                 st.title = on.length ? 'Sound is coming in from the mixer' : 'Start streaming from the mixer setup (see Stream setup)';
             }
             var nBy = {};   // CAM 01, 02… within each account (the admin sees every account's)
-            _cams.forEach(function(c) {
-                if (c.kind === 'audio') { if (deck) deck.appendChild(cameraCard(c, 0)); }
-                else { var k = c._venue || ''; nBy[k] = (nBy[k] || 0) + 1; grid.appendChild(cameraCard(c, nBy[k] - 1)); }
-            });
+            var num = _cams.map(function(c) { if (c.kind === 'audio') return 0; var k = c._venue || ''; nBy[k] = (nBy[k] || 0) + 1; return nBy[k] - 1; });
+            // Divided by who is on stage now: the cameras and decks filming one set together, the next set's apart.
+            // One heading per artist (the ones with no artist set last); none while they're all on the same one.
+            var who = function(c) { return c.external ? '' : String(_calNow ? _calNow.artist : (c.artist || '')).trim(); };
+            var place = function(box, list) {
+                if (!box) return;
+                var groups = [], by = {};
+                list.forEach(function(c) { var a = who(c), k = (c._venue || '') + '|' + a.toUpperCase(); if (!by[k]) { by[k] = { artist: a, cams: [] }; groups.push(by[k]); } by[k].cams.push(c); });
+                groups.sort(function(x, y) { return (!x.artist) - (!y.artist); });
+                groups.forEach(function(g) {
+                    if (groups.length > 1) {
+                        var h = document.createElement('div');
+                        h.className = 'cam-group-h';
+                        h.innerHTML = '<span class="lbl">' + (g.artist ? 'ON STAGE' : 'NO ARTIST SET') + '</span>' + (g.artist ? '<span class="val">' + esc(g.artist) + '</span>' : '') + '<span class="n">' + g.cams.length + '</span>';
+                        box.appendChild(h);
+                    }
+                    g.cams.forEach(function(c) { box.appendChild(cameraCard(c, num[_cams.indexOf(c)])); });
+                });
+            };
+            place(grid, _cams.filter(function(c) { return c.kind !== 'audio'; }));
+            place(deck, _cams.filter(function(c) { return c.kind === 'audio'; }));
         }
         var _adminVenuesData = [];
 
@@ -3020,7 +3045,26 @@
         function closeCamDialog() { document.getElementById('cam-dialog').classList.add('hidden'); document.querySelector('#cam-dialog .cam-dialog-panel').classList.remove('wide'); }
         document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeCamDialog(); });
 
+        // The sessions on stage now (each artist set on a camera or decks), to add a new one into, or a new session
+        function sessionPickHtml() {
+            var seen = {}, list = [];
+            _cams.forEach(function(x) { var a = String(x.artist || '').trim().toUpperCase(); if (!x.external && a) { if (!seen[a]) { seen[a] = 0; list.push(a); } seen[a]++; } });
+            return (list.length ? '<label>Session<select name="sessionPick" onchange="this.form.querySelector(\'.cam-session-new\').hidden = this.value !== \'__new\'">' +
+                    list.map(function(a, i) { return '<option value="' + esc(a) + '"' + (i ? '' : ' selected') + '>' + esc(a) + ' · ' + seen[a] + ' on it</option>'; }).join('') +
+                    '<option value="__new">New session</option></select></label>' : '') +
+                '<label class="cam-session-new"' + (list.length ? ' hidden' : '') + '>Artist on stage<input name="sessionArtist" maxlength="120" placeholder="ARTIST NAME" style="text-transform:uppercase"><small>Optional. You can set it later on the card.</small></label>';
+        }
+        // OBS in the decks form: the Server and Stream key to paste into OBS. A new slot is added first (the key is made then)
+        var _obsEdit = null;
+        function obsKeys(btn) {
+            if (_obsEdit) { var c = _obsEdit; closeCamDialog(); return openStreamSetup(c); }
+            var form = btn.closest('form');
+            if (!form) return;
+            form.dataset.obs = '1';   // added for OBS: straight to the keys, not this device or this Mac
+            form.requestSubmit ? form.requestSubmit() : form.querySelector('[type=submit]').click();
+        }
         function openCamForm(c, preset) {
+            _obsEdit = c || null;
             var deckForm = preset === 'audio' || (c && c.kind === 'audio');
             var inApp = !!(window.laApp && window.laApp.mac);
             openCamDialog(deckForm ? (c ? 'Edit decks audio' : 'Add decks audio') : (c ? 'Edit camera' : 'Add camera'),
@@ -3040,6 +3084,8 @@
                 '</div>' +
                 '<label class="cam-other-only">Which camera<select name="model">' + ['DJI', 'Sony Alpha', 'OBS', 'Other camera with RTMP'].map(function(m) { return '<option' + (c && (c.model === m || m === 'DJI' && c.model === 'DJI Osmo') ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
                 '<label>Name<input name="name" maxlength="40" required placeholder="Main floor" value="' + esc(c && c.name) + '"></label>' +
+                // Adding: which session it films. One already on stage (with the cameras and decks filming it), or a new one
+                (c ? '' : sessionPickHtml()) +
                 '<label class="cam-obsbot-only">IP address<input name="ip" maxlength="70" placeholder="192.168.1.50" value="' + esc(c && c.ip) + '"><small>Optional. Lets you steer it from Control.</small></label>' +
                 '<label class="cam-check cam-not-audio"><input type="checkbox" name="main"' + (c && (c.main || (!_cams.some(function(x) { return x.main; }) && _cams.filter(function(x) { return !x.external && x.kind !== 'audio'; })[0] === c)) ? ' checked' : '') + '><span>Main camera<small>Its recording is each session\u2019s 4K long form.</small></span></label>' +
                 '<label class="cam-check"><input type="checkbox" name="followCalendar"' + (!c || c.followCalendar !== false ? ' checked' : '') + '><span>Start and stop with the calendar<small>Records each set, 2 minutes either side. Off: it records only with Create a session.</small></span></label>' +
@@ -3064,7 +3110,7 @@
                     '<li><b>Plug it into something that streams:</b> a computer with OBS (free), a phone with a USB audio adapter and Larix (audio only), or a streaming box like an ATEM Mini Pro.</li>' +
                     '<li><b>Send it here.</b> After you add it, Stream setup gives the address and a QR code to scan with the phone.</li>' +
                     '</ol>' +
-                    '<div class="cam-howto-get"><a class="cam-btn ghost" href="https://obsproject.com/download" target="_blank" rel="noopener">OBS</a><span>For a Mac or PC at the decks. After adding, Stream setup gives you a ready OBS profile.</span></div>' +
+                    '<div class="cam-howto-get"><button type="button" class="cam-btn ghost" onclick="obsKeys(this)">OBS</button><span>For a Mac or PC at the decks: the Server and Stream key to paste into OBS (Settings → Stream → Custom).</span></div>' +
                     '<p class="cam-howto-n">Each set\'s sound is saved as the session\'s HQ AUDIO, cut at the calendar times. Clips, the multi-camera edit and SoundCloud use it.</p>' +
                 '</div>' +
                 // On this Mac (the a™ app): the camera and sound plugged into this computer, streamed by the app
@@ -3123,8 +3169,16 @@
                 camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: ['mac', 'phone', 'here'].indexOf(k) >= 0 ? 'other' : k, model: k === 'mac' ? 'This Mac' : k === 'phone' ? 'Phone' : k === 'here' ? 'This device' : form.model.value, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked, main: k === 'audio' ? false : form.main.checked })
                     .then(async function(d) {
                         if (!c) added = d.camera || {};
+                        // Into the session picked: the same artist on stage (and the same title, venue and date) as the
+                        // cameras and decks already filming it, or the new session's artist
+                        if (!c && d.camera && form.sessionArtist) {
+                            var pick = form.sessionPick ? form.sessionPick.value : '__new';
+                            var who = pick !== '__new' ? pick : form.sessionArtist.value.trim().toUpperCase();
+                            var ref = pick !== '__new' ? _cams.filter(function(x) { return String(x.artist || '').toUpperCase() === pick; })[0] : null;
+                            if (who) await camApi({ action: 'onStage', id: d.camera.id, artist: who, title: (ref && ref.stageTitle) || '', venue: (ref && ref.stageVenue) || '', date: (ref && ref.stageDate) || '' }).catch(function() {});
+                        }
                         // On this Mac, or the decks' mixer on this Mac: linked straight away, the app streams it
-                        var linkKind = !c && k === 'mac' ? 'camera' : !c && k === 'audio' && mixer ? 'audio' : '';
+                        var linkKind = !c && k === 'mac' ? 'camera' : !c && k === 'audio' && mixer && form.dataset.obs !== '1' ? 'audio' : '';
                         if (linkKind && d.camera) {
                             var conn = await camApi({ action: 'connection', id: d.camera.id });
                             await window.laApp.mac.link({ venue: macVenue(), slotId: d.camera.id, slotName: d.camera.name, kind: linkKind, video: linkKind === 'camera' ? macVid : '', audio: linkKind === 'camera' ? macAud : mixer, key: conn.streamKey, frame: conn.frame });
@@ -3132,7 +3186,7 @@
                         _camKey = ''; await loadCameras();
                         if (d.joined != null) laToast(d.camera.name + ' joined the session' + (d.joined ? ' (' + d.joined + ')' : '') + ': it records from now on, as another angle.');
                         if (c || linkKind) { closeCamDialog(); if (linkKind && d.joined == null) laToast(d.camera.name + ' is linked to this Mac. It records with the calendar, or press Create a session.'); }
-                        else if (k === 'audio' && form.hereRec && form.hereRec.checked && window.laDeckRec) window.laDeckRec.open(d.camera);
+                        else if (k === 'audio' && form.dataset.obs !== '1' && form.hereRec && form.hereRec.checked && window.laDeckRec) window.laDeckRec.open(d.camera);
                         else if (k === 'here' && window.laCamRec) { closeCamDialog(); window.laCamRec.open(d.camera); }   // films from this device straight away
                         else openStreamSetup(d.camera);
                     })

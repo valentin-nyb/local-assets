@@ -38,7 +38,7 @@
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=12"></script>
     <script src="/la-media.js?v=5"></script>
-    <script src="nav-component.js?v=120"></script>
+    <script src="nav-component.js?v=122"></script>
     <script>try { if (JSON.parse(localStorage.getItem('la_admin') || '{}').member) document.documentElement.classList.add('la-member'); } catch (_) {}</script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -868,27 +868,29 @@
                 // Cheapest first: Free on the left, then the plan offered to this kind of account (Artist, Label or Venue)
                 d.plansOffered = d.plansOffered.slice().sort(function(a, b) { return (a.price || 0) - (b.price || 0); });
                 var curIdx = d.plansOffered.findIndex(function(p) { return p.id === d.currentPlan; });
-                var nextUp = curIdx + 1;   // the plan to suggest
-                // Pro is the one to suggest while it's a step up; otherwise the next plan
-                var proIdx = d.plansOffered.findIndex(function(p) { return p.id === 'liveset-distribution'; });
-                if (proIdx > curIdx) nextUp = proIdx;
                 var fmt = function(n) { return Math.round(n).toLocaleString('en-GB'); };
-                document.getElementById('bl-offer').classList.toggle('solo', d.plansOffered.length === 1);
-                document.getElementById('bl-offer').innerHTML = d.plansOffered.map(function(p, i) {
-                    var cur = p.id === d.currentPlan, parts = String(p.name).split(/\s*·\s*/);
+                // Two cards side by side: YOUR PLAN and the NEXT PLAN up (Upgrade). On the top plan, just your plan.
+                var curPlan = curIdx >= 0 ? d.plansOffered[curIdx] : null;
+                var nextPlan = d.plansOffered.filter(function(p) { return p.price > (curPlan ? curPlan.price : 0); })[0] || null;   // cheapest first
+                var card = function(p, role) {
+                    var cur = role === 'current', parts = String(p.name).split(/\s*·\s*/);
                     var cat = parts.length > 1 ? parts[0] : 'Plan', tier = parts.length > 1 ? parts.slice(1).join(' · ') : p.name;
                     var inc = p.included || {};
                     var feats = (p.features && p.features.length) ? p.features : [(p.maxClips ? p.maxClips : 'Unlimited') + ' vertical clips per session', fmt(inc.fileGB) + ' GB cloud storage'];
-                    var featured = !cur && i === nextUp;
-                    return '<div class="bl-plan' + (cur ? ' current' : '') + (featured ? ' featured' : '') + '">' +
-                        (cur ? '<span class="bl-plan-badge">Current</span>' : featured ? '<span class="bl-plan-badge alt">Recommended</span>' : '') +
+                    return '<div class="bl-plan' + (cur ? ' current' : ' featured') + '">' +
+                        '<span class="bl-plan-badge' + (cur ? '' : ' alt') + '">' + (cur ? 'Your plan' : 'Next plan') + '</span>' +
                         '<p class="bl-plan-cat">' + esc(cat) + '</p><p class="bl-plan-name">' + esc(tier) + '</p>' +
                         '<p class="bl-plan-price">£' + fmt(p.price) + '<span>/ month</span>' + (p.pro4k ? '<em class="bl-4k">4K PRO</em>' : '') + '</p>' +
                         '<ul class="bl-plan-feats">' + feats.map(function(f) { var l = String(f).split('\n'); return '<li>' + esc(l[0]) + (l[1] ? '<span class="bl-feat-add' + (/^(Or |\()/.test(l[1]) ? '' : ' bl-feat-sub') + '">' + esc(l[1]) + '</span>' : '') + (l[2] ? '<span class="bl-feat-note">' + esc(l[2]) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
-                        (cur ? '<button type="button" class="cam-btn ghost" disabled>Plan</button>'
-                             : '<button type="button" class="cam-btn ' + (featured || curIdx < 0 && i === 0 ? 'primary' : 'ghost') + '" data-plan="' + esc(p.id) + '">' + (curIdx < 0 ? 'Choose ' + esc(tier) : i > curIdx ? 'Upgrade' : 'Switch') + '</button>') +
+                        (cur ? '' : '<button type="button" class="cam-btn primary" data-plan="' + esc(p.id) + '">Upgrade</button>') +
                     '</div>';
-                }).join('');
+                };
+                // No plan yet: the left card says so, beside the plan to start with
+                var none = '<div class="bl-plan current"><span class="bl-plan-badge">Your plan</span><p class="bl-plan-cat">Plan</p><p class="bl-plan-name">None yet</p>' +
+                    '<p class="bl-msg" style="margin-top:12px">Upgrade to start recording sets, cutting clips and keeping them in your cloud storage.</p></div>';
+                var cards = [curPlan ? card(curPlan, 'current') : none].concat(nextPlan ? [card(nextPlan, 'next')] : []);
+                document.getElementById('bl-offer').classList.toggle('solo', cards.length === 1);
+                document.getElementById('bl-offer').innerHTML = cards.join('');
                 document.querySelectorAll('[data-plan]').forEach(function(b) {
                     b.addEventListener('click', async function() {
                         var p = d.plansOffered.filter(function(x) { return x.id === b.dataset.plan; })[0];

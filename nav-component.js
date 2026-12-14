@@ -682,6 +682,18 @@ document.addEventListener("DOMContentLoaded", () => {
         var bar = main.querySelector(':scope > header, :scope > .la-topbar');
         if (bar) bar.insertAdjacentElement('afterend', el); else main.insertBefore(el, main.firstChild);
     }
+    // Video storage switched off (the green bar says so): the pages' own red "could not load" lines from it
+    // (402, "lack of payment") aren't shown as well, now or when they come in later
+    function _hideStorageErrors() {
+        var bad = /\b402\b|lack of payment|payment_required/i;
+        var sweep = function(root) {
+            var w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT), n, hide = [];
+            while ((n = w.nextNode())) if (bad.test(n.nodeValue)) { var el = n.parentElement; if (el && el.id !== 'la-setup' && !el.closest('#la-setup') && el.textContent.length < 400) hide.push(el); }
+            hide.forEach(function(el) { el.style.display = 'none'; });
+        };
+        sweep();
+        try { new MutationObserver(function(ms) { ms.forEach(function(m) { m.addedNodes.forEach(function(x) { if (x.nodeType === 1) sweep(x); else if (x.nodeType === 3 && x.parentElement) sweep(x.parentElement); }); if (m.type === 'characterData' && m.target.parentElement) sweep(m.target.parentElement); }); }).observe(document.body, { childList: true, subtree: true, characterData: true }); } catch (e) {}
+    }
     // An unpaid invoice pauses the account: a banner on every page with the way to pay
     (function _billingBanner() {
         var session = _getAdminSession();
@@ -694,11 +706,14 @@ document.addEventListener("DOMContentLoaded", () => {
                     if (mn && !document.getElementById('la-setup')) {
                         var sb = document.createElement('div');
                         sb.id = 'la-setup';
-                        sb.style.cssText = 'padding:12px 20px;background:#14532d;color:#fff;font:500 13px/1.4 Inter,system-ui,sans-serif;flex-shrink:0;z-index:45;';
+                        // Green while it's being set up; red when it's disabled (like the paused bar)
+                        sb.style.cssText = 'padding:12px 20px;background:' + (d.setupPending ? '#14532d' : '#7f1d1d') + ';color:#fff;font:500 13px/1.4 Inter,system-ui,sans-serif;flex-shrink:0;z-index:45;';
+                        if (!d.setupPending) sb.setAttribute('role', 'alert');
+                        if (d.storageOff) _hideStorageErrors();
                         sb.innerHTML = d.setupPending
                             ? '<b style="font-weight:700">Welcome to local / assets™.</b> We\'re setting up your private video storage. You can set up your Brand Kit now; uploads and recordings open as soon as it\'s ready, and we\'ll email you.'
                             // Its video storage switched off (api/_storage-check.js): said the same way, never naming the host
-                            : '<b style="font-weight:700">This account is disabled.</b> Its private video storage is switched off, so sessions, uploads, recordings and clips are stopped. Email info@local-assets.com to switch it on again.';
+                            : '<b style="font-weight:700">This account is disabled.</b> Sessions, uploads, recordings and clips are stopped. Email info@local-assets.com to switch it on again.';
                         _placeBanner(mn, sb);
                     }
                     return;
@@ -861,11 +876,11 @@ document.addEventListener("DOMContentLoaded", () => {
             btn.title = session.name || session.email || 'Account';
 
             if (session.picture) {
-                btn.innerHTML = '<img src="' + session.picture + '" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:2px solid transparent;transition:border-color .2s;" alt="" ' +
-                    'onmouseover="this.style.borderColor=\'var(--la-accent)\'" onmouseout="this.style.borderColor=\'transparent\'" ' +
-                    'onerror="this.parentElement.innerHTML=\'<span style=&quot;width:32px;height:32px;border-radius:50%;background:#27272a;display:inline-flex;align-items:center;justify-content:center;font-family:monospace;font-size:12px;font-weight:700;color:#fff;&quot;>' + (session.name || 'A').charAt(0).toUpperCase() + '</span>\'">';
+                btn.innerHTML = '<img src="' + session.picture + '" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1px solid var(--la-line,#27272a);box-sizing:border-box;transition:border-color .2s;" alt="" ' +
+                    'onmouseover="this.style.borderColor=\'var(--la-accent)\'" onmouseout="this.style.borderColor=\'var(--la-line,#27272a)\'" ' +
+                    'onerror="this.parentElement.innerHTML=\'<span style=&quot;width:32px;height:32px;border-radius:50%;background:#27272a;box-shadow:0 0 0 1px var(--la-line,#3f3f46);display:inline-flex;align-items:center;justify-content:center;font-family:monospace;font-size:12px;font-weight:700;color:#fff;&quot;>' + (session.name || 'A').charAt(0).toUpperCase() + '</span>\'">';
             } else {
-                btn.innerHTML = '<span style="width:32px;height:32px;border-radius:50%;background:#27272a;display:inline-flex;align-items:center;justify-content:center;font-family:monospace;font-size:12px;font-weight:700;color:#fff;">' + (session.name || 'A').charAt(0).toUpperCase() + '</span>';
+                btn.innerHTML = '<span style="width:32px;height:32px;border-radius:50%;background:#27272a;box-shadow:0 0 0 1px var(--la-line,#3f3f46);display:inline-flex;align-items:center;justify-content:center;font-family:monospace;font-size:12px;font-weight:700;color:#fff;">' + (session.name || 'A').charAt(0).toUpperCase() + '</span>';
             }
 
             btn.onclick = function(e) { e.stopPropagation(); _toggleAuthDrop(session, btn); };
