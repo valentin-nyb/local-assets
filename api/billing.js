@@ -8,6 +8,7 @@ import { eachClient } from './_each-client.js';
 import { getWebSessionAuth, getVenuesConfig, readRegistryRaw, saveRegistryEntry, sealSecret, freshVenues, isAdminVenue } from './_venues.js';
 import { venueAuth } from './_verticals.js';
 import { createCheckout } from './_checkout.js';
+import { storageLocked } from './_storage-check.js';
 import {
   readRates, readPlans, cleanPlans, readAssignments, assignKey, venueUsage, venueArtists, priceUsage,
   monthRange, stripeClient, invoiceVenue, venueEntries, DEFAULT_RATES, applyDetails, usageByDay, planForType, commitEndFor, OFFERED, readKit, cleanKit, accountTypeOf, sendInvoiceEmail, billingEmailFor, readDiscount, muxCost, MUX_PRICES, parseMuxReport, accountRatesKey, readRunning, cleanRunning, stripeFeesThisMonth, venueCustomer, stripeLive, readTestAccounts, TEST_ACCOUNTS_KEY, TRIAL_FEES, SITE_PLANS, readPlansRaw } from './_billing.js';
@@ -217,10 +218,10 @@ export default async function handler(req, res) {
   // Lightweight check for the banner on every page (the signed-in venue)
   if (req.method === 'GET' && req.query.status) {
     try {
-      const unpaid = await withRedis(redis => readUnpaid(redis, session.venueSlug));
-      const venue = unpaid.find(i => i.target === 'venue');
       const setupPending = getVenuesConfig()[session.venueSlug]?.status === 'pending';
-      return res.status(200).json({ setupPending, paused: !!venue, byAdmin: !!venue?.admin, payUrl: venue?.url || null, number: venue?.number || null, others: unpaid.filter(i => i.target !== 'venue').map(i => ({ target: i.target, number: i.number, url: i.url })) });
+      const [unpaid, storageOff] = await withRedis(redis => Promise.all([readUnpaid(redis, session.venueSlug), setupPending ? false : storageLocked(redis, session.muxAuth)]));
+      const venue = unpaid.find(i => i.target === 'venue');
+      return res.status(200).json({ setupPending, storageOff, paused: !!venue, byAdmin: !!venue?.admin, payUrl: venue?.url || null, number: venue?.number || null, others: unpaid.filter(i => i.target !== 'venue').map(i => ({ target: i.target, number: i.number, url: i.url })) });
     } catch (e) { return res.status(200).json({ paused: false }); }
   }
 

@@ -54,12 +54,16 @@ export function report(err, note = '', extra = {}) {
   try { waitUntil(sent); } catch {}
 }
 
+const LOCKED = /lack of payment|\b(Video storage|live streams|Mux error) 402\b/i;
 if (TOKEN && !console.error.laReported) {
   const original = console.error;
   console.error = function (...args) {
     original.apply(console, args);
     try {
       const err = args.find(a => a instanceof Error);
+      // An account whose video storage is locked by its host for an unpaid invoice: every page it opens fails the
+      // same way. The account shows it (the banner in nav-component.js, api/_storage-check.js); not an error to email.
+      if (LOCKED.test(format(...args))) return;
       report(err || format(...args), err ? format(...args.filter(a => a !== err)) : '');
     } catch {}
   };
