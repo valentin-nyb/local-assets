@@ -6,7 +6,8 @@ import { thumbnailPrefix, encodeThumbPassthrough } from './_thumbnails.js';
 import { redisClient } from './_redis.js';
 import { startVerticals, venueForAsset, startAudioOnly } from './_verticals.js';
 import crypto from 'crypto';
-import { freshVenues, registryWebhookSecrets, accountsOfWebhookSecret, artistOf, getVenuesConfig } from './_venues.js';
+import { freshVenues, registryWebhookSecrets, accountsOfWebhookSecret, artistOf, getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
+import { assetsChanged } from './_asset-cache.js';
 import { notifyClips, notifyEdit } from './_links.js';
 
 // Signature check: every event must be signed by one of our Mux environments' webhook secrets
@@ -245,6 +246,14 @@ export default async function handler(req, res) {
     let body;
     try { body = JSON.parse(raw.toString('utf8')); } catch { return res.status(400).send('Invalid JSON'); }
     const { type, data } = body;
+
+    // A video added, ready, changed or deleted in this storage: every screen's copy of its video list is out of date
+    // (signed with the shared secret, the storage isn't known: every account's)
+    if (/^video\.asset\./.test(String(type || ''))) {
+        const cfg = getVenuesConfig(), r = redisClient();
+        try { await r.connect(); const mine = accountsOfWebhookSecret(signedWith); for (const slug of (mine.length ? mine : Object.keys(cfg))) await assetsChanged(r, getMuxAuthForVenue({ slug, ...cfg[slug] })); }
+        catch (e) { console.warn('[Webhook] list version', e.message); } finally { await r.quit().catch(() => {}); }
+    }
 
     // ── ASSET READY ──────────────────────────────────────────────────
     if (type === 'video.asset.ready') {

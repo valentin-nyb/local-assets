@@ -1,6 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { getWebSessionAuth, getVenuesConfig, getMuxAuthForVenue, isAdminVenue, platformAdmins, artistOf, sameArtist, memberSees, findVenuesByEmail, venueChoicesTyped } from './_venues.js';
 import { listThumbnailAssets } from './_thumbnails.js';
+import { cachedAssets } from './_asset-cache.js';
 import crypto from 'crypto';
 
 // A set streamed outside a session (api/_camera-recording.js): kept 7 days, shown only in Camera Control
@@ -9,7 +10,9 @@ const unsaved = a => /\sUNSAVED RECORDING$/.test(artistOf(a));
 
 // Every asset in a Mux environment. The first page comes alone; if it's full, the next pages are fetched
 // four at a time instead of one after another.
-async function muxAllAssets(auth) {
+// Kept between requests until the storage changes (api/_asset-cache.js)
+const muxAllAssets = auth => cachedAssets(auth, () => muxAllAssetsNow(auth));
+async function muxAllAssetsNow(auth) {
   const page = async n => {
     const r = await fetch(`https://api.mux.com/video/v1/assets?limit=100&page=${n}`, { headers: { Authorization: auth }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) { const e = new Error('Video storage ' + r.status); e.status = r.status; e.body = await r.text().catch(() => ''); throw e; }

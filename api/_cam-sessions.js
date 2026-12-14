@@ -4,7 +4,7 @@
 // the times are logged per stream, and a recording that falls outside every session is deleted
 // (api/_camera-recording.js).
 
-const openKey = streamId => `cam_sess_open:${streamId}`;   // when the session on now started (ms)
+export const openKey = streamId => `cam_sess_open:${streamId}`;   // when the session on now started (ms)
 const logKey = streamId => `cam_sess:${streamId}`;         // past sessions: JSON { from, to }
 // Set once the stream is run this way; recordings from before that are kept as they were
 export const managedKey = streamId => `cam_sess_v1:${streamId}`;

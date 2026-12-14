@@ -3316,7 +3316,8 @@
             var vid = function() { return ios ? mp : mp.target; };   // the <video> inside Video.js's element
             var tryPlay = function() { var v = vid(); if (!v || !heroCanPlay()) { if (v && !v.paused) v.pause(); return; } v.muted = true; var p = v.play && v.play(); if (p && p.catch) p.catch(function() {}); };
             setTimeout(heroLoaded, 10000);
-            var watch = function() { var v = vid(); if (!v) { setTimeout(watch, 200); return; } v.addEventListener('playing', heroLoaded, { once: true }); v.addEventListener('loadedmetadata', tryPlay); v.addEventListener('canplay', function() { if (v.paused) tryPlay(); }); };
+            // The video may already be playing by the time it's found here: checked as well as listened for
+            var watch = function() { var v = vid(); if (!v) { setTimeout(watch, 200); return; } v.addEventListener('playing', heroLoaded, { once: true }); v.addEventListener('timeupdate', heroLoaded, { once: true }); if (!v.paused && v.readyState >= 2) heroLoaded(); v.addEventListener('loadedmetadata', tryPlay); v.addEventListener('canplay', function() { if (v.paused) tryPlay(); }); };
             watch();
             // The clip refused (a private video's token): the whole stream instead, from the same moment
             var fellBack = false;
@@ -4214,10 +4215,10 @@
 
         fetchRecentUploads();
         fetchNextEvent();
-        // An artist's dashboard shows the venue's contacts (set on the Contacts page), checked every few seconds
+        // An artist's dashboard shows the venue's contacts (set on the Contacts page): checked every 30 s and on coming back to the tab
         if (document.documentElement.classList.contains('la-member')) {
             fetchContacts();
-            setInterval(function() { if (!document.hidden) fetchContacts(); }, 5000);
+            setInterval(function() { if (!document.hidden) fetchContacts(); }, 30000);
             document.addEventListener('visibilitychange', function() { if (!document.hidden) fetchContacts(); });
         }
 

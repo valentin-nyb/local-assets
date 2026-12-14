@@ -2,6 +2,8 @@ import './_report.js';   // errors go to Rollbar
 import { bdel as del, canon } from './_brandstore.js';
 import { getWebSessionAuth } from './_venues.js';
 import { thumbnailPrefix } from './_thumbnails.js';
+import { redisClient } from './_redis.js';
+import { assetsChanged } from './_asset-cache.js';
 
 // Permanently deletes one file from Distribution History.
 //  - Mux assets: checked with the venue's own Mux token (another venue's asset returns 404),
@@ -48,6 +50,8 @@ export default async function handler(req, res) {
     });
     if (!r.ok && r.status !== 404) return res.status(502).json({ error: `Cloud Storage error (${r.status})` });
     console.log('[delete-asset]', session.email, session.venueSlug, id);
+    // Every screen's copy of the video list is out of date now (api/_asset-cache.js)
+    { const r2 = redisClient(); try { await r2.connect(); await assetsChanged(r2, session.muxAuth); } catch (e) { console.warn('[delete-asset] list version', e.message); } finally { await r2.quit().catch(() => {}); } }
     return res.status(200).json({ ok: true });
   } catch (e) {
     console.error('[delete-asset]', e.message);

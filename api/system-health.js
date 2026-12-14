@@ -4,7 +4,23 @@ import { getWebSessionAuth } from './_venues.js';
 import { listLiveStreams } from './_live.js';
 import { verticalsHealth } from './_verticals.js';
 import { djlinkOn, djStatusKey } from './_djlink.js';
-import { inSession, isManaged } from './_cam-sessions.js';
+import { managedKey, openKey } from './_cam-sessions.js';
+
+// Everything about the account's cameras besides the live list, in one read (the header asks every 5 s from every
+// open page, and the database charges per command): each camera's session state, an iPad or phone filming it,
+// and the Pro DJ Link status. rec: streamId → recorded now (not run in sessions, or in one now).
+export async function camState(redis, slug, cams, dj) {
+  const streams = cams.filter(c => c.streamId), n = streams.length;
+  const keys = [...streams.map(c => managedKey(c.streamId)), ...streams.map(c => openKey(c.streamId)), ...cams.map(c => `deck_here:${slug}:${c.id}`), ...(dj ? [djStatusKey(slug)] : [])];
+  const v = keys.length ? await redis.mGet(keys) : [];
+  const rec = {}, here = {};
+  let djPlayers = null;
+  streams.forEach((c, i) => { rec[c.streamId] = v[i] == null || v[n + i] != null; });
+  cams.forEach((c, i) => { try { const h = JSON.parse(v[2 * n + i] || 'null'); if (h && Date.now() - h.at < 30e3) here[c.id] = { device: h.device || '', state: h.state || '', at: h.at }; } catch {} });
+  // Pro DJ Link: the CDJs the venue relay saw on the DJ network (it reports every 30 s)
+  if (dj) { const d = JSON.parse(v[2 * n + cams.length] || 'null'); djPlayers = d && Date.now() - d.at < 90000 ? (d.players || []).length : 0; }
+  return { rec, here, djPlayers };
+}
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -26,22 +42,16 @@ export default async function handler(req, res) {
     const redis = redisClient();
     await redis.connect();
     // closed ones count as off; the same list Camera Control's screens share
-    const all = await listLiveStreams(session.muxAuth, { includeDisabled: true, redis }).catch(async e => { await redis.quit().catch(() => {}); throw e; });
+    // The live list (shared by the account's screens) and the cameras at the same time
+    const [all, camsRaw] = await Promise.all([listLiveStreams(session.muxAuth, { includeDisabled: true, redis }), redis.get(`cameras:${session.venueSlug}`).catch(() => null)])
+      .catch(async e => { await redis.quit().catch(() => {}); throw e; });
     let cams = [];
     const rec = {};   // streamId → in a session now (what's streamed outside one isn't recorded)
     const here = {};  // slot id → an iPad or phone filming or recording it now (Film here / Record here)
     try {
-      cams = JSON.parse(await redis.get(`cameras:${session.venueSlug}`) || '[]');
-      for (const c of cams) if (c.streamId) rec[c.streamId] = !(await isManaged(redis, c.streamId)) || await inSession(redis, c.streamId);
-      if (cams.length) {
-        const hs = await redis.mGet(cams.map(c => `deck_here:${session.venueSlug}:${c.id}`));
-        cams.forEach((c, i) => { try { const h = JSON.parse(hs[i] || 'null'); if (h && Date.now() - h.at < 30e3) here[c.id] = { device: h.device || '', state: h.state || '', at: h.at }; } catch {} });
-      }
-      // Pro DJ Link: the CDJs the venue relay saw on the DJ network (it reports every 30 s)
-      if (djlinkOn(session.venueSlug)) {
-        const dj = JSON.parse(await redis.get(djStatusKey(session.venueSlug)) || 'null');
-        djPlayers = dj && Date.now() - dj.at < 90000 ? (dj.players || []).length : 0;
-      }
+      cams = JSON.parse(camsRaw || '[]');
+      const st = await camState(redis, session.venueSlug, cams, djlinkOn(session.venueSlug));
+      Object.assign(rec, st.rec); Object.assign(here, st.here); if (st.djPlayers != null) djPlayers = st.djPlayers;
     } catch { cams = cams || []; } finally { await redis.quit().catch(() => {}); }
     const byId = new Map(cams.filter(c => c.streamId).map(c => [c.streamId, c]));
     // In Camera Control's order (CAM 01 first): the dashboard banner shows the first one live
