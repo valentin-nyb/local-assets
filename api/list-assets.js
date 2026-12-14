@@ -64,16 +64,29 @@ export default async function handler(req, res) {
 
   // Admin account: every client's Distribution History together, each asset marked with its account
   if (session?.email && platformAdmins().includes(session.email) && isAdminVenue(session.venue) && !req.headers['x-la-venue']) {
-    // Every client at once, each with its videos and thumbnails fetched together
-    const out = [];
     const clients = Object.entries(getVenuesConfig()).filter(([slug, cfg]) => !isAdminVenue({ slug, ...cfg }) && getMuxAuthForVenue({ slug, ...cfg }));
-    const lists = await Promise.all(clients.map(async ([slug, cfg]) => {
+    const clientList = async ([slug, cfg], quiet = true) => {
       const tag = a => ({ ...a, _venue: slug, _venueName: cfg.name || slug });
       try {
         const [videos, thumbs] = await Promise.all([muxAllAssets(getMuxAuthForVenue({ slug, ...cfg })), listThumbnailAssets(slug).catch(() => [])]);
         return videos.filter(a => !unsaved(a)).concat(thumbs).map(tag);
-      } catch (e) { console.error('[list-assets] admin view', slug, e.message); return []; }
-    }));
+      } catch (e) { console.error('[list-assets] admin view', slug, e.message); if (quiet) return []; throw e; }
+    };
+    // Every client in one answer grows past the 4.5 MB a response can be. The pages (nav-component.js) ask with
+    // ?split=1 for the clients, then for each client's list (?client=<slug>) a few at a time, and join them.
+    if (req.query?.client) {
+      const c = clients.find(([slug]) => slug === String(req.query.client));
+      if (!c) return res.status(404).json({ error: 'No such client' });
+      try { return res.status(200).json(await clientList(c, false)); }
+      catch (e) { return res.status(e.status || 502).json({ error: e.message }); }
+    }
+    if (req.query?.split) {
+      res.setHeader('X-LA-Split', '1');
+      return res.status(200).json({ split: clients.map(([slug, cfg]) => ({ slug, name: cfg.name || slug })) });
+    }
+    // Asked without ?split (an older page still open): every client at once, as before
+    const out = [];
+    const lists = await Promise.all(clients.map(c => clientList(c)));
     for (const l of lists) out.push(...l);
     // Isolation check: two clients whose keys reach the same Mux environment would see the same videos.
     // Logs a short fingerprint of each key (never the key) and any clients that share videos.

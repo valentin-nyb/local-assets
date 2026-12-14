@@ -1,4 +1,43 @@
 // Dropdown menus and date pickers in the site's style (la-select.js, la-datepick.js), on every page that has the nav
+// ── The admin's video list (all clients), a client at a time ── (la-split-list)
+// /api/list-assets for the local / assets admin is every client's videos. In one answer that grows past the 4.5 MB a
+// response can be, so it's asked for with ?split=1: the admin gets the clients back, then each client's list
+// (?client=<slug>) six at a time, joined here into the one list the pages expect. Everyone else's answer is untouched.
+(function () {
+    var orig = window.fetch;
+    if (!orig || orig._laSplit) return;
+    var wrapped = function (input, init) {
+        if (typeof input !== 'string') return orig.apply(window, arguments);
+        var u; try { u = new URL(input, location.href); } catch (_) { return orig.apply(window, arguments); }
+        if (u.origin !== location.origin || u.pathname !== '/api/list-assets' || u.searchParams.has('only') || u.searchParams.has('client') || u.searchParams.has('split')) return orig.apply(window, arguments);
+        u.searchParams.set('split', '1');
+        return orig.call(window, u.pathname + u.search, init).then(function (res) {
+            if (!res.ok || res.headers.get('X-LA-Split') !== '1') return res;
+            return res.json().then(function (d) {
+                var clients = (d && d.split) || [], lists = [], next = 0, failed = 0;
+                function worker() {
+                    if (next >= clients.length) return Promise.resolve();
+                    var n = next++;
+                    return orig.call(window, '/api/list-assets?client=' + encodeURIComponent(clients[n].slug) + '&t=' + Date.now(), init)
+                        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+                        .then(function (l) { lists[n] = Array.isArray(l) ? l : []; }, function () { failed++; lists[n] = []; })
+                        .then(worker);
+                }
+                var workers = [];
+                for (var i = 0; i < Math.min(6, clients.length); i++) workers.push(worker());
+                return Promise.all(workers).then(function () {
+                    if (failed) console.warn('[la] video lists of ' + failed + ' client(s) could not be read');
+                    var all = [];
+                    lists.forEach(function (l) { for (var j = 0; j < (l || []).length; j++) all.push(l[j]); });
+                    return new Response(JSON.stringify(all), { status: 200, headers: { 'Content-Type': 'application/json' } });
+                });
+            });
+        });
+    };
+    wrapped._laSplit = true;
+    window.fetch = wrapped;
+})();
+// ── end la-split-list ──
 // Faster page changes: hovering a sidebar link starts loading that page (and its data) in the background,
 // so it's usually ready when clicked (Chrome, Edge, Brave and the a™ app; other browsers just load normally)
 (function () {
