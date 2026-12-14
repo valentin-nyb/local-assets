@@ -326,7 +326,10 @@
         .deck-state::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
         .deck-state.on { color:var(--la-ok); border-color:color-mix(in srgb, var(--la-ok) 45%, transparent); }
         .deck-state.on::before { animation:camBlink 1.4s ease-in-out infinite; }
-        #deck-grid:empty::before { content:"No decks connected yet."; display:block; padding:22px; border:1px dashed var(--la-line); border-radius:14px; font-size:13px; color:var(--la-dim); text-align:center; }
+        #deck-grid.in-sessions:empty { display:block; }
+        #deck-grid.in-sessions:empty { display:block; }
+        #deck-grid.in-sessions:empty::before { content:"Each session's decks are shown with its cameras above."; display:block; padding:14px 0 0; font-size:13px; color:var(--la-dim); }
+        #deck-grid:not(.in-sessions):empty::before { content:"No decks connected yet."; display:block; padding:22px; border:1px dashed var(--la-line); border-radius:14px; font-size:13px; color:var(--la-dim); text-align:center; }
         .cam-howto { padding:14px 16px; border:1px solid color-mix(in srgb, var(--la-text) 16%, transparent); border-radius:8px; background:color-mix(in srgb, var(--la-text) 3%, transparent); }
         .cam-howto-t { margin:0 0 8px; font-size:14px; font-weight:600; color:var(--la-text); }
         details.cam-howto summary.cam-howto-t { margin:0; cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; }
@@ -713,6 +716,7 @@
         .cam-grid > .cam-group-h:not(:first-child) { margin-top:12px; padding-top:20px; border-top:1px solid var(--la-line-soft, var(--la-line)); }
         .cam-group-h .lbl { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.16em; color:var(--la-dim); }
         .cam-group-h .val { font-size:15px; font-weight:700; color:var(--la-text); text-transform:uppercase; }
+        .cam-group-h .cam-group-pri { height:32px; padding:0 14px; font-size:12px; }
         .cam-group-h .n { margin-left:auto; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--la-sub); }
         .ctl-full { border:1px solid var(--la-line); background:var(--la-surface); border-radius:20px; padding:24px; }
         .ctl-full.ctl-inline .ctl-grid { grid-template-columns:repeat(4, minmax(0,1fr)); }
@@ -989,7 +993,7 @@
             else camOsd('nosig', 'No signal', '0 cam');
         }
 
-        var _camsLoaded = false, _cams = [], _camKey = '', _calNow = null, _calSched = null;
+        var _camsLoaded = false, _cams = [], _camKey = '', _calNow = null, _calSched = null, _mcAllowed = false, _multiSess = false;
         // ── Venue calendar: who plays when ──
         function fmtTime(ms) { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); }
         function fmtDay(ms) { return new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' }); }
@@ -1163,26 +1167,36 @@
             }
             var nBy = {};   // CAM 01, 02… within each account (the admin sees every account's)
             var num = _cams.map(function(c) { if (c.kind === 'audio') return 0; var k = c._venue || ''; nBy[k] = (nBy[k] || 0) + 1; return nBy[k] - 1; });
-            // Divided by who is on stage now: the cameras and decks filming one set together, the next set's apart.
-            // One heading per artist (the ones with no artist set last); none while they're all on the same one.
+            // Divided by session (who is on stage now): each session's cameras and then its decks together, under one
+            // heading, so another session's cameras never sit between them. The ones with no artist set come last.
+            // All on one session (or none set): no headings, the cameras here and the decks in their own section below.
             var who = function(c) { return c.external ? '' : String(_calNow ? _calNow.artist : (c.artist || '')).trim(); };
-            var place = function(box, list) {
-                if (!box) return;
-                var groups = [], by = {};
-                list.forEach(function(c) { var a = who(c), k = (c._venue || '') + '|' + a.toUpperCase(); if (!by[k]) { by[k] = { artist: a, cams: [] }; groups.push(by[k]); } by[k].cams.push(c); });
-                groups.sort(function(x, y) { return (!x.artist) - (!y.artist); });
-                groups.forEach(function(g) {
-                    if (groups.length > 1) {
-                        var h = document.createElement('div');
-                        h.className = 'cam-group-h';
-                        h.innerHTML = '<span class="lbl">' + (g.artist ? 'ON STAGE' : 'NO ARTIST SET') + '</span>' + (g.artist ? '<span class="val">' + esc(g.artist) + '</span>' : '') + '<span class="n">' + g.cams.length + '</span>';
-                        box.appendChild(h);
-                    }
-                    g.cams.forEach(function(c) { box.appendChild(cameraCard(c, num[_cams.indexOf(c)])); });
-                });
-            };
-            place(grid, _cams.filter(function(c) { return c.kind !== 'audio'; }));
-            place(deck, _cams.filter(function(c) { return c.kind === 'audio'; }));
+            var groups = [], by = {};
+            _cams.forEach(function(c) { var a = who(c), k = (c._venue || '') + '|' + a.toUpperCase(); if (!by[k]) { by[k] = { artist: a, cams: [] }; groups.push(by[k]); } by[k].cams.push(c); });
+            groups.sort(function(x, y) { return (!x.artist) - (!y.artist); });
+            var card = function(c) { return cameraCard(c, num[_cams.indexOf(c)]); };
+            var isDeck = function(c) { return c.kind === 'audio'; };
+            _multiSess = groups.length >= 2;
+            var topPri = document.getElementById('rec-pri'); if (topPri && _multiSess) topPri.classList.add('hidden');   // one per session instead
+            if (groups.length < 2) {
+                _cams.forEach(function(c) { (isDeck(c) ? deck : grid) && (isDeck(c) ? deck : grid).appendChild(card(c)); });
+                if (deck) deck.classList.remove('in-sessions');
+                return;
+            }
+            groups.forEach(function(g) {
+                var h = document.createElement('div');
+                h.className = 'cam-group-h';
+                var nc = g.cams.filter(function(c) { return !isDeck(c); }).length, nd = g.cams.length - nc;
+                h.innerHTML = '<span class="lbl">' + (g.artist ? 'SESSION' : 'NO ARTIST SET') + '</span>' + (g.artist ? '<span class="val">' + esc(g.artist) + '</span>' : '') +
+                    '<span class="n">' + [nc ? nc + (nc > 1 ? ' cameras' : ' camera') : '', nd ? nd + (nd > 1 ? ' decks' : ' deck') : ''].filter(Boolean).join(' · ') + '</span>' +
+                    // Camera priority for this session's cameras only (auto edits, two or more cameras)
+                    (nc >= 2 ? '<button type="button" class="cam-btn ghost cam-group-pri"' + (_mcAllowed ? '' : ' hidden') + ' data-ids="' + esc(g.cams.filter(function(c) { return !isDeck(c); }).map(function(c) { return c.id; }).join(',')) + '">Priority</button>' : '');
+                h.querySelectorAll('.cam-group-pri').forEach(function(b) { b.addEventListener('click', function() { openCamPriority(b.dataset.ids.split(',')); }); });
+                grid.appendChild(h);
+                g.cams.filter(function(c) { return !isDeck(c); }).concat(g.cams.filter(isDeck)).forEach(function(c) { grid.appendChild(card(c)); });
+            });
+            // The decks are with their sessions above: this section keeps its Add and state
+            if (deck) deck.classList.toggle('in-sessions', _cams.some(isDeck));
         }
         var _adminVenuesData = [];
 
@@ -1892,9 +1906,11 @@
         }
 
         // ── Camera priority: the first camera is shown most in the auto edit, the last least ──
-        function openCamPriority() {
+        function openCamPriority(ids) {
             var own = _cams.filter(function(c) { return !c.external && c.kind !== 'audio'; });
+            if (ids) own = own.filter(function(c) { return ids.indexOf(c.id) >= 0; });   // one session's cameras
             var venue = own.length ? own[0]._venue : null;
+            var all = _cams.filter(function(c) { return !c.external && c.kind !== 'audio' && c._venue === venue; });
             var list = own.filter(function(c) { return c._venue === venue; });
             if (list.length < 2) { laAlert('Add a second camera first: the order decides which camera the auto edit shows most.'); return; }
             openCamDialog('Camera priority',
@@ -1936,7 +1952,9 @@
             document.getElementById('pri-save').addEventListener('click', async function() {
                 var btn = this; btn.disabled = true; btn.textContent = 'Saving…';
                 try {
-                    await camApi({ action: 'reorder', venue: venue || undefined, ids: list.map(function(c) { return c.id; }) });
+                    // This session's cameras take its order in the places they had; the other sessions' stay where they are
+                    var q = list.slice(), order = all.map(function(c) { return list.indexOf(c) >= 0 ? q.shift() : c; });
+                    await camApi({ action: 'reorder', venue: venue || undefined, ids: order.map(function(c) { return c.id; }) });
                     closeCamDialog(); laToast('Camera priority saved'); _camKey = ''; loadCameras();
                 } catch (x) { document.getElementById('pri-error').textContent = x.message || String(x); btn.disabled = false; btn.textContent = 'Save'; }
             });
@@ -2091,7 +2109,10 @@
                 // Camera priority sits in Record a session, for accounts with auto edits and two or more cameras;
                 // below it, one bar per session ready for an auto edit
                 var own = _cams.filter(function(c) { return !c.external && c.kind !== 'audio'; });
-                var pri = document.getElementById('rec-pri'); if (pri) pri.classList.toggle('hidden', !(d.allowed && own.length >= 2));
+                _mcAllowed = !!d.allowed;
+                // One Priority for all while every camera films the same session; one per session when they're split
+                var pri = document.getElementById('rec-pri'); if (pri) pri.classList.toggle('hidden', !(d.allowed && own.length >= 2) || _multiSess);
+                document.querySelectorAll('.cam-group-pri').forEach(function(b) { b.hidden = !_mcAllowed; });
                 // A finished edit leaves this list: it's the session's long form in Upload Asset from then on
                 var html = (d.sessions || []).filter(function(g) {
                     var j = g.job, busy = j && (j.status === 'queued' || j.status === 'running');
