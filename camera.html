@@ -779,6 +779,17 @@
 
         <div class="flex-1 w-full overflow-y-auto no-scrollbar">
             <div class="la-page cam-page">
+                <!-- A session recording now (Create a session), until Stop and save: first on the page, above Cameras -->
+                <div id="rec-bar" class="rec-bar idle hidden" role="status">
+                    <span class="rec-dot"></span>
+                    <div class="rec-text"><b id="rec-title">Record a session</b><span id="rec-meta">Any time, without the calendar</span></div>
+                    <button type="button" class="cam-btn ghost rec-see" onclick="openLiveSession()">View</button>
+                    <!-- Which cameras the auto edit shows most: for accounts with auto edits and two or more cameras -->
+                    <button type="button" class="cam-btn ghost hidden" id="rec-pri" onclick="openCamPriority()">Priority</button>
+                    <button type="button" class="cam-btn primary rec-stop rec-endset" onclick="stopCalendarSet(this)">Stop</button>
+                    <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Session</button>
+                    <button type="button" class="cam-btn primary rec-stop" id="rec-stop">Stop</button>
+                </div>
                 <div class="cam-toolbar">
                     <div class="min-w-0"><div class="deck-title"><h2 class="deck-h" id="cam-page-title">CAMERAS</h2><span class="deck-state" id="cal-page-state"></span></div><p class="deck-sub" id="cam-page-sub">Each camera records every set, straight to your cloud storage.</p></div>
                     <script>if (CAL_VIEW) { document.getElementById('cam-page-title').textContent = 'CALENDAR'; document.getElementById('cam-page-sub').textContent = 'Each event is a set: the cameras record it for the DJ on stage.'; }</script>
@@ -792,17 +803,6 @@
                 <div id="cam-relay" class="cam-relay hidden"><span class="cam-relay-dot"></span><span id="cam-relay-text">Remote control</span><button type="button" class="cam-link" onclick="openRelaySetup()">Set up</button></div>
                 <div id="cam-djlink" class="cam-relay hidden" title="Live Tracklist: the tracks played on the venue's decks, picked up by a™ on the venue's Mac. Each recorded set shows its tracklist."><span class="cam-relay-dot"></span><span id="cam-djlink-text">Live Tracklist</span></div>
                 <ol id="cam-djlink-recent" class="cam-djl-recent" hidden></ol>
-                <!-- A session recording now (Create a session), until Stop and save -->
-                <div id="rec-bar" class="rec-bar idle hidden" role="status">
-                    <span class="rec-dot"></span>
-                    <div class="rec-text"><b id="rec-title">Record a session</b><span id="rec-meta">Any time, without the calendar</span></div>
-                    <button type="button" class="cam-btn ghost rec-see" onclick="openLiveSession()">View</button>
-                    <!-- Which cameras the auto edit shows most: for accounts with auto edits and two or more cameras -->
-                    <button type="button" class="cam-btn ghost hidden" id="rec-pri" onclick="openCamPriority()">Priority</button>
-                    <button type="button" class="cam-btn primary rec-stop rec-endset" onclick="stopCalendarSet(this)">Stop</button>
-                    <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Session</button>
-                    <button type="button" class="cam-btn primary rec-stop" id="rec-stop">Stop</button>
-                </div>
                 <!-- Auto edit: a session filmed by two or more cameras, cut into one set from every angle -->
                 <div id="mc-box" class="mc-box"></div>
                 <!-- Sets streamed while no session was running: kept 7 days here only, to save under who played -->

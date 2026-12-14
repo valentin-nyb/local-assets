@@ -4,6 +4,8 @@ import { getWebSessionAuth, memberSees, platformAdmins, labelUploads } from './_
 import { nameResolver } from './_names.js';
 import { venueAuth, startAudioOnly, listAllAssets } from './_verticals.js';
 import { UNSAVED_KEY } from './_camera-recording.js';
+import { moveThumbnails } from './_thumbnails.js';
+import { thumbsChangedNow } from './_asset-cache.js';
 
 // Editable session details (name, venue and record label) for Distribution History.
 // Stored per account in Redis hash session_meta:<venueSlug>, keyed "ARTIST|YYYY-MM-DD".
@@ -112,13 +114,16 @@ export default async function handler(req, res) {
           body: JSON.stringify({ passthrough }), signal: AbortSignal.timeout(15000) });
         if (!r.ok && r.status !== 404) return res.status(502).json({ error: 'Cloud Storage error (' + r.status + '): moved ' + moves.indexOf(moves.find(m => m[0] === a)) + ' of ' + moves.length });
       }
+      // Its thumbnails too (files named by the artist): left behind, they outlived the session when it was deleted
+      const thumbs = await moveThumbnails(slug, artist, date, to).catch(e => { console.error('[session-meta] thumbnails', e.message); return 0; });
+      if (thumbs) await thumbsChangedNow(slug);
       // The session's details go with it, unless the other session already has its own
       await withRedis(async r => {
         const from = await r.hGet(key, `${artist}|${date}`), there = await r.hGet(key, `${to}|${date}`);
         if (from && !there) await r.hSet(key, `${to}|${date}`, from);
         if (from) await r.hDel(key, `${artist}|${date}`);
       });
-      console.log('[session-meta] session moved', slug, artist, date, '→', to, moves.length, 'recordings');
+      console.log('[session-meta] session moved', slug, artist, date, '→', to, moves.length, 'recordings,', thumbs, 'thumbnails');
       return res.status(200).json({ ok: true, moved: moves.length, artist: to });
     }
     if (req.method === 'GET') {

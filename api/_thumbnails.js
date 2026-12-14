@@ -1,4 +1,4 @@
-import { blist as list } from './_brandstore.js';
+import { blist as list, bcopy as copy, bdel as del } from './_brandstore.js';
 import { cachedThumbs } from './_asset-cache.js';
 
 // Uploaded marketing thumbnails live in Vercel Blob as plain PNG/JPEG files:
@@ -20,6 +20,31 @@ function decodeThumbPassthrough(pathname, prefix) {
 
 // Returns the venue's thumbnails shaped like Mux assets, so the dashboard's
 // passthrough/date matching works on them unchanged.
+// A session's thumbnails go with it when it's put under another artist (Who played, api/session-meta.js
+// moveArtist). They're files named by the artist, not videos, so moving the recordings left them under the old
+// name: the session then deleted without them, and they stayed in storage. Returns how many moved.
+export async function moveThumbnails(venueSlug, artist, date, to) {
+  const prefix = thumbnailPrefix(venueSlug), from = String(artist).toUpperCase().trim() + ' // THUMB';
+  const moved = [];
+  let cursor;
+  do {
+    const page = await list({ prefix, cursor, limit: 1000 });
+    for (const b of page.blobs) {
+      const tag = decodeThumbPassthrough(b.pathname, prefix) || '';
+      if (!tag.toUpperCase().startsWith(from)) continue;
+      const d = (tag.match(/D:(\d{4}-\d{2}-\d{2})/) || [])[1] || new Date(b.uploadedAt).toISOString().slice(0, 10);
+      if (d !== date) continue;
+      const rest = b.pathname.slice(prefix.length).split('__').slice(1).join('__');
+      const path = prefix + encodeThumbPassthrough(to + tag.slice(artist.length)) + '__' + rest;
+      await copy(b.url, path, { access: 'public', addRandomSuffix: false, allowOverwrite: true });
+      moved.push(b.url);
+    }
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  if (moved.length) await del(moved);   // only after every copy is made
+  return moved.length;
+}
+
 export function listThumbnailAssets(venueSlug) {
   return cachedThumbs(venueSlug, () => listThumbnailAssetsNow(venueSlug));
 }
