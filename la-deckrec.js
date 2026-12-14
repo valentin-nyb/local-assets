@@ -334,7 +334,7 @@
         if (st.follow || st.seg) {
             if (!bar) { bar = document.createElement('div'); bar.className = 'dr-bar'; document.body.appendChild(bar); bar.addEventListener('click', function(e) { if (e.target.closest('[data-dr-open]')) open(st.slot); if (e.target.closest('[data-dr-stop]')) disarm(); }); }
             bar.innerHTML = '<span class="dr-dot' + (st.seg ? '' : ' idle') + '"></span><b>' + (st.seg ? 'Recording ' + (st.ownChosen ? 'from the microphone' : 'decks') + ' · ' + esc(st.seg.artist || 'No artist') + ' · ' + fmtLen(st.seg.frames, st.rate) : 'Decks ready on this ' + deviceName() + ' · records with each session') + '</b>' +
-                '<button type="button" data-dr-open>Open</button><button type="button" data-dr-stop>' + (st.seg ? 'Stop' : 'Turn off') + '</button>';
+                '<button type="button" data-dr-open>Open</button><button type="button" data-dr-stop>' + (st.seg ? 'Stop' : 'Off') + '</button>';
         } else if (bar) { bar.remove(); bar = null; }
         var body = document.getElementById('dr-body');
         if (!body) return;
@@ -345,14 +345,14 @@
             var el = body.querySelector('[data-dr-state]');
             if (el) el.innerHTML = st.seg ? 'Recording <b>' + esc(st.seg.artist || 'No artist') + '</b> from <b>' + esc(st.label || 'the input') + '</b> · ' + fmtLen(st.seg.frames, st.rate) : st.follow ? 'On: recording starts with <b>Create a session</b> (tick this Decks audio, with the camera)' + (cal.connected ? ' and with every set in the calendar. ' + when : '.') : 'Turn it on to record with Create a session' + (cal.connected ? ' and every set in the calendar. ' + when : ', or press Record now.');
             var btns = body.querySelector('[data-dr-btns]');
-            if (btns) btns.innerHTML = !st.stream ? '' : st.seg ? '<button type="button" class="cam-btn" data-dr="stop">Stop and upload</button>'
-                : '<button type="button" class="cam-btn primary" data-dr="' + (st.follow ? 'unfollow' : 'follow') + '">' + (st.follow ? 'Turn off' : 'Turn on') + '</button>' +
-                  (typeof window.openSession === 'function' ? '<button type="button" class="cam-btn" data-dr="session">Create a session</button>' : '');
+            if (btns) btns.innerHTML = !st.stream ? '' : st.seg ? '<button type="button" class="cam-btn" data-dr="stop">Stop</button>'
+                : '<button type="button" class="cam-btn primary" data-dr="' + (st.follow ? 'unfollow' : 'follow') + '">' + (st.follow ? 'Off' : 'On') + '</button>' +
+                  (typeof window.openSession === 'function' ? '<button type="button" class="cam-btn" data-dr="session">Session</button>' : '');
             var list = body.querySelector('[data-dr-list]');
             if (list) list.innerHTML = waiting.length ? waiting.map(function(s) {
                 var what = s.state === 'uploading' ? 'Uploading ' + (s.progress || 0) + '%' : s.state === 'kept' ? '<span class="dr-err">' + esc(s.error || '') + '</span>' : s.state === 'failed' ? '<span class="dr-err">Not uploaded: ' + esc(s.error || '') + '</span>' : s.state === 'recording' ? 'Stopped before the end (kept here)' : 'Waiting to upload';
                 return '<div class="dr-item"><span><b>' + esc(s.artist || 'No artist') + '</b> · ' + esc(s.date) + ' · ' + fmtLen(s.frames || 0, s.rate || 48000) + '</span><span>' + what + '</span></div>';
-            }).join('') + (waiting.some(function(s) { return s.state !== 'uploading'; }) ? '<button type="button" class="cam-btn" data-dr="upload">Upload now</button>' : '') : '';
+            }).join('') + (waiting.some(function(s) { return s.state !== 'uploading'; }) ? '<button type="button" class="cam-btn" data-dr="upload">Upload</button>' : '') : '';
             var msg = body.querySelector('[data-dr-msg]'); if (msg) msg.innerHTML = lastMsg;
         });
     }
@@ -401,7 +401,7 @@
                 warn.innerHTML = ext.length ? '' : '<div class="dr-item" style="display:block;margin-top:10px;line-height:1.55"><b class="dr-err">This device doesn\u2019t see the decks yet: only its own microphone.</b><br>' +
                     'Connect the mixer as a sound input, then press Look again:<br>\u2022 <b>USB:</b> the mixer\u2019s USB, if it works as a USB sound card without a driver on this device, or a USB audio interface with the mixer\u2019s <b>Rec Out</b> or <b>Booth Out</b> in its line inputs (through a powered USB-C hub if it needs power).<br>' +
                     '\u2022 <b>Audio jack:</b> the headphone jack only takes a microphone plug (4 rings, TRRS): use a line-to-mic TRRS cable or an iRig-type adapter from the mixer\u2019s Rec or Booth Out. A plain stereo cable isn\u2019t heard as an input.' +
-                    '<br><button type="button" class="cam-btn" data-dr="rescan" style="margin-top:10px">Look again</button></div>';
+                    '<br><button type="button" class="cam-btn" data-dr="rescan" style="margin-top:10px">Rescan</button></div>';
                 if (!pick) { if (!st.seg) closeInput(); render(); return; }
                 return (st.stream && st.deviceId === pick.deviceId ? Promise.resolve() : openInput(pick.deviceId)).then(meter).then(render);
             }).catch(function(e) { status('Could not open the sound input: ' + (e && e.message || e) + '. Allow the microphone for this site and try again.', true); });

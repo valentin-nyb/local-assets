@@ -32,12 +32,12 @@
     <link rel="manifest" href="/favicon/site.webmanifest?v=3">
     
     <link rel="stylesheet" href="/styles/tailwind.css">
-    <link rel="stylesheet" href="/styles/theme.css?v=56">
+    <link rel="stylesheet" href="/styles/theme.css?v=57">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
-    <script src="/la-dialogs.js?v=11"></script>
+    <script src="/la-dialogs.js?v=12"></script>
     <script src="/la-media.js?v=5"></script>
-    <script src="/nav-component.js?v=117"></script>
+    <script src="/nav-component.js?v=118"></script>
     <style>
         /* Standardized sidebar styles used by the JS component */
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -209,7 +209,7 @@
                     </label>
                     <div class="ing-foot">
                         <div class="ing-progress" id="ing-progress" hidden><i id="ing-bar"></i></div>
-                        <button id="upload-btn" class="ing-btn" type="button">Upload session</button>
+                        <button id="upload-btn" class="ing-btn" type="button">Upload</button>
                     </div>
                     <p id="pipeline-status" class="hidden ing-status"></p>
                 </section>                  <div id="preview-container" class="hidden border-b border-zinc-800 pb-12">                     <h2 id="vault-dj-title" class="text-3xl font-black italic mb-6"></h2>                     <div id="active-asset-display" class="max-w-4xl mx-auto"></div>                 </div>                  <div class="space-y-4">                     <h3 class="text-[10px] font-mono text-zinc-600 uppercase tracking-[0.3em] border-b border-zinc-800 pb-2">Vault History</h3>                     <div id="cloud-list"></div>                 </div>             </div>         </div>     
@@ -411,7 +411,7 @@
             const venue = vSel === '__new' ? document.getElementById('ingest-venue-new').value.trim() : vSel;
             const lSel = _orgType === 'label' || _labelAs ? '' : document.getElementById('ingest-label').value;
             const label = _labelAs ? _labelAs.name : lSel === '__new' ? document.getElementById('ingest-label-new').value.trim() : lSel;
-            if (_labelAs && !(_labelAs.artists || []).length) { uploadBtn.disabled = false; uploadBtn.textContent = 'Upload session'; return alert('No artists on ' + _labelAs.name + ' yet: they\'re added to it in the Brand Kit.'); }
+            if (_labelAs && !(_labelAs.artists || []).length) { uploadBtn.disabled = false; uploadBtn.textContent = 'Upload'; return alert('No artists on ' + _labelAs.name + ' yet: they\'re added to it in the Brand Kit.'); }
             if (title || venue || label) laFetch('/api/session-meta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ artist, date: dateVal, title, venue, label }) }).catch(() => {});
             const ownerKey = (prefix, n) => prefix + n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
             const addOwner = (prefix, n) => { const key = ownerKey(prefix, n); if (key !== prefix) laFetch('/api/brand', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'setOwnerName', owner: key, name: n }) }).catch(() => {}); };
@@ -461,7 +461,7 @@
                         triggerPipeline(data.id, artist);
                     } else {
                         alert('Upload failed: HTTP ' + xhr.status);
-                        uploadBtn.textContent = 'Upload session';
+                        uploadBtn.textContent = 'Upload';
                         uploadBtn.disabled = false;
                     }
                 };
@@ -671,7 +671,7 @@
         const m = document.createElement('div');
         m.className = 'vs-backdrop';
         m.innerHTML = '<div class="vs-panel" role="dialog" aria-modal="true"><p class="vs-title">Multi-camera edit</p><p class="vs-sub">' + e(artist) + ' · ' + e(date) + '</p><div id="mc-body"><p class="mc-note">Checking the session…</p></div>' +
-            '<div class="vs-actions"><button type="button" class="vs-btn ghost" data-cancel>Close</button><button type="button" class="vs-btn primary" id="mc-start" hidden>Make the edit</button></div></div>';
+            '<div class="vs-actions"><button type="button" class="vs-btn ghost" data-cancel>Close</button><button type="button" class="vs-btn primary" id="mc-start" hidden>Edit</button></div></div>';
         document.body.appendChild(m);
         let timer = null;
         const close = () => { clearTimeout(timer); m.remove(); };
@@ -705,7 +705,7 @@
             }
             body.innerHTML = html;
             start.hidden = !!(j && !['done', 'failed'].includes(j.status)) || d.cameras.length < 2;
-            start.textContent = j && j.status === 'done' ? 'Make it again' : 'Make the edit';
+            start.textContent = j && j.status === 'done' ? 'Redo' : 'Edit';
             clearTimeout(timer);
             timer = setTimeout(refresh, j && ['queued', 'running'].includes(j.status) ? 8000 : 30000);
         };

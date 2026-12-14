@@ -248,7 +248,7 @@ export default async function handler(req, res) {
       // …or the DJ mixer's sound ("audio"): its recordings become each session's HQ AUDIO
       const kind    = ['other', 'audio'].includes(body.kind) ? body.kind : 'obsbot';
       const ip      = kind === 'obsbot' ? clean(body.ip, 70) : '';
-      const model   = kind === 'audio' ? 'Decks audio' : kind === 'other' ? (clean(body.model, 40) || 'Own camera') : 'OBSBOT Tail 2';
+      const model   = kind === 'audio' ? 'Decks audio' : kind === 'other' ? (clean(body.model, 40) || 'Own camera') : 'PTZ NDI';
       if (!name) return res.status(400).json({ error: 'Give the camera a name' });
       if (!validHost(ip)) return res.status(400).json({ error: 'Camera address should look like 192.168.1.50' });
 

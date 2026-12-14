@@ -34,18 +34,18 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=56">
+    <link rel="stylesheet" href="styles/theme.css?v=57">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
-    <script src="/la-dialogs.js?v=11"></script>
+    <script src="/la-dialogs.js?v=12"></script>
     <script src="/la-media.js?v=5"></script>
     <script src="/la-djframe.js?v=4"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=117"></script>
-    <script src="la-deckrec.js?v=13"></script>
-    <script src="la-camrec.js?v=7"></script>
+    <script src="nav-component.js?v=118"></script>
+    <script src="la-deckrec.js?v=14"></script>
+    <script src="la-camrec.js?v=8"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -114,6 +114,7 @@
         /* The same box as the one every other page shows beside the bell (nav-component.js #la-osd): 36px tall,
            9px corners, 10px before the bell (the header's gap is 16px) */
         .cam-osd-box { height:36px; box-sizing:border-box; padding:0 12px; border-radius:9px; margin-right:-6px; }
+        html:not(.dark) .cam-osd-box { background:var(--la-bg) !important; border-color:var(--la-line) !important; box-shadow:none !important; }
         .cam-osd { display:inline-flex; align-items:center; gap:8px; font-family:'JetBrains Mono',monospace; font-size:10px; line-height:1; letter-spacing:.18em; text-transform:uppercase; white-space:nowrap; }
         .cam-osd b { font-weight:700; color:var(--la-text); }
         .cam-osd-tally { width:8px; height:8px; border-radius:2px; background:#71717a; flex-shrink:0; }
@@ -137,6 +138,7 @@
         .cam-btn { display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px; border-radius:10px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; border:1px solid transparent; text-decoration:none; transition:opacity .15s, border-color .15s, background .15s; }
         .cam-btn iconify-icon { font-size:16px; }
         .cam-btn.primary { background:var(--la-accent); color:var(--la-accent-ink); }
+        html body .cam-btn.primary.cam-btn-white:not(:hover) { color:#fff; }   /* Add cameras in Billing: white words on the accent */
         .cam-btn.ghost { background:transparent; color:var(--la-text); border-color:var(--la-line); }
         .cam-btn:disabled { opacity:.5; cursor:default; }
         @media (hover:hover) { .cam-btn.primary:hover { opacity:.85; } .cam-btn.ghost:hover { border-color:var(--la-sub); } }
@@ -786,12 +788,12 @@
                 <div id="rec-bar" class="rec-bar idle hidden" role="status">
                     <span class="rec-dot"></span>
                     <div class="rec-text"><b id="rec-title">Record a session</b><span id="rec-meta">Any time, without the calendar</span></div>
-                    <button type="button" class="cam-btn ghost rec-see" onclick="openLiveSession()">See session</button>
+                    <button type="button" class="cam-btn ghost rec-see" onclick="openLiveSession()">View</button>
                     <!-- Which cameras the auto edit shows most: for accounts with auto edits and two or more cameras -->
-                    <button type="button" class="cam-btn ghost hidden" id="rec-pri" onclick="openCamPriority()">Camera priority</button>
-                    <button type="button" class="cam-btn primary rec-stop rec-endset" onclick="stopCalendarSet(this)">Stop set</button>
-                    <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Create a session</button>
-                    <button type="button" class="cam-btn primary rec-stop" id="rec-stop">Stop and save</button>
+                    <button type="button" class="cam-btn ghost hidden" id="rec-pri" onclick="openCamPriority()">Priority</button>
+                    <button type="button" class="cam-btn primary rec-stop rec-endset" onclick="stopCalendarSet(this)">Stop</button>
+                    <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Session</button>
+                    <button type="button" class="cam-btn primary rec-stop" id="rec-stop">Stop</button>
                 </div>
                 <!-- Auto edit: a session filmed by two or more cameras, cut into one set from every angle -->
                 <div id="mc-box" class="mc-box"></div>
@@ -802,7 +804,7 @@
                 <section id="deck-section" class="deck-section">
                     <div class="deck-head">
                         <div class="min-w-0"><div class="deck-title"><h3 class="deck-h">DECKS AUDIO</h3><span class="deck-state" id="deck-state"></span></div><p class="deck-sub">The mixer's sound becomes each set's HQ audio.</p></div>
-                        <button type="button" class="cam-btn ghost" id="deck-add" onclick="openCamForm(null, 'audio')">Add decks audio</button>
+                        <button type="button" class="cam-btn ghost" id="deck-add" onclick="openCamForm(null, 'audio')">Add</button>
                     </div>
                     <div id="deck-grid" class="cam-grid"></div>
                 </section>
@@ -822,7 +824,7 @@
                         <h2 class="ci-title">Record every set. Get the clips automatically.</h2>
                         <p class="ci-text">Each OBSBOT Tail 2 streams over the venue's Wi-Fi or network straight to your Cloud Storage. When the set ends, the recording is in Distribution History as a session for the artist on stage, with vertical clips ready for social media.</p>
                         <div class="ci-actions">
-                            <a class="cam-btn primary" href="/billing?add=camera">Add cameras in Billing</a>
+                            <a class="cam-btn primary cam-btn-white" href="/billing?add=camera">Billing</a>
                         </div>
                         <p class="ci-note">Setup and integration included with every camera ordered from us.</p>
                     </div>
@@ -1775,7 +1777,7 @@
                 : c.status === 'missing' ? '<span class="cam-pill warn">STREAM MISSING</span>'
                 : '<span class="cam-pill">OFFLINE</span>';
             var chips = c._venueName ? '<span class="cam-chip acct">' + esc(c._venueName) + '</span>' : '';
-            if (c.model && c.kind !== 'audio') chips += '<span class="cam-chip">' + esc(c.model) + '</span>';
+            if (c.model && c.kind !== 'audio') chips += '<span class="cam-chip">' + esc(c.kind === 'obsbot' || c.model === 'OBSBOT Tail 2' ? 'PTZ NDI' : c.model) + '</span>';   // a PTZ camera is named by what it is
             if (c.ndiName) chips += '<span class="cam-chip ndi" title="NDI source name">NDI · ' + esc(c.ndiName) + '</span>';
             if (here && here.input) chips += '<span class="cam-chip ndi" title="The ' + (c.kind === 'audio' ? 'decks input' : 'camera') + ' on the ' + esc(here.device || 'device') + '">' + esc(here.device || '') + ' · ' + esc(here.input) + '</span>';
             if (c.ip) chips += '<span class="cam-chip">' + esc(c.ip) + '</span>';
@@ -1786,7 +1788,7 @@
             // Decks into this iPad or computer (USB or the audio jack): recorded here (la-deckrec.js); a™ on a Mac links them in This Mac
             if (!c.external && c.kind === 'audio' && window.laDeckRec && !(window.laApp && window.laApp.mac)) actions += '<button type="button" class="cam-link" data-act="here">Record here</button>';
             // This iPad's or phone's own camera films as this camera (la-camrec.js); a™ on a Mac links cameras in This Mac
-            if (!c.external && c.kind !== 'audio' && window.laCamRec && !(window.laApp && window.laApp.mac)) actions += '<button type="button" class="cam-link" data-act="film">' + (window.laCamRec.linked(c.id) ? 'Camera on this device' : 'Film here') + '</button>';
+            if (!c.external && c.kind !== 'audio' && window.laCamRec && !(window.laApp && window.laApp.mac)) actions += '<button type="button" class="cam-link" data-act="film">' + (window.laCamRec.linked(c.id) ? 'Linked' : 'Film') + '</button>';
             if (!c.external) {
                 actions += '<button type="button" class="cam-link" data-act="setup">Stream URL &amp; key</button>';
                 actions += '<button type="button" class="cam-link" data-act="edit">Edit</button>';
@@ -1802,7 +1804,7 @@
                     '<span style="min-width:0"><span class="lbl">ON STAGE</span><span class="val' + (_calNow || c.artist ? '' : ' empty') + '">' + esc(_calNow ? _calNow.artist : (c.artist || 'Set the artist')) + '</span></span>' +
                     '<span class="go">' + (c.kind === 'audio' ? 'Saved as HQ audio' : _calNow ? 'From calendar' : c.autoClips === false ? 'Recording only' : 'Recording + clips') + '</span></button>' +
                     (_calSched && c.followCalendar !== false ? '<div class="cam-sched' + (_calSched.open && isLive && !c.ended ? ' on' : '') + '"><span>' + (_calSched.open && c.ended ? esc(_calSched.currentArtist || 'This set') + ' was stopped early · nothing is recorded until the next set' : _calSched.open ? (isLive ?'Recording ' : 'Waiting for the camera · ') + esc(_calSched.currentArtist || 'this set') + ' · stops ' + fmtTime(_calSched.closesAt) : _calSched.opensAt ? 'Starts ' + fmtDay(_calSched.opensAt) + ' ' + fmtTime(_calSched.opensAt) + (_calSched.nextArtist ? ' · ' + esc(_calSched.nextArtist) : '') : 'No sets coming up in the calendar') + '</span>' + '<span class="lbl">' + (_calSched.open ? 'Calendar' : 'Records then') + '</span>' + '</div>' : '') +
-                    (c.recording === false && c.status !== 'missing' ? '<div class="cam-recoff"><span>Recording is off for this camera</span><button type="button" data-act="rec">Turn on</button></div>' : '') +
+                    (c.recording === false && c.status !== 'missing' ? '<div class="cam-recoff"><span>Recording is off for this camera</span><button type="button" data-act="rec">On</button></div>' : '') +
                     // What reaches the recording itself (api/_stream-health.js), not what's drawn here
                     (function(h) {
                         if (!c.inSession || !h || !h.problem || !h.since || Date.now() - h.at > 5 * 60e3 || Date.now() - h.since < 60e3) return '';
@@ -1874,7 +1876,7 @@
                 '<div class="pri-list" id="pri-list"></div>' +
                 '<p id="pri-error" class="cam-form-error" style="margin-top:8px"></p>' +
                 '<div class="cam-form-actions" style="margin-top:20px"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Cancel</button>' +
-                '<button type="button" class="cam-btn primary" id="pri-save">Save order</button></div>');
+                '<button type="button" class="cam-btn primary" id="pri-save">Save</button></div>');
             var box = document.getElementById('pri-list');
             var share = ['Shown most', 'Shown often', 'Shown sometimes', 'Shown least'];
             function paintPri() {
@@ -1910,7 +1912,7 @@
                 try {
                     await camApi({ action: 'reorder', venue: venue || undefined, ids: list.map(function(c) { return c.id; }) });
                     closeCamDialog(); laToast('Camera priority saved'); _camKey = ''; loadCameras();
-                } catch (x) { document.getElementById('pri-error').textContent = x.message || String(x); btn.disabled = false; btn.textContent = 'Save order'; }
+                } catch (x) { document.getElementById('pri-error').textContent = x.message || String(x); btn.disabled = false; btn.textContent = 'Save'; }
             });
         }
 
@@ -1943,7 +1945,7 @@
                 '<p class="cam-dialog-note" style="margin:0">' + (anyLinked ? 'a™ starts sending from this Mac straight away.' : 'Start streaming from each camera and the mixer, then press Stop and save when the set ends.') + '</p>' +
                 '<p id="ses-error" class="cam-form-error"></p>' +
                 '<div class="cam-form-actions"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Cancel</button>' +
-                '<button type="submit" class="cam-btn primary">Start recording</button></div>' +
+                '<button type="submit" class="cam-btn primary">Record</button></div>' +
                 '</form>');
             var form = document.getElementById('ses-form');
             setupPicks(form);
@@ -1966,7 +1968,7 @@
                     closeCamDialog();
                     laToast(rn && rn.warning ? 'Recording. ' + rn.warning : 'Recording. Press Stop and save when the set ends.');
                     _camKey = ''; loadCameras();
-                } catch (x) { err.textContent = x.message || String(x); btn.disabled = false; btn.textContent = 'Start recording'; }
+                } catch (x) { err.textContent = x.message || String(x); btn.disabled = false; btn.textContent = 'Record'; }
             });
         }
         // See session: what the calendar is recording now — the set, the slots and the artist's brand assets
@@ -1993,7 +1995,7 @@
                 '<div class="ls-row"><span>Vertical clips</span><small>' + (slots.some(function(c) { return c.kind !== 'audio' && c.autoClips !== false; }) ? 'Made automatically' : 'Off') + '</small></div>' +
                 '<div class="ls-row"><span>Watermark</span><small id="ls-wm">…</small></div></div>' +
                 '<div class="ls-sec"><div id="ls-brand"><la-spin topic="stage"></la-spin></div></div>' +
-                '<div class="cam-form-actions" style="margin-top:20px"><a class="cam-btn ghost" href="/brand">Open Brand Kit</a><button type="button" class="cam-btn primary rec-stop" onclick="stopCalendarSet(this)">Stop set</button></div>');
+                '<div class="cam-form-actions" style="margin-top:20px"><a class="cam-btn ghost" href="/brand">Open</a><button type="button" class="cam-btn primary rec-stop" onclick="stopCalendarSet(this)">Stop</button></div>');
             try {
                 var hdr = {};
                 var res = await Promise.all([
@@ -2039,7 +2041,7 @@
             var artist = (_calNow && _calNow.artist) || (_calSched && _calSched.currentArtist) || 'this set';
             var ids = _cams.filter(function(c) { return !c.external && c.followCalendar !== false; }).map(function(c) { return c.id; });
             if (!ids.length) return;
-            if (!(await laConfirm({ title: 'Stop ' + artist + ' now?', message: 'The recording ends now and is saved to Distribution History. The cameras start again at the next set in the calendar.', confirmText: 'Stop set', danger: true }))) return;
+            if (!(await laConfirm({ title: 'Stop ' + artist + ' now?', message: 'The recording ends now and is saved to Distribution History. The cameras start again at the next set in the calendar.', confirmText: 'Stop', danger: true }))) return;
             btn.disabled = true; btn.textContent = 'Stopping…';
             try {
                 await camApi({ action: 'stopRecording', ids: ids, endSet: true });
@@ -2047,7 +2049,7 @@
                 laToast(artist + ' stopped. The session appears in Distribution History in a few minutes.');
                 _camKey = ''; await loadCameras();
             } catch (x) { laAlert('Could not stop: ' + (x.message || x), { tone: 'error' }); }
-            btn.disabled = false; btn.textContent = 'Stop set';
+            btn.disabled = false; btn.textContent = 'Stop';
         }
         function macLinked() { return (_mac && _mac.links) || {}; }
 
@@ -2083,7 +2085,7 @@
         function openAutoEdit(artist, date) {
             var timer = null, q = '?artist=' + encodeURIComponent(artist) + '&date=' + encodeURIComponent(date);
             openCamDialog('Auto edit · ' + artist, '<div id="mc-body"><p class="cam-dialog-note">Checking the session…</p></div>' +
-                '<div class="cam-form-actions" style="margin-top:20px"><button type="button" class="cam-btn primary" id="mc-start" hidden>Create auto edit</button></div>');
+                '<div class="cam-form-actions" style="margin-top:20px"><button type="button" class="cam-btn primary" id="mc-start" hidden>Auto-edit</button></div>');
             var mins = function(s) { return Math.round(s / 60) + ' min'; };
             function show(d) {
                 var body = document.getElementById('mc-body'), start = document.getElementById('mc-start');
@@ -2117,7 +2119,7 @@
                 var ready = !!(d.edit || (j && j.status === 'done')), busy = !!(j && ['queued', 'running'].indexOf(j.status) >= 0);
                 // Watch the finished edit before confirming it (opens in a new tab)
                 if (d.edit && d.edit.pid) {
-                    body.insertAdjacentHTML('beforeend', '<button type="button" class="cam-btn primary" id="mc-watch" style="margin-top:12px;margin-right:8px">Watch the edit</button>');
+                    body.insertAdjacentHTML('beforeend', '<button type="button" class="cam-btn primary" id="mc-watch" style="margin-top:12px;margin-right:8px">Watch</button>');
                     document.getElementById('mc-watch').onclick = function() { window.open('/player.html?v=' + encodeURIComponent(d.edit.pid) + '&title=' + encodeURIComponent(artist + ' ' + date + ' Edited 4K'), '_blank'); };
                 } else if (d.editPending) {
                     body.insertAdjacentHTML('beforeend', '<p class="cam-dialog-note" style="margin-top:8px">You can watch it here as soon as it\u2019s processed.</p>');
@@ -2125,12 +2127,12 @@
                 if (ready && !busy && d.edit && !d.edit.accepted) {
                     start.hidden = false; start.textContent = 'Confirm edit'; start.onclick = accept;
                     if (d.cameras.length >= 2) {
-                        body.insertAdjacentHTML('beforeend', '<button type="button" class="cam-btn ghost" id="mc-again" style="margin-top:12px">Make it again</button>');
+                        body.insertAdjacentHTML('beforeend', '<button type="button" class="cam-btn ghost" id="mc-again" style="margin-top:12px">Redo</button>');
                         document.getElementById('mc-again').onclick = begin;
                     }
                 } else {
                     start.hidden = busy || d.cameras.length < 2 || !!(d.edit && d.edit.accepted);
-                    start.textContent = ready ? 'Make it again' : 'Create auto edit';
+                    start.textContent = ready ? 'Redo' : 'Auto-edit';
                     start.onclick = begin;
                 }
                 if (d.edit && d.edit.accepted) body.insertAdjacentHTML('beforeend', '<p class="cam-dialog-note" style="margin-top:8px">Confirmed: it\u2019s this session\u2019s long form in Upload Asset.</p>');
@@ -2201,14 +2203,14 @@
             var mins = since ? Math.max(0, Math.floor((Date.now() - since) / 60000)) : 0;
             if (!(await laConfirm({ title: 'Stop recording' + (rec[0] && rec[0].artist ? ' ' + rec[0].artist : '') + '?',
                 message: (since ? mins + ' min recorded so far. ' : '') + 'The session is saved to Distribution History. The cameras stay live but nothing more is recorded until you create a session again.',
-                confirmText: 'Stop and save', danger: true }))) return;
+                confirmText: 'Stop', danger: true }))) return;
             b.disabled = true; b.textContent = 'Saving…';
             try {
                 await camApi({ action: 'stopRecording', ids: ids });
                 laToast('Saved. The session appears in Distribution History in a few minutes.');
                 _camKey = ''; await loadCameras();
             } catch (x) { laAlert('Could not stop: ' + (x.message || x), { tone: 'error' }); }
-            b.disabled = false; b.textContent = 'Stop and save';
+            b.disabled = false; b.textContent = 'Stop';
         });
 
         // ── This Mac (a™ app only): devices plugged into this computer, each streamed to a slot ──
@@ -2710,7 +2712,7 @@
                     var cmd = 'mkdir -p ~/la-relay && curl -fsSL https://local-assets.com/relay/la-camera-relay.mjs -o ~/la-relay/la-camera-relay.mjs && curl -fsSL https://local-assets.com/relay/la-multicam.mjs -o ~/la-relay/la-multicam.mjs && curl -fsSL https://local-assets.com/relay/la-djlink.mjs -o ~/la-relay/la-djlink.mjs && { [ -x /opt/homebrew/bin/ffmpeg ] || [ -x /usr/local/bin/ffmpeg ] || command -v ffmpeg >/dev/null || (command -v brew >/dev/null && brew install ffmpeg) || echo "For multi-camera edits install Homebrew (brew.sh), then run: brew install ffmpeg"; } ; cat > ~/Library/LaunchAgents/com.local-assets.relay.plist <<EOF\n' +
                         '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>Label</key><string>com.local-assets.relay</string><key>ProgramArguments</key><array><string>$(which node)</string><string>$HOME/la-relay/la-camera-relay.mjs</string></array><key>EnvironmentVariables</key><dict><key>LA_RELAY_KEY</key><string>' + d.key + '</string></dict><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>StandardOutPath</key><string>$HOME/la-relay/relay.log</string><key>StandardErrorPath</key><string>$HOME/la-relay/relay.log</string></dict></plist>\n' +
                         'EOF\nlaunchctl unload ~/Library/LaunchAgents/com.local-assets.relay.plist 2>/dev/null; launchctl load ~/Library/LaunchAgents/com.local-assets.relay.plist';
-                    document.getElementById('rl-key').innerHTML = '<p class="rl-label">Paste into Terminal on the venue computer. The key is shown only once.</p><pre class="rl-cmd" id="rl-cmd"></pre><button type="button" class="cam-btn ghost" id="rl-copy">Copy command</button>';
+                    document.getElementById('rl-key').innerHTML = '<p class="rl-label">Paste into Terminal on the venue computer. The key is shown only once.</p><pre class="rl-cmd" id="rl-cmd"></pre><button type="button" class="cam-btn ghost" id="rl-copy">Copy</button>';
                     document.getElementById('rl-cmd').textContent = cmd;
                     document.getElementById('rl-copy').addEventListener('click', function() { var t = this; laCopy(cmd, t).then(function(ok) { if (ok) t.textContent = 'Copied'; }); });
                     b.textContent = 'Make a new relay key';
@@ -3023,14 +3025,19 @@
             openCamDialog(deckForm ? (c ? 'Edit decks audio' : 'Add decks audio') : (c ? 'Edit camera' : 'Add camera'),
                 '<form id="cam-form" class="cam-form">' +
                 // Adding: cameras or decks have their own button. Editing: any slot can change type
-                '<div class="cam-kind three" role="radiogroup" aria-label="Type"' + (deckForm && !c ? ' hidden' : '') + '>' +
-                    '<label><input type="radio" name="kind" value="obsbot"' + (!deckForm && (!c || c.kind !== 'other') ? ' checked' : '') + '><span>OBSBOT Tail 2<small>Steer it from here</small></span></label>' +
-                    '<label><input type="radio" name="kind" value="other"' + (c && c.kind === 'other' ? ' checked' : '') + '><span>Other camera<small>Phone, DJI, Sony</small></span></label>' +
+                // Adding: PTZ NDI, Phone, Other camera, then this device's own camera (in a browser) or a camera
+                // plugged into this Mac (in the a™ app). Editing: any slot can change type, decks audio included
+                '<div class="cam-kind" role="radiogroup" aria-label="Type"' + (deckForm && !c ? ' hidden' : '') + '>' +
+                    '<label><input type="radio" name="kind" value="obsbot"' + (!deckForm && (!c || c.kind !== 'other') ? ' checked' : '') + '><span>PTZ NDI<small>Steer it from here</small></span></label>' +
+                    '<label><input type="radio" name="kind" value="phone"' + (c && c.kind === 'other' && c.model === 'Phone' ? ' checked' : '') + '><span>Phone<small>iPhone or Android</small></span></label>' +
+                    '<label><input type="radio" name="kind" value="other"' + (c && c.kind === 'other' && c.model !== 'Phone' ? ' checked' : '') + '><span>Other camera<small>DJI, Sony, OBS</small></span></label>' +
                     '<label' + (c ? '' : ' hidden') + '><input type="radio" name="kind" value="audio"' + (deckForm ? ' checked' : '') + '><span>Decks audio<small>The mixer\'s sound</small></span></label>' +
-                    // A camera plugged into this computer: USB, an HDMI capture card, a tethered camera, an iPhone
-                    '<label' + (c ? ' hidden' : '') + '><input type="radio" name="kind" value="mac"><span>On this Mac<small>USB, HDMI, iPhone</small></span></label>' +
+                    // This iPad, phone or computer's own camera (Film here): in a browser, not in the a™ app
+                    '<label' + (c || inApp || !window.laCamRec ? ' hidden' : '') + '><input type="radio" name="kind" value="here"><span>This device<small>Its own camera</small></span></label>' +
+                    // A camera plugged into this computer: USB, an HDMI capture card, a tethered camera, an iPhone (a™ for Mac)
+                    '<label' + (c || !inApp ? ' hidden' : '') + '><input type="radio" name="kind" value="mac"><span>On this Mac<small>USB, HDMI, iPhone</small></span></label>' +
                 '</div>' +
-                '<label class="cam-other-only">Which camera<select name="model">' + ['DJI', 'Sony Alpha', 'Phone', 'OBS', 'Other camera with RTMP'].map(function(m) { return '<option' + (c && (c.model === m || m === 'DJI' && c.model === 'DJI Osmo') ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
+                '<label class="cam-other-only">Which camera<select name="model">' + ['DJI', 'Sony Alpha', 'OBS', 'Other camera with RTMP'].map(function(m) { return '<option' + (c && (c.model === m || m === 'DJI' && c.model === 'DJI Osmo') ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
                 '<label>Name<input name="name" maxlength="40" required placeholder="Main floor" value="' + esc(c && c.name) + '"></label>' +
                 '<label class="cam-obsbot-only">IP address<input name="ip" maxlength="70" placeholder="192.168.1.50" value="' + esc(c && c.ip) + '"><small>Optional. Lets you steer it from Control.</small></label>' +
                 '<label class="cam-check cam-not-audio"><input type="checkbox" name="main"' + (c && (c.main || (!_cams.some(function(x) { return x.main; }) && _cams.filter(function(x) { return !x.external && x.kind !== 'audio'; })[0] === c)) ? ' checked' : '') + '><span>Main camera<small>Its recording is each session\u2019s 4K long form.</small></span></label>' +
@@ -3056,7 +3063,7 @@
                     '<li><b>Plug it into something that streams:</b> a computer with OBS (free), a phone with a USB audio adapter and Larix (audio only), or a streaming box like an ATEM Mini Pro.</li>' +
                     '<li><b>Send it here.</b> After you add it, Stream setup gives the address and a QR code to scan with the phone.</li>' +
                     '</ol>' +
-                    '<div class="cam-howto-get"><a class="cam-btn ghost" href="https://obsproject.com/download" target="_blank" rel="noopener">Get OBS (free)</a><span>For a Mac or PC at the decks. After adding, Stream setup gives you a ready OBS profile.</span></div>' +
+                    '<div class="cam-howto-get"><a class="cam-btn ghost" href="https://obsproject.com/download" target="_blank" rel="noopener">OBS</a><span>For a Mac or PC at the decks. After adding, Stream setup gives you a ready OBS profile.</span></div>' +
                     '<p class="cam-howto-n">Each set\'s sound is saved as the session\'s HQ AUDIO, cut at the calendar times. Clips, the multi-camera edit and SoundCloud use it.</p>' +
                 '</div>' +
                 // On this Mac (the a™ app): the camera and sound plugged into this computer, streamed by the app
@@ -3066,7 +3073,7 @@
                   : '<p class="cam-mac-only cam-dialog-note" style="margin:0">Open Camera Control in the a™ app for Mac to use a camera plugged into this computer. The app finds it by itself and records it on the calendar, with no OBS.</p>') +
                 '<p id="cam-form-error" class="cam-form-error"></p>' +
                 '<div class="cam-form-actions"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Cancel</button>' +
-                '<button type="submit" class="cam-btn primary">' + (c ? 'Save' : 'Add camera') + '</button></div>' +
+                '<button type="submit" class="cam-btn primary">' + (c ? 'Save' : 'Add') + '</button></div>' +
                 '</form>');
             var form = document.getElementById('cam-form');
             var syncKind = function(e) {
@@ -3076,7 +3083,7 @@
                 form.querySelectorAll('.cam-not-audio').forEach(function(el) { el.hidden = k === 'audio'; });
                 form.querySelectorAll('.cam-mac-only').forEach(function(el) { el.hidden = k !== 'mac'; });
                 var sb = form.querySelector('[type=submit]'); if (sb && !c) sb.disabled = k === 'mac' && !inApp;
-                var sub = form.querySelector('[type=submit]'); if (sub && !c) sub.textContent = k === 'audio' ? 'Add decks audio' : 'Add camera';
+                var sub = form.querySelector('[type=submit]'); if (sub && !c) sub.textContent = k === 'audio' ? 'Add' : 'Add';
                 if (e && !c && k === 'audio' && !form.name.value) form.name.value = 'Decks';
             };
             form.querySelectorAll('[name=kind]').forEach(function(r) { r.addEventListener('change', syncKind); });
@@ -3112,7 +3119,7 @@
                 if (k === 'mac' && !macVid) return stop('Choose the camera plugged into this Mac.');
                 if (k === 'obsbot' && form.sleepBetween.checked && !form.ip.value.trim()) { form.querySelector('.cam-more').open = true; return stop('Sleep between sets needs the camera\u2019s IP address.'); }
                 var added = null;
-                camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: k === 'mac' ? 'other' : k, model: k === 'mac' ? 'This Mac' : form.model.value, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked, main: k === 'audio' ? false : form.main.checked })
+                camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: ['mac', 'phone', 'here'].indexOf(k) >= 0 ? 'other' : k, model: k === 'mac' ? 'This Mac' : k === 'phone' ? 'Phone' : k === 'here' ? 'This device' : form.model.value, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked, main: k === 'audio' ? false : form.main.checked })
                     .then(async function(d) {
                         if (!c) added = d.camera || {};
                         // On this Mac, or the decks' mixer on this Mac: linked straight away, the app streams it
@@ -3125,6 +3132,7 @@
                         if (d.joined != null) laToast(d.camera.name + ' joined the session' + (d.joined ? ' (' + d.joined + ')' : '') + ': it records from now on, as another angle.');
                         if (c || linkKind) { closeCamDialog(); if (linkKind && d.joined == null) laToast(d.camera.name + ' is linked to this Mac. It records with the calendar, or press Create a session.'); }
                         else if (k === 'audio' && form.hereRec && form.hereRec.checked && window.laDeckRec) window.laDeckRec.open(d.camera);
+                        else if (k === 'here' && window.laCamRec) { closeCamDialog(); window.laCamRec.open(d.camera); }   // films from this device straight away
                         else openStreamSetup(d.camera);
                     })
                     .catch(function(err) {
@@ -3154,7 +3162,7 @@
                 var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + ' (OBS profile).zip';
                 document.body.appendChild(a); a.click(); a.remove(); setTimeout(function() { URL.revokeObjectURL(a.href); }, 5000);
             }).catch(function() { laAlert('Could not make the OBS profile. Use the Server and Stream key below instead.'); })
-              .then(function() { btn.disabled = false; btn.textContent = 'Download OBS profile'; });
+              .then(function() { btn.disabled = false; btn.textContent = 'Download'; });
         }
         function loadZip() {
             if (window.JSZip) return Promise.resolve(window.JSZip);
@@ -3198,7 +3206,7 @@
                     // The steps for a camera plugged into the venue Mac, streamed by the a™ app (downloaded first when this isn't it)
                     var inMacApp = !!(window.laApp && window.laApp.mac);
                     var viaMac = function(what, plug) { return [plug].concat(inMacApp ? [] : ['Install <b>a™ for Mac</b> on that Mac and sign in.'], ['In a™, open <b>Camera Control</b>: under <b>THIS MAC</b>, choose ' + what + ' as the camera for <b>' + esc(c.name) + '</b>.', 'That\'s it: a™ streams it by itself during every set, as long as the Mac is on.']); };
-                    var macBtn = inMacApp ? '' : '<div class="cam-guide-btns"><a class="cam-btn ghost" href="/download" target="_blank" rel="noopener">Download a™ for Mac</a></div>';
+                    var macBtn = inMacApp ? '' : '<div class="cam-guide-btns"><a class="cam-btn ghost" href="/download" target="_blank" rel="noopener">Download</a></div>';
                     document.getElementById('cam-dialog-body').innerHTML = keyBox +
                         '<p class="cam-dialog-text">Choose your camera. Once it streams here, it records with the calendar, saves each set for the DJ and makes the clips.</p>' +
                         '<div class="cam-guides cam-guides-first">' +
@@ -3212,7 +3220,7 @@
                                 '<ol class="cam-qr-steps"><li>Scan this code with the phone\'s camera and tap the link.</li><li>Tap <b>Copy the address</b>.</li><li>In DJI Mimo: <b>Live</b> → <b>RTMP</b>, paste it and go live.</li></ol></div></div>')) +
                         how('Sony Alpha', viaMac('the camera', 'Plug the camera into the Mac by USB (it works as a webcam), or by HDMI with a capture adapter.').concat(['<b>Newer models</b> can also stream on their own through Sony\'s Creators\' App: paste the <b>full address</b> there instead.']), macBtn + fullRow) +
                         how('A phone', ['Install <b>Larix Broadcaster</b> (free, iPhone and Android).', onPhone ? 'Tap <b>Open in Larix</b> below.' : 'Point the phone\'s camera at the code below and tap the link.', 'For the shortest delay: Settings → Video → <b>Keyframe frequency 1 s</b>.', 'Turn the phone sideways and press record.'],
-                            '<div class="cam-qr"><div id="cam-qr-code" class="cam-qr-code"></div>' + (onPhone ? '<a class="cam-btn primary" href="' + esc(larix) + '">Open in Larix</a>' : '<p class="cam-dialog-note" style="margin:0">Scan it with the phone\'s camera.</p>') + '</div>' + fullRow) +
+                            '<div class="cam-qr"><div id="cam-qr-code" class="cam-qr-code"></div>' + (onPhone ? '<a class="cam-btn primary" href="' + esc(larix) + '">Larix</a>' : '<p class="cam-dialog-note" style="margin:0">Scan it with the phone\'s camera.</p>') + '</div>' + fullRow) +
                         how('Any other camera', ['Look for <b>RTMP</b>, <b>custom stream</b> or <b>live streaming</b> in its settings or app.', 'Paste the <b>full address</b>, or the <b>Server</b> and <b>Stream key</b> if it has two boxes.', 'No RTMP? Plug it into the venue Mac and let the <b>a™</b> app stream it, as for the Sony Alpha.'],
                             fullRow + row('Server', d.rtmpsUrl) + row('Server (if RTMPS isn\'t supported)', d.rtmpUrl) + row('Stream key', d.streamKey, true) + (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '')) +
                         '</div><p class="cam-dialog-note">Pan, tilt, zoom and AI tracking from Camera Control are for OBSBOT cameras; everything else works the same.</p>' +
@@ -3221,13 +3229,13 @@
                 document.getElementById('cam-dialog-body').innerHTML = keyBox +
                     (other ? '<div class="cam-qr"><div id="cam-qr-code" class="cam-qr-code"></div><div><p class="cam-qr-title">Set up the phone in one tap</p>' +
                         '<ol class="cam-qr-steps"><li>Install <b>Larix Broadcaster</b> (free) on the phone.</li><li>' + (onPhone ? 'Tap <b>Open in Larix</b> below.' : 'Point the phone\'s camera at this code and tap the link.') + '</li><li>Turn the phone sideways and press record.</li></ol>' +
-                        (onPhone ? '<a class="cam-btn primary" href="' + esc(larix) + '">Open in Larix</a>' : '') + '</div></div>' : '') +
+                        (onPhone ? '<a class="cam-btn primary" href="' + esc(larix) + '">Larix</a>' : '') + '</div></div>' : '') +
                     '<p class="cam-dialog-text">' + (obs ? 'In OBS: Settings → Stream → Service <b>Custom</b>, paste the Stream URL and key above, then press <b>Start Streaming</b> before the first set. Or import the ready profile below. Use a different camera from any linked in a™ on the same Mac: one camera can\'t feed two apps.' : other ? 'Send the camera\'s video to these addresses. Then it records with the calendar, saves each set for the DJ and makes the clips, like any camera.' : 'Paste these into the camera\'s RTMP live-streaming settings, or into OBS (Settings → Stream → Custom) on the venue computer that receives this camera over NDI.') + '</p>' +
                     // OBS (the venue Mac): a ready-made profile to import, with the address, key and settings
                     '<div class="cam-obs"><p class="cam-qr-title">' + (c.kind === 'audio' ? 'Stream the decks from a computer' : 'Stream from a computer (OBS)') + '</p>' +
                         '<ol class="cam-obs-steps">' +
-                        '<li><span>Install OBS, free, Mac and Windows.</span><a class="cam-btn ghost" href="https://obsproject.com/download" target="_blank" rel="noopener">Get OBS (free)</a></li>' +
-                        '<li><span>Download our ready profile: address, key and settings included.</span><button type="button" class="cam-btn ghost" id="cam-obs-dl">Download OBS profile</button></li>' +
+                        '<li><span>Install OBS, free, Mac and Windows.</span><a class="cam-btn ghost" href="https://obsproject.com/download" target="_blank" rel="noopener">OBS</a></li>' +
+                        '<li><span>Download our ready profile: address, key and settings included.</span><button type="button" class="cam-btn ghost" id="cam-obs-dl">Download</button></li>' +
                         '<li><span>Unzip it. In OBS: <b>Profile → Import</b>, pick the folder, choose it in the <b>Profile</b> menu, add ' + (c.kind === 'audio' ? 'an <b>Audio Input Capture</b> with the mixer' : 'your camera as a <b>Video Capture Device</b>') + ' and press <b>Start Streaming</b>.</span></li>' +
                         '</ol></div>' +
                     // The address and key are at the top (keyBox); only the alternatives here

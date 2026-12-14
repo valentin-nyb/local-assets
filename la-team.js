@@ -182,7 +182,7 @@
                     row('Paid plans', '5 seats', 'Included') +
                     row('Extra seats', '£' + _d.seatPrice + '<small> / month</small>', 'Each, on any paid plan') +
                 '</div>' +
-                '<div class="cam-form-actions" style="margin-top:20px"><button type="button" class="cam-btn ghost" data-close>Not now</button><a class="cam-btn primary" href="/billing">View plans</a></div>');
+                '<div class="cam-form-actions" style="margin-top:20px"><button type="button" class="cam-btn ghost" data-close>Later</button><a class="cam-btn primary" href="/billing">View plans</a></div>');
             return;
         }
         var n = s.extra, min = Math.max(0, s.used - s.included);

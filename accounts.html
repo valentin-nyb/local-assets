@@ -33,12 +33,12 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=56">
+    <link rel="stylesheet" href="styles/theme.css?v=57">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
-    <script src="/la-dialogs.js?v=11"></script>
+    <script src="/la-dialogs.js?v=12"></script>
     <script src="/la-media.js?v=5"></script>
-    <script src="nav-component.js?v=117"></script>
+    <script src="nav-component.js?v=118"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -178,7 +178,7 @@
                     <details class="ac-on-recent"><summary>Seen recently <span id="ac-on-rn"></span></summary><div id="ac-on-recent" class="ac-on-list"></div></details></section>
                 <section class="ac-on" id="ac-req" hidden><p class="ac-on-h"><span class="ac-on-dot"></span>Invite requests <b id="ac-req-n"></b></p><div id="ac-req-list" class="ac-on-list"></div>
                     <details class="ac-on-recent" id="ac-req-old" hidden><summary>Answered <span id="ac-req-on"></span></summary><div id="ac-req-done" class="ac-on-list"></div></details></section>
-                <div class="ac-tools"><input id="ac-q" type="search" placeholder="Search accounts" aria-label="Search accounts"><span class="ac-sub" id="ac-count" style="margin:0"></span><button type="button" class="cam-btn primary" id="ac-new" style="margin-left:auto">New account</button></div>
+                <div class="ac-tools"><input id="ac-q" type="search" placeholder="Search accounts" aria-label="Search accounts"><span class="ac-sub" id="ac-count" style="margin:0"></span><button type="button" class="cam-btn primary" id="ac-new" style="margin-left:auto">New</button></div>
                 <div class="ac-list" id="ac-list"><la-spin topic="accounts"></la-spin></div>
                 <!-- Video protection: each account's Mux storage can sign its videos (signed playback) -->
                 <details class="ac-on-recent" id="ac-prot" style="margin-top:22px"><summary>Video protection</summary>
@@ -186,13 +186,13 @@
                     <div class="vp-block">
                         <h4>Videos, account by account</h4>
                         <p><b>Check accounts</b> lists every account and whether it's protected. For each one: <b>Prepare</b> first (viewers notice nothing), then <b>Protect</b>. If something stops playing, <b>Undo</b> puts it back as it was.</p>
-                        <div class="vp-row"><button type="button" class="cam-btn ghost" id="ac-prot-check">Check accounts</button></div>
+                        <div class="vp-row"><button type="button" class="cam-btn ghost" id="ac-prot-check">Check</button></div>
                         <div id="ac-prot-list"></div>
                     </div>
                     <div class="vp-block">
                         <h4>Brand Kit files</h4>
                         <p>Logos, fonts, photos and videos in Brand Kits are kept in <b>public storage</b> now: anyone with a file's link can open it. <b>Copy to private storage</b> puts a copy of each in private storage, where only signed-in people can open them. It runs in batches of up to 4 minutes and can be run again; files already copied are skipped.</p>
-                        <div class="vp-row"><button type="button" class="cam-btn ghost" id="ac-prot-brand">Copy to private storage</button><span class="vp-msg" id="ac-prot-brand-msg"></span></div>
+                        <div class="vp-row"><button type="button" class="cam-btn ghost" id="ac-prot-brand">Migrate</button><span class="vp-msg" id="ac-prot-brand-msg"></span></div>
                         <p class="vp-msg" id="ac-prot-brand-next" style="margin-top:10px" hidden></p>
                     </div></details>
                 <!-- The emails clients get, as examples -->
@@ -250,8 +250,8 @@
                     return '<div class="vp-acct" data-row>'
                         + '<div class="vp-head"><span class="vp-name">' + esc(names[a.slug] || a.slug) + '</span>' + pill + '</div>'
                         + '<div class="vp-steps">'
-                        + '<div class="vp-step"><small>1 · Prepare</small><span>Gives every video a private link beside its public one. Viewers notice nothing.</span><button type="button" class="cam-btn ghost" data-sw="add" data-slug="' + sl + '">Prepare videos</button></div>'
-                        + '<div class="vp-step"><small>2 · Protect</small><span>The red button if something leaks: turns the public links off and ends every shared link, so the videos only play on local-assets.com.</span><button type="button" class="cam-btn primary" data-sw="lock" data-slug="' + sl + '">Protect videos</button></div>'
+                        + '<div class="vp-step"><small>1 · Prepare</small><span>Gives every video a private link beside its public one. Viewers notice nothing.</span><button type="button" class="cam-btn ghost" data-sw="add" data-slug="' + sl + '">Prepare</button></div>'
+                        + '<div class="vp-step"><small>2 · Protect</small><span>The red button if something leaks: turns the public links off and ends every shared link, so the videos only play on local-assets.com.</span><button type="button" class="cam-btn primary" data-sw="lock" data-slug="' + sl + '">Protect</button></div>'
                         + '</div>'
                         + '<p class="vp-msg" data-sw-msg style="margin-top:10px"></p>'
                         + '<p class="vp-undo" data-undo' + (a.locked ? '' : ' hidden') + '>Something not playing? <button type="button" data-sw="undo" data-slug="' + sl + '">Undo protection</button> puts the public addresses back.</p>'
@@ -401,7 +401,7 @@
                 var ae = !a.autoEdit;
                 if (!(await laConfirm({ title: (ae ? 'Turn on' : 'Turn off') + ' auto edit for ' + a.name + '?', message: ae
                     ? 'Sets filmed with two cameras or more are cut together into one multi-camera edit by a™ on the venue\'s Mac, and the edit can be made from each session.' + (a.autoEditByPlan ? '' : ' Its plan doesn\'t include it: this gives it anyway.')
-                    : 'No more multi-camera edits for this account, automatic or from a session. Edits already made stay.' + (a.autoEditByPlan ? ' Its plan includes it: this takes it away.' : ''), confirmText: ae ? 'Turn on' : 'Turn off', danger: !ae }))) return;
+                    : 'No more multi-camera edits for this account, automatic or from a session. Edits already made stay.' + (a.autoEditByPlan ? ' Its plan includes it: this takes it away.' : ''), confirmText: ae ? 'On' : 'Off', danger: !ae }))) return;
                 b.disabled = true;
                 try { await post({ action: 'autoEdit', slug: slug, on: ae }); laToast(a.name + ': auto edit ' + (ae ? 'on' : 'off')); await load(); }
                 catch (er) { b.disabled = false; laAlert('Could not change auto edit: ' + er.message, { tone: 'error' }); }
@@ -652,7 +652,7 @@
             laConfirmDelete({
                 title: 'Delete ' + a.name + ' everywhere?',
                 message: 'It removes its plan in Stripe (cancelled now; paid invoices stay for your accounts), every video, clip, audio file and camera in its video storage, its Brand Kit, thumbnails, watermarks, contacts and settings, and every login to it.',
-                name: a.slug, placeholder: 'Enter the account name', confirmText: 'Delete account',
+                name: a.slug, placeholder: 'Enter the account name', confirmText: 'Delete',
                 run: async function(ctl) {
                     for (var run = 0; run < 20; run++) {
                         ctl.label(run ? 'Deleting… ' + total.videos + ' videos so far' : 'Deleting…');

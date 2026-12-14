@@ -33,12 +33,12 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=56">
+    <link rel="stylesheet" href="styles/theme.css?v=57">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
-    <script src="/la-dialogs.js?v=11"></script>
+    <script src="/la-dialogs.js?v=12"></script>
     <script src="/la-media.js?v=5"></script>
-    <script src="nav-component.js?v=117"></script>
+    <script src="nav-component.js?v=118"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -136,7 +136,7 @@
                         <h2 class="ct-h">Contacts</h2>
                         <p class="ct-sub" id="ct-sub">The people to call or email about your sessions: venue manager, sound engineer, bookings.</p>
                     </div>
-                    <button type="button" class="cam-btn ghost ct-owner" id="ct-edit">Edit contacts</button>
+                    <button type="button" class="cam-btn ghost ct-owner" id="ct-edit">Edit</button>
                 </div>
                 <div class="ct-grid" id="ct-list"><la-spin topic="contacts" style="grid-column:1/-1"></la-spin></div>
                 <form class="ct-form hidden ct-owner" id="ct-form"></form>
@@ -182,7 +182,7 @@
         }
         function render() {
             var list = document.getElementById('ct-list');
-            document.getElementById('ct-edit').textContent = _contacts.length ? 'Edit contacts' : 'Add contacts';
+            document.getElementById('ct-edit').textContent = _contacts.length ? 'Edit' : 'Add contacts';
             list.classList.toggle('is-empty', !_contacts.length);
             if (!_contacts.length) {
                 list.innerHTML = '<p class="ct-empty" style="grid-column:1/-1">' + (_member
@@ -208,7 +208,7 @@
                         ? '<span class="tm-role ok" title="Shown on your artists\' overview">Featured</span>'
                         : '<button type="button" class="tm-role ct-feat" data-ct-feature="' + i + '" title="Show this contact on your artists\' overview">Feature</button>') + '</div>' : '') +
                     '<div class="tm-acts">' + (c.phone ? '<a class="cam-btn primary" href="tel:' + esc(tel) + '">Call</a>' : '') + (c.email ? '<a class="cam-btn ghost" href="mailto:' + esc(c.email) + '">Email</a>' : '') +
-                        (canInvite(c.email) ? '<button type="button" class="cam-btn ghost" data-ct-invite="' + esc(c.email) + '">Invite to sign up</button>' : '') + '</div>' +
+                        (canInvite(c.email) ? '<button type="button" class="cam-btn ghost" data-ct-invite="' + esc(c.email) + '">Invite</button>' : '') + '</div>' +
                 '</div>';
             }).join('');
         }
@@ -259,7 +259,7 @@
             var rows = _contacts.slice(0, 20); if (rows.length < 20) rows.push({});
             var f = document.getElementById('ct-form');
             f.innerHTML = rows.map(ctRow).join('') +
-            '<div class="ct-bar"><button type="button" class="cam-btn ghost" id="ct-cancel">Close</button><button type="button" class="cam-btn ghost" id="ct-more">+ Add contact</button><span class="ct-msg" id="ct-msg">Leave a row empty to leave it out. Each contact needs a phone number or an email.</span></div>';
+            '<div class="ct-bar"><button type="button" class="cam-btn ghost" id="ct-cancel">Close</button><button type="button" class="cam-btn ghost" id="ct-more">Add</button><span class="ct-msg" id="ct-msg">Leave a row empty to leave it out. Each contact needs a phone number or an email.</span></div>';
             var more = document.getElementById('ct-more');
             var renumber = function() {
                 f.querySelectorAll('.ct-row legend span').forEach(function(l, i) { l.textContent = 'Contact ' + (i + 1); });
@@ -327,6 +327,6 @@
         window.addEventListener('focus', function() { if (!_editing) load(); });
     </script>
     <script src="/la-invites.js?v=17"></script>
-    <script src="/la-team.js?v=14"></script>
+    <script src="/la-team.js?v=15"></script>
 </body>
 </html>

@@ -43,10 +43,10 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
     
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=56">
+    <link rel="stylesheet" href="styles/theme.css?v=57">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
-    <script src="/la-dialogs.js?v=11"></script>
+    <script src="/la-dialogs.js?v=12"></script>
     <script src="/la-media.js?v=5"></script>
     <script src="/la-djframe.js?v=4"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
@@ -54,7 +54,7 @@
          Video.js's own background engine can't play Mux's MPEG-TS segments yet) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/hlsjs-video/+esm"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="nav-component.js?v=117"></script>
+    <script src="nav-component.js?v=118"></script>
     <style>
         /* Standardized sidebar styles used by the JS component */
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -249,8 +249,8 @@
                 <div class="absolute inset-0 pointer-events-none" style="background:linear-gradient(90deg, rgba(0,0,0,.72) 0%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.6) 100%)"></div>
                 <div class="absolute inset-0 bg-scanlines opacity-10 pointer-events-none"></div>
 
-                <button type="button" id="hero-pick" class="hero-pick hidden">Choose banner moment</button>
-                <button type="button" id="hero-move" class="hero-pick hero-move hidden">Move banner</button>
+                <button type="button" id="hero-pick" class="hero-pick hidden">Moment</button>
+                <button type="button" id="hero-move" class="hero-pick hero-move hidden">Move</button>
                 <div id="hero-text" class="relative z-10 min-w-0">
                     <div class="flex items-center gap-3 mb-3">
                         <span id="hero-badge" class="hidden inline-flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest"></span>
@@ -599,7 +599,7 @@
                 '<p style="font-size:13px;line-height:1.5;color:var(--la-sub);margin:8px 0 16px">Scan with your phone to open this clip, then tap <b>Share</b> and choose Instagram Story, Reels, TikTok or any app.</p>' +
                 '<div id="share-qr" style="display:flex;justify-content:center;background:#fff;padding:12px;border-radius:12px;width:max-content;margin:0 auto"></div>' +
                 '<div style="display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap">' +
-                    '<button type="button" class="se-btn" data-copy>Copy link</button>' +
+                    '<button type="button" class="se-btn" data-copy>Copy</button>' +
                     '<button type="button" class="se-btn" data-dl>Download</button>' +
                     '<button type="button" class="se-btn primary" data-close>Done</button>' +
                 '</div></div>';
@@ -1350,7 +1350,7 @@
                             (pid ? '<img src="' + laMux('https://image.mux.com/' + escHtml(pid) + '/thumbnail.png?width=180&height=320&fit_mode=smartcrop&time=5') + '" alt="" loading="lazy">' : '<span class="wp-ph">Processing</span>') +
                             '<span class="wp-num">' + String(i + 1).padStart(2, '0') + (done ? (removing ? ' · No watermark' : ' · Watermarked') : '') + '</span></label>';
                     }).join('') + '</div>' +
-                    '<div class="wp-bar"><button type="button" class="se-btn ghost" data-all>Select all</button><span class="wp-count"></span></div>' +
+                    '<div class="wp-bar"><button type="button" class="se-btn ghost" data-all>All</button><span class="wp-count"></span></div>' +
                     '<div class="se-actions"><button type="button" class="se-btn ghost" data-cancel>Cancel</button><button type="submit" class="se-btn ' + (removing ? 'danger' : 'primary') + '">' + (removing ? 'Remove watermark' : 'Apply watermark') + '</button></div>' +
                 '</form>';
                 document.body.appendChild(m);
@@ -1360,7 +1360,7 @@
                     var n = boxes.filter(function(b) { return b.checked; }).length;
                     count.textContent = n + ' of ' + boxes.length + ' selected';
                     go.disabled = !n; go.textContent = n ? (removing ? 'Remove from ' : 'Apply to ') + n + ' clip' + (n !== 1 ? 's' : '') : (removing ? 'Remove watermark' : 'Apply watermark');
-                    all.textContent = n === boxes.length ? 'Select none' : 'Select all';
+                    all.textContent = n === boxes.length ? 'Select none' : 'All';
                     all.disabled = !boxes.length;
                 };
                 var done = function(v) { m.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
@@ -1446,9 +1446,9 @@
                 m.innerHTML = '<div class="se-panel hp-panel" role="dialog" aria-modal="true"><div class="se-head"><p class="se-title">' + (max === 1 ? 'Choose the moment to clip' : 'Choose the moments to clip') + '</p><button type="button" class="se-x" data-cancel aria-label="Close">&times;</button></div>' +
                     '<p class="hp-sub">Choose ' + (max === 1 ? 'the moment of the set to clip' : 'up to ' + max + ' moments of the set to clip') + ': tap a point in the set or type a time. Each clip runs 45 seconds from there' + (lim.free ? (max === 1 ? ' and goes in the free place' : ' and they go in the free places') : '') + '.</p>' +
                     '<div class="hp-grid">' + times.map(function(t) { return '<button type="button" class="hp-frame" data-t="' + t + '"><img src="' + thumb(t, 360) + '" alt="" loading="lazy"><span>' + fmt(t) + '</span></button>'; }).join('') + '</div>' +
-                    '<form class="hp-time"><label>Or a time<input name="t" placeholder="27:27" inputmode="numeric"></label><img alt="" class="hp-time-pv hidden"><button type="submit" class="se-btn">Add moment</button></form>' +
+                    '<form class="hp-time"><label>Or a time<input name="t" placeholder="27:27" inputmode="numeric"></label><img alt="" class="hp-time-pv hidden"><button type="submit" class="se-btn">Add</button></form>' +
                     '<div class="hp-picked"></div><p class="se-error"></p>' +
-                    '<div class="del-actions"><button type="button" class="se-btn ghost" data-cancel>Cancel</button><button type="button" class="se-btn primary" data-go disabled>Make clips</button></div></div>';
+                    '<div class="del-actions"><button type="button" class="se-btn ghost" data-cancel>Cancel</button><button type="button" class="se-btn primary" data-go disabled>Clips</button></div></div>';
                 document.body.appendChild(m);
                 var err = m.querySelector('.se-error'), go = m.querySelector('[data-go]'), list = m.querySelector('.hp-picked');
                 var paint = function() {
@@ -1456,7 +1456,7 @@
                     m.querySelectorAll('.hp-frame').forEach(function(fb) { fb.classList.toggle('on', picked.indexOf(Number(fb.dataset.t)) >= 0); });
                     list.innerHTML = picked.map(function(t) { return '<button type="button" class="hp-chip" data-rm="' + t + '"><img src="' + thumb(t, 120) + '" alt="">' + fmt(t) + ' ×</button>'; }).join('');
                     go.disabled = !picked.length;
-                    go.textContent = picked.length ? 'Make ' + picked.length + ' clip' + (picked.length > 1 ? 's' : '') : 'Make clips';
+                    go.textContent = picked.length ? 'Make ' + picked.length + ' clip' + (picked.length > 1 ? 's' : '') : 'Clips';
                     err.textContent = '';
                 };
                 var toggle = function(t) {
@@ -3008,7 +3008,7 @@
         }
         function _isMemberAcct() { return document.documentElement.classList.contains('la-member'); }
         function _orgTypeHero() { return window._heroOrgType || ''; }
-        // While it loads, the banner keeps its place: the labels show and everything else is empty, filled in once loaded
+        // While it loads, the banner shows only its moving title: everything else is empty or hidden, filled in once loaded
         function renderHero() {
             renderHeroNow();
             if (_heroLoading) blankHero();
@@ -3021,6 +3021,7 @@
             if (g('hero-stat1-label')) g('hero-stat1-label').textContent = 'Duration';
             ['hero-stat1', 'hero-cameras', 'hero-decks'].forEach(function(id) { if (g(id)) g(id).textContent = '\u00a0'; });
             ['hero-pick', 'hero-move'].forEach(function(id) { if (g(id)) g(id).classList.add('hidden'); });
+            if (g('hero-stats')) g('hero-stats').style.visibility = 'hidden';   // only the moving title; the space is kept, so nothing jumps
         }
         function renderHeroNow() {
             var badge = document.getElementById('hero-badge');
@@ -3160,7 +3161,7 @@
                     return '<button type="button" class="hp-frame' + (t === near && Math.abs(cur - t) < 5 ? ' on' : '') + '" data-t="' + t + '"><img src="' + laMux('https://image.mux.com/' + pid + '/thumbnail.jpg?time=' + t + '&width=360') + '" alt="" loading="lazy"><span>' + fmt(t) + '</span></button>';
                 }).join('') + '</div>' +
                 // Or an exact time, e.g. 27:27
-                '<form class="hp-time"><label>Or a time<input name="t" placeholder="27:27" inputmode="numeric" value="' + (cur != null && times.indexOf(cur) < 0 ? fmt(cur) : '') + '"></label><img alt="" class="hp-time-pv hidden"><button type="submit" class="se-btn">Use this moment</button></form>' +
+                '<form class="hp-time"><label>Or a time<input name="t" placeholder="27:27" inputmode="numeric" value="' + (cur != null && times.indexOf(cur) < 0 ? fmt(cur) : '') + '"></label><img alt="" class="hp-time-pv hidden"><button type="submit" class="se-btn">Use</button></form>' +
                 '<p class="se-error"></p><div class="del-actions"><button type="button" class="se-btn ghost" data-cancel>Cancel</button></div></div>';
             document.body.appendChild(m);
             var close = function() { m.remove(); };
@@ -3243,6 +3244,7 @@
             _heroLoading = false;
             if (_heroType) { clearInterval(_heroType.g); clearInterval(_heroType.t); _heroType = null; }
             var el = document.getElementById('hero-title'); if (el) el.textContent = _heroText || ' ';
+            var hs = document.getElementById('hero-stats'); if (hs) hs.style.visibility = '';
             setTimeout(renderHero, 0);   // the rest of the banner filled in
         }
         setHeroTitle('');
@@ -3479,7 +3481,7 @@
             var hero = document.getElementById('live-feed-hero'), wrap = document.getElementById('live-feed-player-wrap'), a = _heroAsset;
             if (!hero || !wrap || !a) return;
             if (hero.classList.contains('hero-moving')) {
-                hero.classList.remove('hero-moving'); b.textContent = 'Move banner';
+                hero.classList.remove('hero-moving'); b.textContent = 'Move';
                 var y = Math.round(parseFloat(String(wrap.dataset.pos || '50% 45%').split(' ')[1]) || 45), k = heroKey(a), parts = k.split('|');
                 if (!k) return;
                 _sessionMeta[k] = Object.assign({}, _sessionMeta[k] || {}, { bannerY: y });

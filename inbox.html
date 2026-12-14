@@ -33,12 +33,12 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=56">
+    <link rel="stylesheet" href="styles/theme.css?v=57">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
-    <script src="/la-dialogs.js?v=11"></script>
+    <script src="/la-dialogs.js?v=12"></script>
     <script src="/la-media.js?v=5"></script>
-    <script src="nav-component.js?v=117"></script>
+    <script src="nav-component.js?v=118"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -298,11 +298,11 @@
             var f = th.folder || folder;
             viewEl.innerHTML = '<div class="ib-bar"><h3>' + esc(th.subject || '(no subject)') + '</h3>'
                 + '<button type="button" class="cam-btn ghost ib-back" data-a="back">Back</button>'
-                + (f !== 'inbox' && f !== 'sent' ? '<button type="button" class="cam-btn ghost" data-a="move" data-f="inbox">Move to Inbox</button>' : '')
+                + (f !== 'inbox' && f !== 'sent' ? '<button type="button" class="cam-btn ghost" data-a="move" data-f="inbox">Inbox</button>' : '')
                 + (f === 'inbox' ? '<button type="button" class="cam-btn ghost" data-a="move" data-f="archive">Archive</button>' : '')
                 + (f !== 'spam' && f !== 'sent' ? '<button type="button" class="cam-btn ghost" data-a="move" data-f="spam">Spam</button>' : '')
                 + (f !== 'trash' ? '<button type="button" class="cam-btn danger-line" data-a="move" data-f="trash">Trash</button>' : '')
-                + '<button type="button" class="cam-btn ghost" data-a="unread">Mark unread</button></div>';
+                + '<button type="button" class="cam-btn ghost" data-a="unread">Unread</button></div>';
             emails.forEach(function(m) {
                 var box = document.createElement('div'); box.className = 'ib-mail';
                 var out = m.direction === 'outbound';
@@ -315,7 +315,7 @@
                 var box = document.createElement('div'); box.className = 'ib-draft'; box.setAttribute('data-draft', dr.id);
                 box.innerHTML = '<p>Reply waiting for you</p><small>To ' + esc((dr.to || []).join(', ')) + (dr.subject ? ' · ' + esc(dr.subject) : '') + '</small>'
                     + '<textarea aria-label="Reply"></textarea><span class="ib-err"></span>'
-                    + '<div class="ib-acts"><button type="button" class="cam-btn danger-line" data-a="discard">Discard</button><button type="button" class="cam-btn primary" data-a="send">Send reply</button></div>';
+                    + '<div class="ib-acts"><button type="button" class="cam-btn danger-line" data-a="discard">Discard</button><button type="button" class="cam-btn primary" data-a="send">Send</button></div>';
                 // The reply as the client will read it: the formatted version when it says more than the plain one
                 var fromHtml = dr.html ? plain(dr.html) : '', txt = dr.text || '';
                 box.querySelector('textarea').value = fromHtml.trim().length > txt.trim().length ? fromHtml : txt;
@@ -324,7 +324,7 @@
             });
             if (!drafts.length && last) {
                 var r = document.createElement('div'); r.className = 'ib-reply'; r.setAttribute('data-email', last.id);
-                r.innerHTML = '<textarea placeholder="Write a reply to ' + esc(who(last.from)) + '" aria-label="Reply"></textarea><span class="ib-err"></span><div class="ib-acts"><button type="button" class="cam-btn ghost" data-a="auto">AUTO REPLY</button><button type="button" class="cam-btn primary" data-a="reply">Send reply</button></div>';
+                r.innerHTML = '<textarea placeholder="Write a reply to ' + esc(who(last.from)) + '" aria-label="Reply"></textarea><span class="ib-err"></span><div class="ib-acts"><button type="button" class="cam-btn ghost" data-a="auto">AUTO-REPLY</button><button type="button" class="cam-btn primary" data-a="reply">Send</button></div>';
                 viewEl.appendChild(r);
             }
             if (window.innerWidth <= 900) document.getElementById('ib-scroll').scrollTop = 0;
@@ -358,7 +358,7 @@
             if (a === 'auto') {
                 busy(true); b.textContent = 'Checking…';
                 post({ action: 'autoReply', thread: tid }).then(function() { openThread(tid); refresh(); })
-                    .catch(function(x) { busy(false); b.textContent = 'AUTO REPLY'; err.textContent = x.message; });
+                    .catch(function(x) { busy(false); b.textContent = 'AUTO-REPLY'; err.textContent = x.message; });
                 return;
             }
             var text = ta.value.trim(); if (!text) { err.textContent = 'The reply is empty.'; return; }
@@ -368,7 +368,7 @@
                 : (text !== box._orig ? post({ action: 'editDraft', draft: box.getAttribute('data-draft'), text: text }) : Promise.resolve())
                     .then(function() { return post({ action: 'send', draft: box.getAttribute('data-draft') }); });
             go.then(function() { openThread(tid); refresh(); })
-              .catch(function(x) { busy(false); b.textContent = 'Send reply'; err.textContent = x.message; });
+              .catch(function(x) { busy(false); b.textContent = 'Send'; err.textContent = x.message; });
         });
 
         // New emails show up by themselves while the page is on screen

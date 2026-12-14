@@ -247,7 +247,7 @@
     }
     function stopBtn(p) {
       var list = Array.prototype.slice.call(p.querySelectorAll('button[data-cancel], button')).filter(function (b) {
-        return shown(b) && (b.hasAttribute('data-cancel') || /^(cancel|close|done|not now)$/i.test((b.textContent || '').replace(/esc$/i, '').trim()));
+        return shown(b) && (b.hasAttribute('data-cancel') || /^(cancel|close|done|not now|later)$/i.test((b.textContent || '').replace(/esc$/i, '').trim()));
       });
       return list[0] || null;
     }

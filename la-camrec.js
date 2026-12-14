@@ -372,14 +372,14 @@
                 : st.follow ? 'On: filming starts with <b>Create a session</b> (tick this camera)' + (cal.connected ? ' and with every set in the calendar. ' + when : '.')
                 : 'Turn it on to film with Create a session' + (cal.connected ? ' and every set in the calendar. ' + when : '.');
             var btns = body.querySelector('[data-cr-btns]');
-            if (btns) btns.innerHTML = !st.stream ? '' : st.seg ? '<button type="button" class="cam-btn" data-cr="stop">Stop and upload</button>'
-                : '<button type="button" class="cam-btn primary" data-cr="' + (st.follow ? 'unfollow' : 'follow') + '">' + (st.follow ? 'Turn off' : 'Turn on') + '</button>' +
-                  (typeof window.openSession === 'function' ? '<button type="button" class="cam-btn" data-cr="session">Create a session</button>' : '');
+            if (btns) btns.innerHTML = !st.stream ? '' : st.seg ? '<button type="button" class="cam-btn" data-cr="stop">Stop</button>'
+                : '<button type="button" class="cam-btn primary" data-cr="' + (st.follow ? 'unfollow' : 'follow') + '">' + (st.follow ? 'Off' : 'On') + '</button>' +
+                  (typeof window.openSession === 'function' ? '<button type="button" class="cam-btn" data-cr="session">Session</button>' : '');
             var list = body.querySelector('[data-cr-list]');
             if (list) list.innerHTML = waiting.length ? waiting.map(function(s) {
                 var what = s.state === 'uploading' ? 'Uploading ' + (s.progress || 0) + '%' : s.state === 'kept' ? '<span class="cr-err">' + esc(s.error || '') + '</span>' : s.state === 'failed' ? '<span class="cr-err">Not uploaded: ' + esc(s.error || '') + '</span>' : s.state === 'recording' ? 'Stopped before the end (kept here)' : 'Waiting to upload';
                 return '<div class="cr-item"><span><b>' + esc(s.artist || 'No artist') + '</b> · ' + esc(s.date) + ' · ' + fmtSize(s.bytes || 0) + '</span><span>' + what + '</span></div>';
-            }).join('') + (waiting.some(function(s) { return s.state !== 'uploading'; }) ? '<button type="button" class="cam-btn" data-cr="upload">Upload now</button>' : '') : '';
+            }).join('') + (waiting.some(function(s) { return s.state !== 'uploading'; }) ? '<button type="button" class="cam-btn" data-cr="upload">Upload</button>' : '') : '';
             var msg = body.querySelector('[data-cr-msg]'); if (msg) msg.innerHTML = lastMsg;
         });
     }

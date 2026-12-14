@@ -810,7 +810,7 @@ document.addEventListener("DOMContentLoaded", () => {
         drop.innerHTML =
             '<div class="la-acct-head"><div class="la-acct-name">' + _esc(_niceName(venue)) + '</div><div class="la-acct-mail">' + _esc(session.email || '') + '</div></div>' +
             _venueSwitcherHtml(session) +
-            '<div class="la-acct-group"><button type="button" class="la-acct-row" onclick="window.LA_ADMIN_LOGOUT()">' + _LA_ICON.out + '<span>Log out</span></button></div>';
+            '<div class="la-acct-group"><button type="button" class="la-acct-row" onclick="window.LA_ADMIN_LOGOUT()">' + _LA_ICON.out + '<span>Logout</span></button></div>';
 
         document.body.appendChild(drop);
 
@@ -928,7 +928,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 : '<p class="lad-msg">To use local / assets™, please agree to our <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>. Our <a href="/privacy" target="_blank" rel="noopener">Privacy policy</a> explains what we keep and why. You only need to do this once.</p>')
             + '<label class="lat-check"><input type="checkbox" id="la-terms-tick"><span>I agree to the Terms of Service and have read the Privacy policy.</span></label>'
             + '<p class="lat-err" id="la-terms-err"></p>'
-            + '<div class="lad-actions"><button type="button" class="lad-btn primary" id="la-terms-ok" disabled>Continue</button><button type="button" class="lad-btn ghost" id="la-terms-out">Log out</button></div>'
+            + '<div class="lad-actions"><button type="button" class="lad-btn primary" id="la-terms-ok" disabled>Continue</button><button type="button" class="lad-btn ghost" id="la-terms-out">Logout</button></div>'
             + '</div>';
         document.body.appendChild(wrap);
         requestAnimationFrame(function() { wrap.classList.add('in'); });
@@ -1154,7 +1154,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     function paintDrop() {
         var d = document.getElementById('la-bell-drop'); if (!d) return;
-        d.innerHTML = '<div class="la-bell-head"><b>Notifications</b>' + (unread() ? '<button type="button" class="la-bell-all" id="la-bell-all">Mark all as read</button>' : '') + '</div><div class="la-bell-sep" role="separator"></div>' +
+        d.innerHTML = '<div class="la-bell-head"><b>Notifications</b>' + (unread() ? '<button type="button" class="la-bell-all" id="la-bell-all">Read</button>' : '') + '</div><div class="la-bell-sep" role="separator"></div>' +
             '<div class="la-bell-list">' + (notes.length ? notes.map(function(n) {
                 var initial = String(n.who || '?').trim().charAt(0).toUpperCase();
                 // The sender's profile picture (their Brand Kit one), else their initial
@@ -1252,6 +1252,8 @@ document.addEventListener("DOMContentLoaded", () => {
             '#la-osd[data-state="on"] i{background:var(--la-ok,#39FF14);box-shadow:0 0 8px color-mix(in srgb,var(--la-ok,#39FF14) 50%,transparent)}' +
             '#la-osd[data-state="stby"] i{background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.5)}' +
             '#la-osd[data-state="nosig"] b,#la-osd[data-state="wait"] b{color:var(--la-dim,#71717a)}#la-osd .n:empty{display:none}' +
+            // Light theme: like the buttons beside it (the page's background and line), not a black box
+            'html:not(.dark) #la-osd{background:var(--la-bg,#fff);box-shadow:none}' +
             '@keyframes laOsd{50%{opacity:.35}}';
         document.head.appendChild(st);
     }
@@ -1518,7 +1520,7 @@ document.addEventListener("DOMContentLoaded", () => {
         var money = '£' + (Math.round(up.price * 100) / 100).toFixed(up.price % 1 ? 2 : 0);
         var ok = window.laConfirm && await laConfirm({ title: 'Add more ' + w[1],
             message: have + ' ' + up.name + ' includes ' + (more == null ? 'unlimited ' + w[1] : more + ' ' + w[1]) + ', for ' + money + ' a month. Upgrade now and carry on.',
-            confirmText: 'Upgrade now', cancelText: 'Not now' });
+            confirmText: 'Upgrade', cancelText: 'Later' });
         if (!ok) return;
         try {
             var r = await fetch('/api/billing', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() }, body: JSON.stringify({ action: 'changePlan', plan: up.plan }) });
