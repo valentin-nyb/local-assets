@@ -83,7 +83,7 @@
         .ib-mail-h span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .ib-mail-h small { font:500 9.5px/1 'JetBrains Mono', monospace; letter-spacing:.1em; text-transform:uppercase; color:var(--la-dim); white-space:nowrap; }
         .ib-mail-h .out { color:var(--la-accent); }
-        .ib-mail iframe { display:block; width:100%; height:120px; border:0; background:#fff; }
+        .ib-mail iframe { display:block; width:100%; height:120px; border:0; background:var(--la-surface); }
         .ib-mail pre { margin:0; padding:16px; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.6 inherit; font-family:inherit; color:var(--la-text); }
         .ib-files { padding:10px 16px; border-top:1px solid var(--la-line); font-size:12px; color:var(--la-sub); }
         .ib-draft { border:1px solid var(--la-accent); background:var(--la-surface); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:10px; }
@@ -213,16 +213,74 @@
         function closeThread() { openId = null; wrapEl.classList.remove('open'); viewEl.innerHTML = '<div class="ib-empty">Pick a conversation to read it.</div>'; paintList(); }
 
         // An email's own HTML, shown in a frame that can't run scripts (links open in a new tab)
+        // Whether an email was written dark: the colour behind its text, from the body or the first block as wide as it
+        function mailIsDark(d) {
+            var w = d.body.clientWidth || 1, els = Array.prototype.slice.call(d.body.querySelectorAll('*'), 0, 60).concat([d.body]);
+            for (var i = 0; i < els.length; i++) {
+                var el = els[i]; if (el !== d.body && el.getBoundingClientRect().width < w * .8) continue;
+                var m = (d.defaultView.getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+                if (m.length < 3 || (m.length > 3 && m[3] === 0)) continue;
+                return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255 < 0.4;
+            }
+            return false;
+        }
+
+        // Dark mode for a light email, the way mail apps do it: each colour changed on its own. Light backgrounds go
+        // dark and dark text goes light, hues kept; coloured buttons and banners, and every picture, stay as sent.
+        // Text is only lightened where what's behind it ended up dark. Switching back restores the email's own styles.
+        function rgba(c) { var m = (String(c).match(/[\d.]+/g) || []).map(Number); return m.length < 3 ? null : { r: m[0] / 255, g: m[1] / 255, b: m[2] / 255, a: m.length > 3 ? m[3] : 1 }; }
+        function hsl(c) {
+            var mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b), l = (mx + mn) / 2, d = mx - mn, h = 0, s = 0;
+            if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === c.r ? ((c.g - c.b) / d) % 6 : mx === c.g ? (c.b - c.r) / d + 2 : (c.r - c.g) / d + 4; }
+            return { h: h * 60, s: s, l: l, a: c.a };
+        }
+        function css(x) { return 'hsla(' + ((x.h + 360) % 360).toFixed(1) + ',' + (x.s * 100).toFixed(1) + '%,' + (x.l * 100).toFixed(1) + '%,' + x.a + ')'; }
+        function themeMail(d, dark) {
+            var root = d.documentElement; root.classList.toggle('dark', dark);
+            var els = Array.prototype.slice.call(d.body.querySelectorAll('*'), 0, 4000);
+            els.forEach(function(el) { if ('__laStyle' in el) { if (el.__laStyle == null) el.removeAttribute('style'); else el.setAttribute('style', el.__laStyle); delete el.__laStyle; } });
+            if (!dark || !d.__laLight) return;
+            var win = d.defaultView, behind = new Map([[d.body, 0.04]]);
+            els.forEach(function(el) {
+                var cs = win.getComputedStyle(el), set = [];
+                var under = behind.get(el.parentElement); if (under == null) under = 0.04;
+                var bg = rgba(cs.backgroundColor), b = bg && bg.a > 0 ? hsl(bg) : null;
+                if (b && b.l > 0.5 && (b.s < 0.45 || b.l > 0.85)) { b.l = 0.04 + (1 - b.l) * 0.9; set.push(['background-color', css(b)]); }
+                behind.set(el, b ? b.l : under);
+                if (el.matches('img,video,picture,svg,canvas')) return;
+                var fg = rgba(cs.color), t = fg && hsl(fg);
+                if (t && t.l < 0.5 && behind.get(el) < 0.5) { t.l = 0.98 - t.l * 0.9; set.push(['color', css(t)]); }
+                ['Top', 'Right', 'Bottom', 'Left'].forEach(function(side) {
+                    if (!parseFloat(cs['border' + side + 'Width'])) return;
+                    var bc = rgba(cs['border' + side + 'Color']), x = bc && hsl(bc);
+                    if (x && x.l > 0.6) { x.l = 0.04 + (1 - x.l) * 0.9 + 0.08; set.push(['border-' + side.toLowerCase() + '-color', css(x)]); }
+                });
+                if (!set.length) return;
+                el.__laStyle = el.getAttribute('style');
+                set.forEach(function(p) { el.style.setProperty(p[0], p[1], 'important'); });
+            });
+        }
+
         function frame(html) {
-            var doc = '<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https: data: cid:; style-src \'unsafe-inline\' https:; font-src https: data:">'
-                + '<style>html,body{margin:0;padding:12px 16px;font:14px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#111;background:#fff;overflow-wrap:anywhere}img{max-width:100%;height:auto}blockquote{margin:8px 0;padding-left:12px;border-left:2px solid #ddd;color:#555}</style></head><body>' + html + '</body></html>';
+            var doc = '<!doctype html><html' + (document.documentElement.classList.contains('dark') ? ' class="dark"' : '') + '><head><meta charset="utf-8"><base target="_blank"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src https: data: cid:; style-src \'unsafe-inline\' https:; font-src https: data:">'
+                + '<style>html,body{margin:0;padding:12px 16px;font:14px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#111;background:#fff;overflow-wrap:anywhere}img{max-width:100%;height:auto}blockquote{margin:8px 0;padding-left:12px;border-left:2px solid #ddd;color:#555}'
+                // Dark mode: the page behind every email is black with light text (a light email's own colours are
+                // changed one by one in darkMail)
+                + 'html.dark,html.dark body{background:#0a0a0a;color:#fafafa}html.dark blockquote{border-left-color:#3f3f46;color:#a1a1aa}'
+                + '</style></head><body>' + html + '</body></html>';
             var f = document.createElement('iframe');
             f.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
             f.setAttribute('referrerpolicy', 'no-referrer');
             f.srcdoc = doc;
-            f.addEventListener('load', function() { try { f.style.height = Math.min(4000, f.contentDocument.documentElement.scrollHeight + 2) + 'px'; } catch (_) {} });
+            f.addEventListener('load', function() { try { var d = f.contentDocument; d.__laLight = !mailIsDark(d); themeMail(d, document.documentElement.classList.contains('dark')); } catch (_) {} try { f.style.height = Math.min(4000, f.contentDocument.documentElement.scrollHeight + 2) + 'px'; } catch (_) {} });
             return f;
         }
+
+        // The emails follow the theme when it's switched
+        new MutationObserver(function() {
+            var dark = document.documentElement.classList.contains('dark');
+            Array.prototype.forEach.call(document.querySelectorAll('.ib-mail iframe'), function(f) { try { themeMail(f.contentDocument, dark); } catch (_) {} });
+        }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
         function openThread(tid) {
             openId = tid; wrapEl.classList.add('open'); paintList();
