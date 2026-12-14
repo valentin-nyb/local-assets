@@ -33,11 +33,11 @@ export async function checks(redis, now = Date.now()) {
   const gone = new Set(deleted || []);
   const waiting = Object.entries(reg).filter(([slug, v]) => v.status === 'pending' && !gone.has(slug)).map(([slug, v]) => v.name || slug);
   if (waiting.length && !ready) {
-    found.push({ key: 'pool:empty', everyMs: 2 * 3600e3, subject: `${waiting.length} sign-up${waiting.length > 1 ? 's' : ''} waiting for video storage`, href: '/billing',
-      lines: [`No ready video storage is left, so ${waiting.slice(0, 10).join(', ')}${waiting.length > 10 ? ' and others' : ''} can't use their account yet.`, 'Add environments in Billing → Ready video storage: they get them straight away, with their "account is ready" email.'] });
+    found.push({ key: 'pool:empty', everyMs: 2 * 3600e3, subject: `${waiting.length} sign-up${waiting.length > 1 ? 's' : ''} waiting for video storage`, href: '/accounts',
+      lines: [`No ready video storage is left, so ${waiting.slice(0, 10).join(', ')}${waiting.length > 10 ? ' and others' : ''} can't use their account yet.`, 'Add environments in Accounts → Ready video storage: they get them straight away, with their "account is ready" email.'] });
   } else if (ready < POOL_LOW()) {
-    found.push({ key: 'pool:low', everyMs: 24 * 3600e3, subject: 'Ready video storage running low', href: '/billing',
-      lines: [`${ready} ready environment${ready === 1 ? '' : 's'} left for new sign-ups (alert below ${POOL_LOW()}).`, 'Add more in Billing → Ready video storage before they run out.'] });
+    found.push({ key: 'pool:low', everyMs: 24 * 3600e3, subject: 'Ready video storage running low', href: '/accounts',
+      lines: [`${ready} ready environment${ready === 1 ? '' : 's'} left for new sign-ups (alert below ${POOL_LOW()}).`, 'Add more in Accounts → Ready video storage before they run out.'] });
   }
 
   // Last night's backup (02:30 UTC)

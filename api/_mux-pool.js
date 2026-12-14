@@ -95,7 +95,7 @@ export const poolSize = redis => redis.lLen(POOL_KEY);
 
 // Accounts waiting for video storage (opened or signed up while none was ready) take the ready storage as soon as
 // there is some, the oldest first, and each login gets the "your account is ready" email, once.
-// Run every minute (api/camera-schedule.js) and when storage is added (Billing → Ready video storage).
+// Run every minute (api/camera-schedule.js) and when storage is added (Accounts → Ready video storage).
 export async function fillWaiting(redis) {
   const given = [];
   if (!(await poolSize(redis))) return given;

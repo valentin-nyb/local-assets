@@ -821,7 +821,7 @@ export default async function handler(req, res) {
     if (body.action === 'useReady') {
       const slug = String(body.slug || '');
       const label = await withRedis(async r => { const reg = await readRegistryRaw(r); return reg[slug]?.status === 'pending' ? activateFromPool(r, slug) : null; });
-      if (!label) return res.status(400).json({ error: 'No ready video storage left. Add one under Ready video storage.' });
+      if (!label) return res.status(400).json({ error: 'No ready video storage left. Add one in Accounts → Ready video storage.' });
       console.log('[billing] client activated from ready storage', slug, label);
       const mailed = await mailReady(slug);
       return res.status(200).json({ ok: true, label, mailed });

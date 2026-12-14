@@ -377,7 +377,7 @@ async function createClientAccount(session, stripe) {
     subject: storage ? `New client: ${name} (${type}) · live` : `New client: ${name} (${type}) · finish setup`,
     html: `<p><b>${esc(name)}</b> (${esc(type)}) signed up for ${esc(m.tierName || m.tier)} with ${esc(email)}.${card ? ' Card saved for usage on the 1st.' : ''}</p>` +
       (storage
-        ? `<p>Their account is live on the ready Mux environment <b>${esc(storage)}</b>. ${left} ready environment${left === 1 ? '' : 's'} left${left < 2 ? ': add more in <a href="https://local-assets.com/billing">Billing → Ready video storage</a>' : ''}.</p>`
+        ? `<p>Their account is live on the ready Mux environment <b>${esc(storage)}</b>. ${left} ready environment${left === 1 ? '' : 's'} left${left < 2 ? ': add more in <a href="https://local-assets.com/accounts">Accounts → Ready video storage</a>' : ''}.</p>`
         : `<p>No ready Mux environment was left. Create one and add it in <a href="https://local-assets.com/billing">Billing → Finish setup</a>.</p>`),
   }).catch(e => console.error('[Stripe Webhook] admin email', e.message));
   // What they paid today and how they're billed from now on

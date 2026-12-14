@@ -125,6 +125,20 @@
         .ac-check { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--la-sub); }
         .ac-check input { width:16px; height:16px; accent-color:var(--la-accent); }
         .ac-panel .ac-btn.primary-acc { background:var(--la-accent); border-color:var(--la-accent); color:var(--la-accent-ink); }
+        /* Ready video storage (moved from Billing): empty video environments given to new sign-ups */
+        .rv-item { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid var(--la-line); }
+        .rv-item:last-child { border-bottom:0; }
+        .rv-item b { font-size:14px; font-weight:600; color:var(--la-text); }
+        .rv-acts { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+        .rv-x { background:none; border:0; color:var(--la-dim); cursor:pointer; font-size:16px; }
+        .rv-steps { margin:0 0 12px; padding-left:18px; font-size:12px; line-height:1.7; color:var(--la-sub); }
+        .rv-steps code { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--la-text); }
+        .rv-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+        @media (max-width:640px) { .rv-form { grid-template-columns:1fr; } }
+        .rv-form label { display:flex; flex-direction:column; gap:6px; font-size:11px; color:var(--la-dim); }
+        .rv-form :is(input, select) { height:38px; border-radius:10px; border:1px solid var(--la-line); background:var(--la-input); color:var(--la-text); padding:0 12px; font-size:13px; outline:none; }
+        .rv-form :is(input, select):focus { border-color:var(--la-accent); }
+        .rv-sub { padding:12px 0; }
         /* Video protection: plain steps, one card per account */
         .vp-intro { font-size:13px; line-height:1.6; color:var(--la-sub); margin:10px 0 16px; max-width:720px; }
         .vp-intro b { color:var(--la-text); font-weight:600; }
@@ -194,6 +208,40 @@
                         <p>Logos, fonts, photos and videos in Brand Kits are kept in <b>public storage</b> now: anyone with a file's link can open it. <b>Copy to private storage</b> puts a copy of each in private storage, where only signed-in people can open them. It runs in batches of up to 4 minutes and can be run again; files already copied are skipped.</p>
                         <div class="vp-row"><button type="button" class="cam-btn ghost" id="ac-prot-brand">Migrate</button><span class="vp-msg" id="ac-prot-brand-msg"></span></div>
                         <p class="vp-msg" id="ac-prot-brand-next" style="margin-top:10px" hidden></p>
+                    </div></details>
+                <!-- Ready video storage: empty video environments, given to new sign-ups straight away (names only, never keys) -->
+                <details class="ac-on-recent" id="rv" style="margin-top:22px"><summary>Ready video storage <span id="rv-count"></span></summary>
+                    <div class="vp-block"><div id="rv-list"><la-spin topic="accounts"></la-spin></div></div>
+                    <div class="vp-block">
+                        <h4>Add one</h4>
+                        <ol class="rv-steps">
+                            <li>In Mux, <b>Create environment</b> (Production). Name it anything, e.g. <code>client-07</code>.</li>
+                            <li>In that environment: <b>Settings → Access Tokens → Generate new token</b> with Mux Video read and write.</li>
+                            <li><b>Settings → Webhooks</b>: add <code>https://local-assets.com/api/mux-webhook</code>, then copy its <b>signing secret</b>.</li>
+                        </ol>
+                        <form class="rv-form" id="rv-form" autocomplete="off">
+                            <label>Name<input name="label" maxlength="60" placeholder="client-07"></label>
+                            <label>Access token ID<input name="tokenId" autocomplete="off"></label>
+                            <label>Secret key<input name="tokenSecret" type="password" autocomplete="new-password"></label>
+                            <label>Webhook signing secret<input name="webhookSecret" type="password" autocomplete="new-password"></label>
+                        </form>
+                        <div class="vp-row"><button type="button" class="cam-btn primary" id="rv-add">Add</button><span class="vp-msg" id="rv-msg"></span></div>
+                    </div>
+                    <!-- Rotating an account's keys: a new token in its own environment, checked to be the same environment -->
+                    <div class="vp-block">
+                        <h4>Replace an account's keys</h4>
+                        <ol class="rv-steps">
+                            <li>In the account's Mux environment: <b>Settings → Access Tokens → Generate new token</b> with Mux Video read and write.</li>
+                            <li>Paste it here. It's saved only if it opens that account's own environment (its cameras and videos are checked).</li>
+                            <li>Then revoke the old token in Mux.</li>
+                        </ol>
+                        <form class="rv-form" id="rv-keys-form" autocomplete="off">
+                            <label>Account<select name="slug" id="rv-keys-slug"></select></label>
+                            <label>Access token ID<input name="tokenId" autocomplete="off"></label>
+                            <label>Secret key<input name="tokenSecret" type="password" autocomplete="new-password"></label>
+                            <label>Webhook signing secret (only if it changed)<input name="webhookSecret" type="password" autocomplete="new-password"></label>
+                        </form>
+                        <div class="vp-row"><button type="button" class="cam-btn primary" id="rv-keys-go">Replace</button><span class="vp-msg" id="rv-keys-msg"></span></div>
                     </div></details>
                 <!-- The emails clients get, as examples -->
             </div>
@@ -300,6 +348,99 @@
             } catch (err) { msg.textContent = 'Stopped: ' + err.message + ' (try again; it goes on where it stopped)'; }
             row.querySelectorAll('[data-sw]').forEach(function(x) { x.disabled = false; });
         });
+        // ── Ready video storage (moved from Billing; the same /api/billing actions, admin only) ──
+        (function() {
+            function bpost(body) {
+                return laFetch('/api/billing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+                    .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); });
+            }
+            var without = [];   // accounts with no video storage yet
+            function draw(pool) {
+                document.getElementById('rv-count').textContent = '· ' + (pool.length ? pool.length + ' ready' : 'none ready');
+                document.getElementById('rv-list').innerHTML = (pool.length ? '<p class="vp-msg" style="margin:0 0 4px">The next sign-up takes the oldest.</p>' : '<p class="vp-msg" style="margin:0">None ready: new sign-ups wait in Billing → Finish setup until you add one.</p>') +
+                    pool.map(function(e) {
+                        return '<div class="rv-item"><span><b>' + esc(e.label) + '</b> <span class="vp-msg">added ' + new Date(e.addedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + '</span></span>' +
+                            '<span class="rv-acts">' + (without.length ? '<button type="button" class="cam-btn ghost" data-give="' + esc(e.key) + '">Give</button>' : '') +
+                            '<button type="button" class="cam-btn ghost" data-open="' + esc(e.key) + '" data-label="' + esc(e.label) + '">Open</button>' +
+                            '<button type="button" class="rv-x" title="Remove from the ready list" data-del="' + esc(e.key) + '">×</button></span></div>';
+                    }).join('');
+            }
+            function loadPool() {
+                return bpost({ action: 'muxPool' }).then(function(d) {
+                    without = d.without || []; draw(d.pool || []);
+                    document.getElementById('rv-keys-slug').innerHTML = (d.withKeys || []).sort(function(a, b) { return a.name.localeCompare(b.name); }).map(function(a) { return '<option value="' + esc(a.slug) + '">' + esc(a.name) + '</option>'; }).join('');
+                }).catch(function(e) { document.getElementById('rv-list').innerHTML = '<p class="vp-msg" style="margin:0">' + esc(e.message) + '</p>'; });
+            }
+            function subForm(b, html, go) {
+                var item = b.closest('.rv-item');
+                if (item.nextElementSibling && item.nextElementSibling.classList.contains('rv-sub')) { item.nextElementSibling.remove(); return; }
+                var f = document.createElement('div'); f.className = 'rv-sub'; f.innerHTML = html;
+                item.after(f);
+                f.querySelector('[data-go]').addEventListener('click', function() { go(f, this, f.querySelector('[data-msg]')); });
+                var first = f.querySelector('input, select'); if (first) first.focus();
+            }
+            // Open an account by hand on one ready environment: no sign-up, no payment until a plan is assigned
+            function openForm(b) {
+                subForm(b, '<div class="rv-form"><label>Account name<input data-k="name" maxlength="60" value="' + esc(b.dataset.label) + '"></label>' +
+                    '<label>Type<select data-k="type"><option value="venue">Venue</option><option value="artist">Artist</option><option value="label">Record label</option><option value="management">Management</option></select></label>' +
+                    '<label style="grid-column:1/-1">Login emails<input data-k="emails" placeholder="owner@venue.com, manager@venue.com" autocomplete="off"></label></div>' +
+                    '<p class="vp-msg" style="margin:0 0 10px">Everyone listed signs in with Google. The account opens free: it is only billed once you give it a plan under Bill to.</p>' +
+                    '<div class="vp-row"><button type="button" class="cam-btn primary" data-go>Open</button><span class="vp-msg" data-msg></span></div>',
+                    async function(f, go, msg) {
+                        go.disabled = true; msg.textContent = 'Checking the environment with Mux…';
+                        try {
+                            var d = await bpost({ action: 'openAccount', key: b.dataset.open, name: f.querySelector('[data-k=name]').value.trim(), type: f.querySelector('[data-k=type]').value, emails: f.querySelector('[data-k=emails]').value });
+                            draw(d.pool || []); load();
+                            laToast(d.waiting ? 'Account opened · waiting for video storage' : 'Account is live on ' + d.label);
+                        } catch (e) { msg.textContent = e.message; go.disabled = false; }
+                    });
+            }
+            // Give a ready environment to an existing account that has no storage yet
+            function giveForm(b) {
+                subForm(b, '<div class="rv-form" style="grid-template-columns:minmax(0,1fr)"><label>Account without video storage<select data-k="slug">' +
+                    without.map(function(a) { return '<option value="' + esc(a.slug) + '">' + esc(a.name) + '</option>'; }).join('') + '</select></label></div>' +
+                    '<p class="vp-msg" style="margin:0 0 10px">Its recordings, uploads and clips go to this environment from now on.</p>' +
+                    '<div class="vp-row"><button type="button" class="cam-btn primary" data-go>Give</button><span class="vp-msg" data-msg></span></div>',
+                    async function(f, go, msg) {
+                        var sel = f.querySelector('[data-k=slug]');
+                        go.disabled = true; msg.textContent = 'Checking the environment with Mux…';
+                        try {
+                            var d = await bpost({ action: 'giveReady', key: b.dataset.give, slug: sel.value });
+                            without = without.filter(function(a) { return a.slug !== sel.value; });
+                            draw(d.pool || []); load();
+                            laToast(sel.options[sel.selectedIndex].text + ' now has video storage (' + d.label + ')');
+                        } catch (e) { msg.textContent = e.message; go.disabled = false; }
+                    });
+            }
+            document.getElementById('rv-list').addEventListener('click', async function(e) {
+                var o = e.target.closest('[data-open]'); if (o) return openForm(o);
+                var g = e.target.closest('[data-give]'); if (g) return giveForm(g);
+                var b = e.target.closest('[data-del]'); if (!b) return;
+                if (!(await laConfirm({ title: 'Remove from the ready list?', message: 'The video environment itself is not deleted.', confirmText: 'Remove' }))) return;
+                try { draw((await bpost({ action: 'muxPoolRemove', key: b.dataset.del })).pool || []); } catch (er) { laAlert(er.message, { tone: 'error' }); }
+            });
+            document.getElementById('rv-add').addEventListener('click', async function() {
+                var f = document.getElementById('rv-form'), msg = document.getElementById('rv-msg'), b = this;
+                b.disabled = true; msg.textContent = 'Checking the keys with Mux…';
+                try {
+                    var d = await bpost({ action: 'muxPoolAdd', label: f.label.value.trim(), tokenId: f.tokenId.value.trim(), tokenSecret: f.tokenSecret.value.trim(), webhookSecret: f.webhookSecret.value.trim() });
+                    f.reset(); msg.textContent = ''; draw(d.pool || []); laToast(d.given ? d.given.name + ' is live on it' : 'Added to the ready list'); if (d.given) load();
+                } catch (e) { msg.textContent = e.message; }
+                b.disabled = false;
+            });
+            document.getElementById('rv-keys-go').addEventListener('click', async function() {
+                var f = document.getElementById('rv-keys-form'), msg = document.getElementById('rv-keys-msg'), b = this;
+                b.disabled = true; msg.textContent = 'Checking the keys with Mux…';
+                try {
+                    await bpost({ action: 'replaceKeys', slug: f.slug.value, tokenId: f.tokenId.value, tokenSecret: f.tokenSecret.value, webhookSecret: f.webhookSecret.value });
+                    f.tokenId.value = f.tokenSecret.value = f.webhookSecret.value = '';
+                    msg.textContent = 'Saved. Now revoke the old token in Mux.';
+                    laToast('New keys saved for ' + f.slug.options[f.slug.selectedIndex].text);
+                } catch (e) { msg.textContent = e.message; }
+                b.disabled = false;
+            });
+            loadPool();
+        })();
         var day = function(ms) { return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
 
         var _accounts = [];
@@ -431,7 +572,7 @@
         });
 
         // A new client account, set up in one go: its login emails sign in with Google, it gets the next ready
-        // video storage (Billing → Ready video storage), an optional plan billed monthly, and the welcome email
+        // video storage (Accounts → Ready video storage), an optional plan billed monthly, and the welcome email
         document.getElementById('ac-new').addEventListener('click', openNew);
         // "Get invited" requests from the home page: Accept emails the person their own link to sign up for the trial
         var TYPE_WORD = { artist: 'Artist', label: 'Record label', venue: 'Venue' };
@@ -511,7 +652,7 @@
                     if (!r.ok) throw new Error(d.error || r.status);
                     close();
                     laAlert(d.waiting
-                        ? f.name.value.trim() + ' is set up, but there is no ready video storage left: it can sign in, and recordings start once you add storage in Billing → Ready video storage.'
+                        ? f.name.value.trim() + ' is set up, but there is no ready video storage left: it can sign in, and recordings start once you add storage in Accounts → Ready video storage.'
                         : f.name.value.trim() + ' is live on its own video storage (' + d.label + '). ' + (d.welcomed ? 'The welcome email went to ' + d.welcomed + (d.welcomed > 1 ? ' logins.' : ' login.') : f.welcome.checked ? 'The welcome email could not be sent.' : 'No welcome email sent.'),
                         { title: 'Account created', tone: d.waiting ? 'info' : 'ok' });
                     load();

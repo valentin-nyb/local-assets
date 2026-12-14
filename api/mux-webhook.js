@@ -14,7 +14,7 @@ import { notifyClips, notifyEdit } from './_links.js';
 // (<ACCOUNT>_MUX_WEBHOOK_SECRET for each account, and MUX_WEBHOOK_SECRET).
 // Header "mux-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of '<t>.<raw body>'>"; at most 5 minutes old.
 export const config = { api: { bodyParser: false } };
-// Sign-ups' environments keep their secret in the account registry (Billing → Ready video storage).
+// Sign-ups' environments keep their secret in the account registry (Accounts → Ready video storage).
 const webhookSecrets = () => [...Object.entries(process.env)
     .filter(([k, v]) => v && (k === 'MUX_WEBHOOK_SECRET' || /_MUX_WEBHOOK_SECRET$/.test(k)))
     .map(([, v]) => v.trim()), ...registryWebhookSecrets()];
