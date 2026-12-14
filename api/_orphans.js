@@ -5,6 +5,7 @@
 import { Resend } from 'resend';
 import { blist as list, bdel as del, bcopy as copy } from './_brandstore.js';
 import { personSlug } from './_kits.js';
+import { linksTo, linkSet } from './_linked.js';
 import { notify, notesKey, notesReadKey } from './_links.js';
 import { MEMBERS_KEY, findVenuesByEmail, refreshRegistry } from './_venues.js';
 import { kitEndingEmail, mailFrom } from './_emails.js';
@@ -107,7 +108,7 @@ export async function adoptKit(redis, email, slug) {
   if (n) await rewriteKitRefs(redis, email, slug).catch(e => console.error('[orphans] adopt refs', e.message));
   // The venues and labels that linked them (or gave their login access) show the account's kit from now on
   await redis.hSet('la_adopted', email, slug);
-  for (const [k, v] of Object.entries(await redis.hGetAll('la_linked') || {})) if (v === 'person:' + email) await redis.hSet('la_linked', k, slug);
+  for (const [k] of await linksTo(redis, ['person:' + email])) await linkSet(redis, k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1), slug);
   const handle = await redis.hGet('la_username_of_email', email);
   if (handle && (await redis.hGet('la_usernames', handle)) === 'person:' + email && !(await redis.hGet('la_username_of', slug))) {
     await redis.hSet('la_usernames', handle, slug);

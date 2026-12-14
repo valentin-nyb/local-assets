@@ -1,10 +1,10 @@
+import { linksOf, linksTo } from './_linked.js';
 import { getVenuesConfig, MEMBERS_KEY, sameArtist, accountLogins, refreshRegistry, markVenuesChanged } from './_venues.js';
 
 // An account's name is its own (brand_org_name). Other accounts keep copies of it: the folder it's linked into in
 // their Brand Kit (brand_owner_names) and the venue or label typed on a session (session_meta). A rename rewrites
 // every copy to the new name (no old name is kept anywhere), and linked folders are read through the current name.
 
-const LINKED = 'la_linked';                 // "<account>|<owner>" → the account linked into that folder
 export const nameSlug = name => String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 
 async function currentNames(r, slugs) {
@@ -16,9 +16,8 @@ async function currentNames(r, slugs) {
 // The venues and record labels linked into an account's folders, each by its current name: { owner: name }.
 // Only venue and label folders: an artist's name is also the name their recordings are filed under
 export async function linkedOrgNames(r, slug) {
-  const pairs = Object.entries(await r.hGetAll(LINKED) || {})
-    .map(([k, to]) => [k.slice(slug.length + 1), to, k.startsWith(slug + '|')])
-    .filter(([owner, to, mine]) => mine && /^(venue|label)-/.test(owner) && to && !to.startsWith('person:'));
+  const pairs = Object.entries(await linksOf(r, slug))
+    .filter(([owner, to]) => /^(venue|label)-/.test(owner) && to && !to.startsWith('person:'));
   const names = await currentNames(r, pairs.map(p => p[1]));
   const out = {};
   pairs.forEach(([owner], i) => { if (names[i]) out[owner] = names[i]; });
@@ -68,9 +67,9 @@ export async function propagateRename(r, slug, oldName, newName) {
   if (!now) return;
   let n = 0, s = 0;
   if (was !== now) {
-  for (const [k, to] of Object.entries(await r.hGetAll(LINKED) || {})) {
+  for (const [k] of await linksTo(r, [slug])) {
     const [acct, owner] = k.split('|');
-    if (to !== slug || !/^(venue|label)-/.test(owner || '')) continue;
+    if (!/^(venue|label)-/.test(owner || '')) continue;
     if (await r.hGet(`brand_owner_names:${acct}`, owner)) { await r.hSet(`brand_owner_names:${acct}`, owner, newName); n++; }
   }
   s = await renameSessionCopies(r, oldName, newName).catch(e => { console.error('[names] sessions', e.message); return 0; });
@@ -113,9 +112,9 @@ async function renameArtistAccount(r, slug, cfg, oldName, newName) {
   const me = new Set([slug, ...emails.map(e => 'person:' + e)]);
   let n = 0;
   const places = new Set();   // "<account>|<folder>" linked to this artist
-  for (const [k, to] of Object.entries(await r.hGetAll(LINKED) || {})) {
+  for (const [k] of await linksTo(r, [...me])) {
     const [acct, owner] = k.split('|');
-    if (!me.has(to) || !/^artist-/.test(owner || '')) continue;
+    if (!/^artist-/.test(owner || '')) continue;
     places.add(k);
     const was = await r.hGet(`brand_owner_names:${acct}`, owner);
     if (was && was !== name) { await r.hSet(`brand_owner_names:${acct}`, owner, name); n++; }

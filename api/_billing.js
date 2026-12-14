@@ -316,7 +316,7 @@ const hours = min => Math.round(min / 60).toLocaleString('en-GB');
 // Who an account can upload for, by type and plan: an artist account is one artist (any labels and venues);
 // a record label is one label with up to N artists, on any venue; a venue is one venue with up to N artists
 // and M labels. Infinity = no limit. Management companies follow labels. Checked in api/brand.js.
-const LIMIT_PLAN = id => ({ 'starter-distribution': 'starter', 'liveset-distribution': 'pro', 'liveset-creative': 'liveset' }[id] || 'trial');
+const LIMIT_PLAN = id => ({ 'starter-distribution': 'starter', 'liveset-distribution': 'pro', 'starter-creative': 'pro', 'liveset-creative': 'liveset' }[id] || 'trial');
 // Team seats: people who sign in to the whole account (Team → Team members) besides the emails it was set up with.
 // The Trial Month has 2; every paid plan 5, and more at £5 a month each, a second item on the plan's subscription
 // (moving on from the Trial Month is how a trial account gets more)

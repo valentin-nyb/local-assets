@@ -1,4 +1,5 @@
 import { blist as list } from './_brandstore.js';
+import { cachedThumbs } from './_asset-cache.js';
 
 // Uploaded marketing thumbnails live in Vercel Blob as plain PNG/JPEG files:
 //   thumbnails/<venue>/<base64url(passthrough)>__<timestamp>-<random>.<png|jpg>
@@ -19,7 +20,10 @@ function decodeThumbPassthrough(pathname, prefix) {
 
 // Returns the venue's thumbnails shaped like Mux assets, so the dashboard's
 // passthrough/date matching works on them unchanged.
-export async function listThumbnailAssets(venueSlug) {
+export function listThumbnailAssets(venueSlug) {
+  return cachedThumbs(venueSlug, () => listThumbnailAssetsNow(venueSlug));
+}
+async function listThumbnailAssetsNow(venueSlug) {
   const prefix = thumbnailPrefix(venueSlug);
   const assets = [];
   let cursor;

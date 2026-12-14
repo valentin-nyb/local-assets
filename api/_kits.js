@@ -6,6 +6,7 @@
 // A venue's or label's folder for an artist (brand/<account>/artist-…/) is linked to that kit once the artist is
 // on local / assets™ with it: linked by @username (la_linked), or given access by email (artist_access).
 import crypto from 'crypto';
+import { linksOf, linksTo } from './_linked.js';
 
 export const personSlug = email => 'p-' + crypto.createHash('sha1').update(String(email || '').toLowerCase().trim()).digest('hex').slice(0, 16);
 const kindOf = owner => String(owner || '').startsWith('label-') ? 'label' : 'artist';
@@ -26,11 +27,11 @@ export async function homeOf(redis, slug, owner) {
 
 // Every linked folder of an account: owner → its kit
 export async function homesOf(redis, slug) {
-  const [linked, access] = await Promise.all([redis.hGetAll('la_linked'), redis.hGetAll(`artist_access:${slug}`)]);
-  const owners = new Set(Object.keys(access || {}));
-  for (const k of Object.keys(linked || {})) if (k.startsWith(slug + '|')) owners.add(k.slice(slug.length + 1));
+  const [linked, access] = await Promise.all([linksOf(redis, slug), redis.hGetAll(`artist_access:${slug}`)]);
+  const owners = [...new Set([...Object.keys(access || {}), ...Object.keys(linked || {})])];
+  const homes = await Promise.all(owners.map(o => homeOf(redis, slug, o)));
   const out = {};
-  for (const o of owners) { const h = await homeOf(redis, slug, o); if (h) out[o] = h; }
+  owners.forEach((o, i) => { if (homes[i]) out[o] = homes[i]; });
   return out;
 }
 
@@ -59,7 +60,7 @@ export async function worksWith(redis, slug, email) {
   const k = slug + '|' + email, hit = _works.get(k);
   if (hit && Date.now() - hit.at < 60e3) return hit.list;
   const me = new Set([slug, ...(email ? ['person:' + email] : [])]), out = new Set();
-  for (const [key, v] of Object.entries(await redis.hGetAll('la_linked') || {})) if (me.has(v)) out.add(key.split('|')[0]);
+  for (const [key] of await linksTo(redis, [...me])) out.add(key.split('|')[0]);
   if (email) { try { for (const m of JSON.parse(await redis.hGet('la_artist_members', email) || '[]')) if (m?.slug) out.add(m.slug); } catch {} }
   out.delete(slug);
   const list = [...out];

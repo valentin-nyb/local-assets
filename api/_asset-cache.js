@@ -19,8 +19,28 @@ export async function assetsChanged(redis, auth) {
   await redis.expire(k, 7 * 86400);
 }
 
-export async function cachedAssets(auth, fetchAll, redis = null) {
-  const k = keyOf(auth);
+export function cachedAssets(auth, fetchAll, redis = null) { return cachedAt(keyOf(auth), fetchAll, redis); }
+
+// An account's uploaded and made thumbnails (api/_thumbnails.js) the same way: read from file storage page by page,
+// for the account and for every artist or label whose sets it shows. Moved on by every thumbnail made, uploaded or
+// deleted (api/upload-thumbnail.js, api/mux-webhook.js, api/delete-asset.js); never older than a minute.
+const thumbsKey = slug => 'thumbs_v:' + String(slug || '').toLowerCase();
+export function cachedThumbs(slug, fetchAll, redis = null) { return cachedAt(thumbsKey(slug), fetchAll, redis); }
+export async function thumbsChanged(redis, slug) {
+  if (!slug) return;
+  await redis.incr(thumbsKey(slug));
+  await redis.expire(thumbsKey(slug), 7 * 86400);
+}
+
+// The same with its own connection (a thumbnail just written or deleted); never stops what it follows
+export async function thumbsChangedNow(slug) {
+  const r = redisClient();
+  try { await r.connect(); await thumbsChanged(r, slug); }
+  catch (e) { console.warn('[thumbs] list version', e.message); }
+  finally { await r.quit().catch(() => {}); }
+}
+
+async function cachedAt(k, fetchAll, redis) {
   let v;
   const r = redis || redisClient();
   try { if (!redis) await r.connect(); v = String(await r.get(k)); }

@@ -3,6 +3,7 @@ import { pausedBy, sendPaused } from './_suspend.js';
 import { bput as put } from './_brandstore.js';
 import { getWebSessionAuth, memberSees } from './_venues.js';
 import { thumbnailPrefix, encodeThumbPassthrough } from './_thumbnails.js';
+import { thumbsChangedNow } from './_asset-cache.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -62,6 +63,7 @@ export default async function handler(req, res) {
       contentType: type.contentType,
       addRandomSuffix: true,
     });
+    await thumbsChangedNow(session.venueSlug);
 
     return res.status(200).json({
       url:         blob.url,

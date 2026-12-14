@@ -7,7 +7,7 @@ import { redisClient } from './_redis.js';
 import { startVerticals, venueForAsset, startAudioOnly } from './_verticals.js';
 import crypto from 'crypto';
 import { freshVenues, registryWebhookSecrets, accountsOfWebhookSecret, artistOf, getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
-import { assetsChanged } from './_asset-cache.js';
+import { assetsChanged, thumbsChangedNow } from './_asset-cache.js';
 import { notifyClips, notifyEdit } from './_links.js';
 
 // Signature check: every event must be signed by one of our Mux environments' webhook secrets
@@ -173,6 +173,7 @@ async function createThumbnails(auth, slug, artistName, playbackId, duration, cr
             console.error(`[Thumb] ${i + 1} error:`, e.message);
         }
     }
+    await thumbsChangedNow(slug);   // shown on the next page load, not a minute later
 }
 
 // A camera recording that became a session as it is (one camera, not cut by the calendar), or the one camera

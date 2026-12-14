@@ -3,7 +3,7 @@ import { bdel as del, canon } from './_brandstore.js';
 import { getWebSessionAuth } from './_venues.js';
 import { thumbnailPrefix } from './_thumbnails.js';
 import { redisClient } from './_redis.js';
-import { assetsChanged } from './_asset-cache.js';
+import { assetsChanged, thumbsChangedNow } from './_asset-cache.js';
 
 // Permanently deletes one file from Distribution History.
 //  - Mux assets: checked with the venue's own Mux token (another venue's asset returns 404),
@@ -33,6 +33,7 @@ export default async function handler(req, res) {
       // checked above to be in this account's own thumbnails folder
       if (!ok) url = canon(pathname);
       await del(url);
+      await thumbsChangedNow(session.venueSlug);
       return res.status(200).json({ ok: true });
     }
 

@@ -14,6 +14,7 @@ import { ownerLimit, accountTypeOf, readAssignments, readPlans, planForType, OFF
 import { playbackPolicy } from './_signing.js';
 import { notify, notesKey, notesReadKey, forgetFolder } from './_links.js';
 import { homeOf, homesOf, worksWith, personSlug } from './_kits.js';
+import { linkSet, linkDel, linksOf as linksOfAcct, linksTo } from './_linked.js';
 import { linkedOrgNames, propagateRename, renameArtistMember } from './_names.js';
 import { checkOrphan, clearOrphan, adoptKit, moveKitFiles, rewriteKitRefs } from './_orphans.js';
 
@@ -132,7 +133,7 @@ async function connectedOf(slug, email) {
   const me = new Set([slug, personOf(email)]), accounts = new Set();
   for (const m of (await venueChoicesTyped(email)).filter(v => v.invited)) accounts.add(m.slug);
   return withRedis(async r => {
-    for (const [k, v] of Object.entries(await r.hGetAll(LINKED) || {})) if (me.has(v)) accounts.add(k.split('|')[0]);
+    for (const [k] of await linksTo(r, [...me])) accounts.add(k.split('|')[0]);
     accounts.delete(slug);
     const list = [...accounts], cfg = getVenuesConfig();
     if (!list.length) return { venues: [], labels: [], accounts: [] };
@@ -269,12 +270,17 @@ export default async function handler(req, res) {
     if (req.method === 'GET' && req.query?.logosFor) {
       const key = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
       const wanted = new Set(String(req.query.logosFor).split('|').map(key).filter(Boolean).slice(0, 30));
-      const cfg = getVenuesConfig(), slugs = Object.keys(cfg).filter(s => s !== slug);
-      const [orgNames, photos] = await withRedis(r => Promise.all([Promise.all(slugs.map(s => r.get(`brand_org_name:${s}`))), Promise.all(slugs.map(s => r.hGet(`brand_owner_photo:${s}`, 'venue')))])).catch(() => [[], []]);
+      // Every account's name in one read; pictures and files only for the few asked for (not every account's)
+      const cfg = getVenuesConfig(), all = Object.keys(cfg).filter(s => s !== slug);
+      const allNames = all.length ? await withRedis(r => r.mGet(all.map(s => `brand_org_name:${s}`))).catch(() => []) : [];
+      const slugs = [], seenKey = new Set();
+      all.forEach((s, i) => { const k = key(allNames[i] || cfg[s]?.name); if (k && wanted.has(k) && !seenKey.has(k)) { seenKey.add(k); slugs.push(s); } });
+      const orgNames = slugs.map(s => allNames[all.indexOf(s)]);
+      const photos = slugs.length ? await withRedis(r => Promise.all(slugs.map(s => r.hGet(`brand_owner_photo:${s}`, 'venue')))).catch(() => []) : [];
       const out = {};
       await Promise.all(slugs.map(async (s, i) => {
         const k = key(orgNames[i] || cfg[s]?.name);
-        if (!k || !wanted.has(k) || out[k]) return;
+        if (!k || out[k]) return;
         const imgs = [];
         try {
           const page = await list({ prefix: `${prefixFor(s)}venue/`, limit: 200 });
@@ -542,14 +548,14 @@ export default async function handler(req, res) {
       const sent = parse(linkSent);
       const roster = await withRedis(async r => {
         const { taken, limits } = await ownerPlaces(r, slug);
-        const [linked, invitedAt, cancelled, addedAt] = await Promise.all([r.hGetAll(LINKED), r.hGetAll(`brand_invited_at:${slug}`), r.sMembers(cancelledKey(slug)), r.hGetAll(addedKey(slug))]);
+        const [linked, invitedAt, cancelled, addedAt] = await Promise.all([linksOfAcct(r, slug), r.hGetAll(`brand_invited_at:${slug}`), r.sMembers(cancelledKey(slug)), r.hGetAll(addedKey(slug))]);
         const emails = [...new Set(Object.values(access).flat())];
         const handles = emails.length ? await r.hmGet(USERNAME_OF_EMAIL, emails) : [];
         const handleOf = Object.fromEntries(emails.map((e, i) => [e, handles[i] || '']));
         const handleOfTarget = async t => t.startsWith('person:') ? (await r.hGet(USERNAME_OF_EMAIL, t.slice(7))) || '' : (await r.hGet(USERNAME_OF, t)) || '';
         const rows = [];
         for (const owner of [...taken.artist, ...taken.label]) {
-          const wait = sent.find(q => q.owner === owner), to = (linked || {})[slug + '|' + owner];
+          const wait = sent.find(q => q.owner === owner), to = (linked || {})[owner];
           rows.push({ owner, kind: owner.split('-')[0], name: (savedNames || {})[owner] || wait?.name || owner.replace(/^[a-z]+-/, '').replace(/-/g, ' ').toUpperCase(),
             people: (access[owner] || []).map(e => ({ email: e, username: handleOf[e] })),
             linked: to ? await handleOfTarget(to) : null, waiting: wait ? { id: wait.id, username: wait.username, at: wait.at } : null,
@@ -567,13 +573,14 @@ export default async function handler(req, res) {
       const sharedKits = [];
       if (orgType === 'artist') await withRedis(async r => {
         const accounts = await worksWith(r, slug, session.email), cfg = getVenuesConfig();
+        const myLinks = await linksTo(r, [slug, personOf(session.email)]);
         for (const s2 of accounts) {
           const [type, name] = await Promise.all([r.get(`brand_org_type:${s2}`), r.get(`brand_org_name:${s2}`)]);
           const kind = (type || cfg[s2]?.type) === 'label' ? 'label' : 'venue', key = kind + '-' + String(s2).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
           if (!OWNER.test(key) || ownerNames?.[key]) continue;
           // Its own kit, and what it added for this artist in their folder there (by @username link or by access)
-          const mine = new Set([slug, personOf(session.email)]), linkedAll = await r.hGetAll(LINKED) || {}, access = await r.hGetAll(`artist_access:${s2}`) || {};
-          const theirFolders = Object.keys(linkedAll).filter(k2 => k2.startsWith(s2 + '|') && mine.has(linkedAll[k2])).map(k2 => k2.slice(s2.length + 1))
+          const access = await r.hGetAll(`artist_access:${s2}`) || {};
+          const theirFolders = myLinks.map(([k2]) => k2).filter(k2 => k2.startsWith(s2 + '|')).map(k2 => k2.slice(s2.length + 1))
             .concat(Object.entries(access).filter(([, v]) => { try { return JSON.parse(v).map(e => String(e).toLowerCase()).includes(String(session.email).toLowerCase()); } catch { return false; } }).map(([o2]) => o2));
           let n = 0;
           for (const folder of ['venue', ...new Set(theirFolders)]) {
@@ -873,7 +880,7 @@ export default async function handler(req, res) {
         for (const [k, v] of Object.entries(await r.hGetAll(requestsKey(to)) || {})) { try { if (JSON.parse(v).from === from) { await r.hDel(requestsKey(to), k); await r.hDel(`la_link_sent:${from}`, k); } } catch {} }
         await r.hSet(`brand_owner_names:${from}`, owner, toName);
         await r.sRem(`brand_hidden_owners:${from}`, owner); await r.sRem(cancelledKey(from), owner); await r.hSetNX(addedKey(from), owner, String(Date.now()));
-        await r.hSet(LINKED, from + '|' + owner, to);
+        await linkSet(r, from, owner, to);
         const emails = to.startsWith('person:') ? [to.slice(7)] : accountLogins(to, getVenuesConfig()[to]).map(l => l.email);
         for (const e of emails) await grantMember(r, from, owner, toName, e, true);
         await refreshRegistry(r);
@@ -909,7 +916,7 @@ export default async function handler(req, res) {
         await r.hSet(`brand_owner_names:${from}`, q.owner, q.name);
         await r.sRem(`brand_hidden_owners:${from}`, q.owner); await r.sRem(cancelledKey(from), q.owner); await r.hSetNX(addedKey(from), q.owner, String(Date.now()));
         if (q.label) await r.hSet(`brand_artist_label:${from}`, q.owner, q.label);
-        await r.hSet(LINKED, from + '|' + q.owner, to);
+        await linkSet(r, from, q.owner, to);
         // The person, or everyone who signs in to the artist's account, opens the label's as that artist
         const emails = to.startsWith('person:') ? [to.slice(7)] : accountLogins(to, getVenuesConfig()[to]).map(l => l.email);
         for (const e of emails) await grantMember(r, from, q.owner, q.name, e, true);
@@ -940,7 +947,7 @@ export default async function handler(req, res) {
         for (const [id, v] of Object.entries(await r.hGetAll(`la_link_sent:${slug}`) || {})) {
           try { const q = JSON.parse(v); if (q.owner === owner) { await r.hDel(`la_link_sent:${slug}`, id); await r.hDel(requestsKey(q.to), id); } } catch {}
         }
-        await Promise.all([r.hDel(LINKED, slug + '|' + owner), r.hDel(`brand_owner_names:${slug}`, owner), r.hDel(`brand_invited_at:${slug}`, owner), r.hDel(addedKey(slug), owner),
+        await Promise.all([linkDel(r, slug + '|' + owner), r.hDel(`brand_owner_names:${slug}`, owner), r.hDel(`brand_invited_at:${slug}`, owner), r.hDel(addedKey(slug), owner),
           r.sAdd(`brand_hidden_owners:${slug}`, owner), r.sAdd(cancelledKey(slug), owner)]);
         await refreshRegistry(r);
       });
@@ -1160,7 +1167,7 @@ export default async function handler(req, res) {
         r.hGetAll(`brand_artist_label:${slug}`).then(m => { const gone = Object.keys(m || {}).filter(a => m[a] === owner); return gone.length ? r.hDel(`brand_artist_label:${slug}`, gone) : null; }),
         // Artists also come from sessions: keep a deleted one out of the brand kit until files are added again
         r.sAdd(`brand_hidden_owners:${slug}`, owner),
-        r.hDel(`brand_owner_genres:${slug}`, owner), r.hDel(`brand_owner_links:${slug}`, owner), r.hDel(LINKED, slug + '|' + owner), r.hDel(addedKey(slug), owner)]));
+        r.hDel(`brand_owner_genres:${slug}`, owner), r.hDel(`brand_owner_links:${slug}`, owner), linkDel(r, slug + '|' + owner), r.hDel(addedKey(slug), owner)]));
       // Gone everywhere at once: whoever had its access loses it (the account menu, sign-ins), and requests to
       // link it that are still waiting are withdrawn
       await withRedis(async r => {

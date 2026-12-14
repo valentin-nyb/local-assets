@@ -1,3 +1,4 @@
+import { linksOf, linksTo, linkDel } from './_linked.js';
 // @usernames and link requests of an account that is being deleted (api/brand.js keeps them): its @username is
 // freed, requests to or from it are withdrawn on both sides, and links into or out of it end. Without this a
 // deleted account's @username stays taken forever, and an invite to the email that signed it up goes nowhere.
@@ -31,16 +32,14 @@ export async function forgetAccountLinks(redis, slug) {
     const q = parse(v); if (q?.to) await redis.hDel(`la_link_requests:${q.to}`, id);
   }
   await redis.del([`la_link_requests:${slug}`, `la_link_sent:${slug}`, `la_notes:${slug}`]);
-  const linked = await redis.hGetAll('la_linked') || {};
+  const into = await linksTo(redis, [slug]);
   // A record label or venue folder another account had for this one goes too (its name, picture, links): the
   // name of a deleted account isn't offered anywhere again (Brand Kit, the dropdowns on Upload and Edit session)
-  for (const k of Object.keys(linked)) {
-    if (linked[k] !== slug) continue;
+  for (const [k] of into) {
     const [acct, owner] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
     if (acct && /^(label|venue)-/.test(owner)) await forgetFolder(redis, acct, owner).catch(() => {});
   }
-  const ends = Object.keys(linked).filter(k => k.startsWith(slug + '|') || linked[k] === slug);
-  if (ends.length) await redis.hDel('la_linked', ends);
+  await linkDel(redis, [...Object.keys(await linksOf(redis, slug)).map(o => slug + '|' + o), ...into.map(p => p[0])]);
 }
 
 // Notifications (the bell in the top bar, nav-component.js): what happened between accounts and people — asked to
@@ -80,8 +79,7 @@ export async function notifyClips(redis, slug, cfg, artist, date) {
     for (const e of await emailsOf(owner)) if (!told.has(e)) { told.add(e); await notify(redis, 'person:' + e, { who, kind, pic, what: 'uploaded new vertical clips of your set' + (parts.length > 1 ? ' (' + name + ')' : ''), href: '/' }); }
     if (label) for (const e of await emailsOf(label)) if (!told.has(e)) { told.add(e); await notify(redis, 'person:' + e, { who, kind, pic, what: 'uploaded new vertical clips of ' + name, href: '/' }); }
   }
-  const linked = await redis.hGetAll('la_linked') || {};
-  const into = [...new Set(Object.keys(linked).filter(k => linked[k] === slug).map(k => k.split('|')[0]))];
+  const into = [...new Set((await linksTo(redis, [slug])).map(([k]) => k.split('|')[0]))];
   for (const s of into) await notify(redis, s, { who, kind, pic, what: 'uploaded new vertical clips', href: '/' });
 }
 
