@@ -78,7 +78,6 @@
 (function() {
     if (!window.customElements || customElements.get('la-spin')) return;
     var LINES = {
-        banner: ['Loading your latest set…', 'Finding the moment on camera…', 'Cueing the video…', 'Warming up the banner…'],
         history: ['Gathering your sets…', 'Matching clips to their sessions…', 'Lining up the long forms…', 'Counting the vertical clips…', 'Checking the watermarks…', 'Reading the session dates…'],
         brand: ['Opening the Brand Kit…', 'Finding the logos…', 'Sorting fonts and artwork…', 'Loading the GIF animations…', 'Checking the watermark…'],
         contacts: ['Finding your contacts…', 'Matching artists and venues…', 'Sorting by name…'],

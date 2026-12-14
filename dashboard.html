@@ -54,7 +54,7 @@
          Video.js's own background engine can't play Mux's MPEG-TS segments yet) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/hlsjs-video/+esm"></script>
     <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script src="nav-component.js?v=116"></script>
+    <script src="nav-component.js?v=117"></script>
     <style>
         /* Standardized sidebar styles used by the JS component */
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -256,7 +256,6 @@
                         <span id="hero-badge" class="hidden inline-flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest"></span>
                         <span id="hero-sub" class="font-mono text-[10px] uppercase" style="color:#ffffff"></span>
                     </div>
-                    <la-spin id="hero-loading" topic="banner" style="padding:0 0 10px"></la-spin>
                     <h2 id="hero-title" class="text-3xl font-extrabold tracking-tighter uppercase" style="color:#ffffff">&nbsp;</h2>
                     <div id="hero-meta" class="hero-meta"></div>
                 </div>
@@ -3009,7 +3008,21 @@
         }
         function _isMemberAcct() { return document.documentElement.classList.contains('la-member'); }
         function _orgTypeHero() { return window._heroOrgType || ''; }
+        // While it loads, the banner keeps its place: the labels show and everything else is empty, filled in once loaded
         function renderHero() {
+            renderHeroNow();
+            if (_heroLoading) blankHero();
+        }
+        function blankHero() {
+            var g = function(id) { return document.getElementById(id); };
+            var badge = g('hero-badge'); if (badge) badge.className = 'hidden';
+            if (g('hero-sub')) g('hero-sub').textContent = '';
+            if (g('hero-meta')) g('hero-meta').innerHTML = '';
+            if (g('hero-stat1-label')) g('hero-stat1-label').textContent = 'Duration';
+            ['hero-stat1', 'hero-cameras', 'hero-decks'].forEach(function(id) { if (g(id)) g(id).textContent = '\u00a0'; });
+            ['hero-pick', 'hero-move'].forEach(function(id) { if (g(id)) g(id).classList.add('hidden'); });
+        }
+        function renderHeroNow() {
             var badge = document.getElementById('hero-badge');
             var sub   = document.getElementById('hero-sub');
             var title = document.getElementById('hero-title');
@@ -3064,7 +3077,7 @@
                     : !nCam && decksLive ? 'Decks streaming' : '';
                 // Live isn't recording: outside a session (a calendar set, or Create a session) nothing is kept
                 if (!live.some(function(x) { return x.recording !== false; })) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + 'Not recording';
-                title.textContent = s.name || getVenueName();
+                setHeroTitle(s.name || getVenueName());
                 l1.textContent = 'Live for';
                 var since = s.liveSince ? s.liveSince * 1000 : null;
                 var tick = function() { v1.textContent = since ? fmtDuration((Date.now() - since) / 1000) : '—'; };
@@ -3089,7 +3102,7 @@
                 badge.innerHTML = ' LATEST SESSION';
                 var hm = sessionMeta(latest.meta.artist || '', date);
                 sub.textContent = (hm.venue ? hm.venue + ' · ' : '') + new Date(hm.shownDate + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-                title.textContent = latest.meta.artist || 'Untitled';
+                setHeroTitle(latest.meta.artist || 'Untitled');
                 // The session's name, then where it was played and for which record label
                 var hmEl = document.getElementById('hero-meta');
                 if (hmEl) {
@@ -3202,9 +3215,38 @@
         // Only an account with 4K on in Accounts (noted by the side menu from /api/prefs)
         function account4k() { try { var s = JSON.parse(localStorage.getItem('la_admin') || '{}').venueSlug; return !!s && localStorage.getItem('la_4k') === s; } catch (_) { return false; } }
         document.addEventListener('la-4k', function() { if (_heroLoop) { stopHeroLoop(); renderHero(); } });
-        // The banner's loading line (the moving words, as every list has) goes once its video plays, or once it's
-        // known there are no sessions; a still that can't play by itself (Low Power Mode) ends it after a few seconds
-        function heroLoaded() { var l = document.getElementById('hero-loading'); if (l) l.remove(); }
+        // While the banner loads, the DJ's name is "Loading sets…", moving the way the loading lines do: a spinning
+        // sign, typed a letter at a time, held, typed again, and a blinking block. The DJ's name takes its place once
+        // the video plays, once it's known there are no sessions, when a camera is live, or after a few seconds
+        // (a still that can't play by itself).
+        var HERO_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+        var HERO_LOADING = 'Loading sets…';
+        var _heroLoading = true, _heroType = null, _heroText = '';
+        function setHeroTitle(text) {
+            _heroText = text;
+            var el = document.getElementById('hero-title'); if (!el) return;
+            if (!_heroLoading) { el.textContent = text || ' '; return; }
+            if (_heroType) return;   // already moving
+            if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = HERO_LOADING; _heroType = {}; return; }
+            el.innerHTML = '<span class="ht-g" aria-hidden="true">' + HERO_FRAMES[0] + '</span><span class="ht-t"></span><span class="ht-k" aria-hidden="true"></span>';
+            var g = el.firstChild, t = g.nextSibling, f = 0, n = 0, wait = 0;
+            _heroType = {
+                g: setInterval(function() { f = (f + 1) % HERO_FRAMES.length; g.textContent = HERO_FRAMES[f]; }, 80),
+                t: setInterval(function() {
+                    if (wait) { wait--; return; }
+                    if (n < HERO_LOADING.length) { t.textContent = HERO_LOADING.slice(0, ++n); if (n === HERO_LOADING.length) wait = 40; return; }
+                    n = 0; t.textContent = '';
+                }, 55) };
+        }
+        function heroLoaded() {
+            if (!_heroLoading) return;
+            _heroLoading = false;
+            if (_heroType) { clearInterval(_heroType.g); clearInterval(_heroType.t); _heroType = null; }
+            var el = document.getElementById('hero-title'); if (el) el.textContent = _heroText || ' ';
+            setTimeout(renderHero, 0);   // the rest of the banner filled in
+        }
+        setHeroTitle('');
+        blankHero();
         function playHeroLoop(a) {
             var wrap = document.getElementById('live-feed-player-wrap');
             // iPhone and iPad: a plain muted video playing the clip natively (a video inside another element's
@@ -5079,7 +5121,10 @@
             #revenue-modal .pm-disconnect:hover:not(:disabled), #revenue-modal .pm-disconnect.la-danger:hover:not(:disabled) { background:var(--pm-btn-hover) !important; color:#ef4444 !important; box-shadow:inset 0 0 0 1px rgba(239,68,68,.6); }
         }
         @media (prefers-reduced-motion: reduce) { #revenue-modal .pm-list .pm-card:hover { transform:none; } }
-    </style>
+            #hero-title .ht-g { display:inline-block; width:1em; margin-right:.25em; font:400 .6em/1 'JetBrains Mono', monospace; vertical-align:.25em; color:var(--la-accent); }
+        #hero-title .ht-k { display:inline-block; width:.45em; height:.8em; margin-left:.08em; vertical-align:-.05em; background:var(--la-accent); animation:ht-blink 1s steps(1) infinite; }
+        @keyframes ht-blink { 50% { opacity:0; } }
+</style>
     <div id="revenue-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="pm-title">
         <div class="absolute inset-0" style="background:rgba(0,0,0,.7);backdrop-filter:blur(6px);" onclick="closeRevenueSettings()"></div>
         <div class="pm-panel relative">

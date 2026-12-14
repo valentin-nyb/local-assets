@@ -43,7 +43,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=116"></script>
+    <script src="nav-component.js?v=117"></script>
     <script src="la-deckrec.js?v=13"></script>
     <script src="la-camrec.js?v=7"></script>
     <style>
@@ -1927,7 +1927,7 @@
             var today = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
             openCamDialog('Create a session',
                 '<form id="ses-form" class="cam-form">' +
-                pickHtml('artist', 'Artist', calOpen ? '' : _calNow ? _calNow.artist : (first.artist || '')) + pickNewHtml('artist') + b2bHtml() +
+                keepPick(pickHtml('artist', 'Artist', calOpen ? '' : _calNow ? _calNow.artist : (first.artist || '')), !calOpen && !!_calNow) + pickNewHtml('artist') + b2bHtml() +
                 (calOpen ? '<p class="cam-dialog-note" style="margin:0 0 4px">The calendar is recording ' + esc(_calSched.currentArtist || 'a set') + ' now: this session needs another artist and its own cameras.</p>' : '') +
                 '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Sunset set" autocomplete="off" value="' + esc(first.stageTitle || '') + '"></label>' +
                 '<div class="cam-two">' + pickHtml('venue', 'Venue', first.stageVenue || '') +
@@ -3279,6 +3279,9 @@
         // artist, a venue's venue, a label's label); the others are a dropdown of the saved ones (Brand Kit and
         // the cameras' recent sets) with "+ New…" to type one. A hidden field of the same name holds the value.
         var PICK = { artist: { none: 'Choose an artist', ph: 'Artist name' }, venue: { none: 'No venue', ph: 'e.g. Venue Name' }, label: { none: 'No record label', ph: 'e.g. Label Name' } };
+        // The name it starts with is the calendar's act now, or the artist a streaming camera is on: kept even when
+        // it isn't in the account's list yet. Anything else no longer in the list (deleted) isn't filled in.
+        function keepPick(html, keep) { return keep ? html.replace('<label data-pick=', '<label data-keep data-pick=') : html; }
         function pickHtml(k, title, cur, extra) {
             return '<label data-pick="' + k + '">' + title + '<select data-sel="' + k + '"><option value="">' + PICK[k].none + '</option>' +
                 (cur ? '<option selected>' + esc(cur) + '</option>' : '') + '<option value="__new">+ New ' + (k === 'label' ? 'record label' : k) + '…</option></select>' +
@@ -3377,9 +3380,18 @@
                 var on = d.ownerNames || {}, list = function(pre) { var n = {}; Object.keys(on).forEach(function(o) { if (o.indexOf(pre) === 0 && on[o]) n[on[o]] = 1; }); return n; };
                 var artists = list('artist-'), venues = list('venue-'), labels = list('label-');
                 (d.files || []).forEach(function(f) { if (f.owner && f.owner.indexOf('artist-') === 0 && !on[f.owner]) artists[f.owner.slice(7).replace(/-/g, ' ').toUpperCase()] = 1; });
-                // The cameras' last sets too, except an artist, venue or label deleted in the Brand Kit
-                var hidden = d.hiddenOwners || [], gone = function(pre, n) { return hidden.indexOf(pre + String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50)) >= 0; };
-                _cams.forEach(function(c) { if (c.artist && !gone('artist-', c.artist)) artists[c.artist] = 1; if (c.stageVenue && !gone('venue-', c.stageVenue)) venues[c.stageVenue] = 1; if (c.stageLabel && !gone('label-', c.stageLabel)) labels[c.stageLabel] = 1; });
+                // The account's artists and record labels as they are now (Team → its artists and labels) count too
+                (d.invites || []).forEach(function(r) { if (r && r.name && (r.kind === 'artist' || r.kind === 'label')) (r.kind === 'artist' ? artists : labels)[r.name] = 1; });
+                // A camera's last set only gives a name the account still has: an artist, venue or label deleted (or
+                // removed from the account) is never offered again, whatever a camera last recorded
+                var key = function(n) { return String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); };
+                var has = function(set, n) { var k = key(n); return Object.keys(set).some(function(x) { return splitB2B(x).concat([x]).some(function(p) { return key(p) === k; }); }); };
+                var hidden = d.hiddenOwners || [], gone = function(pre, n) { return hidden.indexOf(pre + key(n).slice(0, 50)) >= 0; };
+                _cams.forEach(function(c) {
+                    if (c.artist) splitB2B(c.artist).forEach(function(p) { if (!gone('artist-', p) && has(artists, p)) artists[p] = 1; });
+                    if (c.stageVenue && !gone('venue-', c.stageVenue) && has(venues, c.stageVenue)) venues[c.stageVenue] = 1;
+                    if (c.stageLabel && !gone('label-', c.stageLabel) && has(labels, c.stageLabel)) labels[c.stageLabel] = 1;
+                });
                 var type = d.orgType || 'venue', own = String(d.orgName || getVenueName() || '').trim(), fixed = {};
                 if (d.member && d.member.name) fixed.artist = d.member.name;
                 else if (type === 'artist') fixed.artist = own;
@@ -3388,7 +3400,7 @@
                 // A B2B set ("A B2B B", a camera's last set or its Brand Kit folder) gives its artists, each once
                 var one = {}, seenA = {};
                 Object.keys(artists).forEach(function(n) { splitB2B(n).forEach(function(p) { var k2 = p.toUpperCase(); if (!seenA[k2]) { seenA[k2] = 1; one[p] = 1; } }); });
-                return { fixed: fixed, artist: Object.keys(one).sort(), venue: Object.keys(venues).sort(), label: Object.keys(labels).sort() };
+                return { ok: Array.isArray(d.files), fixed: fixed, artist: Object.keys(one).sort(), venue: Object.keys(venues).sort(), label: Object.keys(labels).sort() };
             }));
         }
         function setupPicks(form) {
@@ -3417,6 +3429,8 @@
                     if (sel.value === '__new') return;
                     var cur = sel.value, names = info[k].slice();
                     if (k === 'artist' && form.querySelector('[data-b2b]') && splitB2B(cur).length > 1) { cur = splitB2B(cur)[0]; hid.value = cur; }
+                    var known = function(n) { var u = String(n).toUpperCase(); return names.some(function(x) { return x.toUpperCase() === u; }); };
+                    if (info.ok && cur && !known(cur) && !wrap.hasAttribute('data-keep')) { cur = ''; hid.value = ''; }
                     if (cur && names.indexOf(cur) < 0) names.unshift(cur);
                     sel.innerHTML = '<option value="">' + PICK[k].none + '</option>' + names.map(function(n) { return '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') +
                         '<option value="__new">+ New ' + (k === 'label' ? 'record label' : k) + '…</option>';
@@ -3441,7 +3455,7 @@
                 '<li><b>3</b><span>Change the artist between sets while streaming and the recording is split at that moment, one session per artist.</span></li>' +
                 '</ol>' +
                 '<form id="stage-form" class="cam-form">' +
-                pickHtml('artist', 'Artist on stage', c.artist || '', live ? '<small>Streaming now. Saving a new name starts a new set from this moment.</small>' : '<small>Set this before the stream starts.</small>') + pickNewHtml('artist') + b2bHtml() +
+                keepPick(pickHtml('artist', 'Artist on stage', c.artist || '', live ? '<small>Streaming now. Saving a new name starts a new set from this moment.</small>' : '<small>Set this before the stream starts.</small>'), live) + pickNewHtml('artist') + b2bHtml() +
                 // Without a calendar, the session's details are given here so it arrives complete
                 (_calSched ? '<p class="cam-dialog-note" style="margin:0">During calendar sets, the calendar\'s name, venue and date are used. These are for streams outside them.</p>' : '') + (
                     '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Friday Night Session" autocomplete="off" value="' + esc(c.stageTitle) + '"></label>' +
