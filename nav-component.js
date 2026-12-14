@@ -333,7 +333,11 @@ document.addEventListener("DOMContentLoaded", () => {
         var _accToken = function() { try { return JSON.parse(localStorage.getItem('la_admin') || '{}').webToken || ''; } catch (_) { return ''; } };
         // Your own colour: a HEX code (#RRGGBB), with black or white text on it, whichever reads better
         var isHex = function(a) { return /^#[0-9a-f]{6}$/i.test(a || ''); };
-        var inkOf = function(h) { var n = parseInt(h.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 150 ? '#000000' : '#ffffff'; };
+        // Words on the accent: black or white, whichever reads; an orange always takes white
+        var inkOf = function(h) { var n = parseInt(h.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+            var mx = Math.max(r, g, b), mn = Math.min(r, g, b), hue = mx === mn ? -1 : mx === r ? (60 * ((g - b) / (mx - mn)) + 360) % 360 : -1;
+            if (hue >= 15 && hue <= 45 && mx - mn > 90) return '#ffffff';
+            return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#000000' : '#ffffff'; };
         // Light theme: a colour too pale to read on white (neon, yellow, pastel) is darkened, same hue, until it does (3:1)
         var onWhite = function(h) {
             var rgb = [1, 3, 5].map(function(i) { return parseInt(h.substr(i, 2), 16); });

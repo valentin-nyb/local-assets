@@ -63,7 +63,7 @@
             // An admin doesn't change or remove an owner
             if (admin && !m.owner && (m.role !== 'owner' || _d.me.role === 'owner')) {
                 if (!m.username) acts.push('<button type="button" class="cam-btn ghost" data-tm-resend="' + esc(m.email) + '"><span>Resend</span></button>');
-                acts.push('<button type="button" class="cam-btn ghost" data-tm-role="' + esc(m.email) + '"><span>Change role</span></button>');
+                acts.push('<button type="button" class="cam-btn ghost" data-tm-role="' + esc(m.email) + '"><span>Role</span></button>');
                 if (m.email !== _d.me.email) acts.push('<button type="button" class="cam-btn ghost" data-tm-rm="' + esc(m.email) + '"><span>Remove</span></button>');
             }
             return '<div class="tm-card"><span class="tm-av">' + (m.avatar ? '<img' + (m.avatarLogo ? ' class="logo"' : '') + ' src="' + esc(m.avatar) + '" alt="">' : esc(ini)) + '</span>' +
@@ -77,8 +77,8 @@
         box.hidden = false;
         // The page's own heading: what it is, then Team members with its seats, and a line on who they are
         // Seats cost money: an owner's (Billing is theirs)
-        var btns = (_d.me.role === 'owner' ? '<button type="button" class="cam-btn ghost" data-tm-seats><span>' + (_d.trial ? 'More seats' : 'Add seats') + '</span></button>' : '') +
-            '<button type="button" class="cam-btn primary" data-tm-new' + (full ? ' disabled title="Every seat is taken"' : '') + '><span>Invite team member</span></button>';
+        var btns = (_d.me.role === 'owner' ? '<button type="button" class="cam-btn ghost" data-tm-seats><span>' + 'Seats' + '</span></button>' : '') +
+            '<button type="button" class="cam-btn primary" data-tm-new' + (full ? ' disabled title="Every seat is taken"' : '') + '><span>Invite</span></button>';
         box.innerHTML = '<p class="ct-eyebrow">Who you work with</p><div class="bk-inv-head" style="margin-top:6px"><h3>Team members</h3><div class="bk-inv-places">' +
                 '<span class="bk-inv-place' + (full ? ' full' : '') + '"><b>' + s.used + '</b> of ' + s.total + ' seats</span>' +
                 (s.extra ? '<span class="bk-inv-place">' + s.included + ' with your plan · ' + s.extra + ' added</span>' : '') + '</div>' +

@@ -34,12 +34,12 @@
     <link rel="manifest" href="favicon/site.webmanifest?v=3">
 
     <link rel="stylesheet" href="styles/tailwind.css">
-    <link rel="stylesheet" href="styles/theme.css?v=57">
+    <link rel="stylesheet" href="styles/theme.css?v=58">
     <script>(function(){try{var a=localStorage.getItem('la_accent'),h=document.documentElement;if(a){h.setAttribute('data-accent',a);if(a[0]==='#'){var n=parseInt(a.slice(1),16);h.style.setProperty('--la-accent',a);h.style.setProperty('--la-accent-ink',(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#000000':'#ffffff')}}}catch(e){}window.laAccentHex=function(){return getComputedStyle(document.documentElement).getPropertyValue('--la-accent').trim()||'#39FF14'};var t=localStorage.getItem('la_theme');if(t==='light')document.documentElement.classList.remove('dark');else if(t==='auto'){if(window.matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.classList.remove('dark');else document.documentElement.classList.add('dark');}else document.documentElement.classList.add('dark');})()</script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="/la-dialogs.js?v=12"></script>
     <script src="/la-media.js?v=5"></script>
-    <script src="nav-component.js?v=118"></script>
+    <script src="nav-component.js?v=119"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -520,10 +520,10 @@
                     <div class="cam-actions">
                         <!-- Artists and record labels: Add (with access, if wanted); venues too from Upload files (For: + New …) -->
                         <button type="button" class="cam-btn ghost" id="bk-add-owner" onclick="openAddOwner()" hidden>
-                            <span>Invite artist or label</span>
+                            <span>Invite</span>
                         </button>
                         <button type="button" class="cam-btn primary" onclick="openUpload()">
-                            <span>Upload files</span>
+                            <span>Upload</span>
                         </button>
                     </div>
                 </div>
@@ -1509,7 +1509,7 @@
                 _kits = {}; (res[0].kits || []).forEach(function(k) { _kits[k] = true; });   // folders showing an artist's own kit
                 _shared = {}; (res[0].sharedKits || []).forEach(function(k) { _shared[k] = true; });   // an artist's account: its venues' and labels' kits
                 // Who has access to each artist's folder; and whether the person signed in is one of those artists
-                _access = res[0].access || {}; _member = res[0].member || null; var addBtn = document.getElementById('bk-add-owner'); if (addBtn) { addBtn.hidden = !!_member || _orgType !== 'artist'; addBtn.querySelector('span').textContent = 'Add record label'; }
+                _access = res[0].access || {}; _member = res[0].member || null; var addBtn = document.getElementById('bk-add-owner'); if (addBtn) { addBtn.hidden = !!_member || _orgType !== 'artist'; addBtn.querySelector('span').textContent = 'Add'; }
                 var titlesP = loadSessionTitles();
                 document.body.classList.toggle('bk-member', !!_member);
                 paintLinks();
@@ -2043,8 +2043,8 @@
                     '<p class="bk-tester-chars" style="font-size:18px">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br><span id="bk-tester-digits">0123456789 </span>&amp; ! ? @ £ € % ( ) . , : ;</p>' +
                 '</div>' +
                 '<p id="bk-tester-status" class="bk-meta">Loading font…</p>' +
-                '<div class="cam-form-actions" style="margin-top:14px"><a class="cam-btn ghost" href="' + esc(fileDl(f)) + '"><span>Download font</span></a>' +
-                    '<button type="button" class="cam-btn ghost" id="bk-tester-png" disabled title="Your text in this font, as a full-resolution PNG with a transparent background"><span>Download PNG</span></button>' +
+                '<div class="cam-form-actions" style="margin-top:14px"><a class="cam-btn ghost" href="' + esc(fileDl(f)) + '"><span>Download</span></a>' +
+                    '<button type="button" class="cam-btn ghost" id="bk-tester-png" disabled title="Your text in this font, as a full-resolution PNG with a transparent background"><span>PNG</span></button>' +
                     (WM_TEXT_FONT.test(f.name) && !_member ? '<button type="button" class="cam-btn primary" id="bk-tester-wm">Watermark</button>' : '') + '</div>' +
                 (WM_TEXT_FONT.test(f.name) ? '' : '<p class="bk-meta" style="margin-top:8px">To use this font for watermark text, upload it as TTF, OTF or WOFF.</p>') +
                 '</div>');
@@ -2752,7 +2752,7 @@
                 }).join('') + '</div>' +
                 '<label>Genres<input name="ownerGenres" maxlength="120" placeholder="e.g. Disco, Jazz-funk, Soulful House" value="' + esc(_ownerGenres.venue || '') + '"><small>The music you are known for: used for the tags and genre when a set is posted to YouTube and SoundCloud.</small></label>' +
                 '<label>Links<textarea name="ownerLinks" rows="3" placeholder="https://instagram.com/…&#10;https://yourwebsite.com" style="min-height:76px;padding:10px 12px;border-radius:10px;border:1px solid var(--la-line);background:var(--la-input);color:var(--la-text);font:inherit;resize:vertical">' + esc(_ownerLinks.venue || '') + '</textarea><small>One per line. Added to the description of every set posted.</small></label>' +
-                (_orgType === 'artist' ? '<div class="bk-edit-more"><span>Record label</span><button type="button" class="cam-btn ghost bk-org-addlabel"><span>Add record label</span></button></div>' : '') +
+                (_orgType === 'artist' ? '<div class="bk-edit-more"><span>Record label</span><button type="button" class="cam-btn ghost bk-org-addlabel"><span>Add</span></button></div>' : '') +
                 '<p id="bk-org-error" class="cam-form-error"></p>' +
                 '<div class="cam-form-actions"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Cancel</button><button type="submit" class="cam-btn primary">Save</button></div>' +
                 '</form>');
@@ -2805,7 +2805,7 @@
                 (!isVenue && !isLabel && _orgType !== 'artist' && accLabels.length ? '<label>Record label<select name="ownerLabel"><option value="">No record label</option>' +
                     accLabels.map(function(l) { return '<option value="' + esc(l.key) + '"' + (l.key === _artistLabels[key] ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') +
                     '</select><small>The label sees this artist\'s sets, and uploads new ones for them.</small></label>' : '') +
-                (isVenue || isLabel ? '' : '<div class="bk-edit-more"><span>Record label</span><button type="button" class="cam-btn ghost bk-owner-addlabel"><span>Add record label</span></button></div>') +
+                (isVenue || isLabel ? '' : '<div class="bk-edit-more"><span>Record label</span><button type="button" class="cam-btn ghost bk-owner-addlabel"><span>Add</span></button></div>') +
                 '<p id="bk-owner-error" class="cam-form-error"></p>' +
                 '<div class="cam-form-actions">' +
                     '<button type="button" class="cam-btn la-danger bk-owner-del" style="margin-right:auto">Delete ' + kindName + '</button>' +
