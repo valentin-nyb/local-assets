@@ -611,6 +611,7 @@
         .cam-page > .cam-relay { margin-top:12px !important; }
         .cam-relay { display:flex; align-items:center; gap:10px; font:700 10px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--la-dim); margin-top:-8px; }
         .cam-relay.hidden { display:none; }
+        .cam-grid > .cam-relay-g { grid-column:1 / -1; margin-top:-4px; }
         .cam-djl-recent { list-style:none; margin:6px 0 0 16px; padding:0; display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--la-text); }
         .cam-djl-recent[hidden] { display:none; }
         .cam-djl-recent li { display:flex; gap:10px; align-items:baseline; min-width:0; }
@@ -728,6 +729,7 @@
         .cam-group-h .lbl { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.16em; color:var(--la-dim); }
         .cam-group-h .val { font-size:15px; font-weight:700; color:var(--la-text); text-transform:uppercase; }
         .cam-group-h .cam-group-pri { height:32px; padding:0 14px; font-size:12px; }
+        .cam-grid > .cam-row-start { grid-column-start:1; }
         .cam-group-h .n { margin-left:auto; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--la-sub); }
         .ctl-full { border:1px solid var(--la-line); background:var(--la-surface); border-radius:20px; padding:24px; }
         .ctl-full.ctl-inline .ctl-grid { grid-template-columns:repeat(4, minmax(0,1fr)); }
@@ -1204,10 +1206,20 @@
                     (nc >= 2 ? '<button type="button" class="cam-btn ghost cam-group-pri"' + (_mcAllowed ? '' : ' hidden') + ' data-ids="' + esc(g.cams.filter(function(c) { return !isDeck(c); }).map(function(c) { return c.id; }).join(',')) + '">Priority</button>' : '');
                 h.querySelectorAll('.cam-group-pri').forEach(function(b) { b.addEventListener('click', function() { openCamPriority(b.dataset.ids.split(',')); }); });
                 grid.appendChild(h);
-                g.cams.filter(function(c) { return !isDeck(c); }).concat(g.cams.filter(isDeck)).forEach(function(c) { grid.appendChild(card(c)); });
+                // Remote control's line goes with the session whose cameras it moves
+                if (!_adminAll && g.cams.some(function(c) { return !c.external && (!c.kind || c.kind === 'obsbot'); })) {
+                    var rl = document.createElement('div');
+                    rl.className = 'cam-relay cam-relay-g';
+                    rl.innerHTML = '<span class="cam-relay-dot"></span><span class="cam-relay-t"></span>';
+                    grid.appendChild(rl);
+                }
+                g.cams.filter(function(c) { return !isDeck(c); }).forEach(function(c) { grid.appendChild(card(c)); });
+                // The session's sound on its own line below its cameras
+                g.cams.filter(isDeck).forEach(function(c, i) { var el = card(c); if (i === 0 && nc) el.classList.add('cam-row-start'); grid.appendChild(el); });
             });
             // The decks are with their sessions above: this section keeps its Add and state
             if (deck) deck.classList.toggle('in-sessions', _cams.some(isDeck));
+            paintRelay();
         }
         var _adminVenuesData = [];
 
@@ -2713,9 +2725,13 @@
             if (!box) return;
             // Remote control is for OBSBOT cameras: the line only shows when the account has one
             window.laHasPtz = _cams.some(function(c) { return !c.external && (!c.kind || c.kind === 'obsbot'); });   // the tour only offers moving and zooming then
-            box.classList.toggle('hidden', _adminAll || !window.laHasPtz);
-            box.dataset.on = _relay && _relay.online ? '1' : '';
-            document.getElementById('cam-relay-text').textContent = _relay && _relay.online ? 'Remote control on · ' + (_relay.app ? 'a™ on the venue\'s Mac' : 'venue relay connected') : _relay && _relay.set ? 'Remote control off · open a™ on the venue\'s Mac' : 'Remote control not set up';
+            var inSess = document.querySelectorAll('.cam-relay-g');   // shown on the session that has those cameras instead
+            box.classList.toggle('hidden', _adminAll || !window.laHasPtz || inSess.length > 0);
+            var on = _relay && _relay.online ? '1' : '';
+            var txt = _relay && _relay.online ? 'Remote control on · ' + (_relay.app ? 'a™ on the venue\'s Mac' : 'venue relay connected') : _relay && _relay.set ? 'Remote control off · open a™ on the venue\'s Mac' : 'Remote control not set up';
+            box.dataset.on = on;
+            document.getElementById('cam-relay-text').textContent = txt;
+            inSess.forEach(function(el) { el.dataset.on = on; el.querySelector('.cam-relay-t').textContent = txt; });
             var btn = box.querySelector('button');
             btn.textContent = _relay && _relay.online ? 'Relay' : 'Set up';
             btn.hidden = !_adminAll;   // only local / assets (admin) sets up the venue relay
