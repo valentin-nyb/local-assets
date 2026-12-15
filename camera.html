@@ -106,6 +106,7 @@
         body.cal-view .cal-panel > .cal-source { margin-top:0; }
         body.cal-view .cal-panel > .cal-form { margin-top:0; }
         body.cam-view #cal-page-state { display:none; }
+        .deck-state.wait { color:#f5a524; border-color:color-mix(in srgb, #f5a524 45%, transparent); }
         .deck-state.bad { color:var(--la-bad); border-color:color-mix(in srgb, var(--la-bad) 45%, transparent); }
         #cal-admin-note { display:none; }
         body.cal-view #cal-admin-note.on { display:block; }
@@ -626,6 +627,9 @@
         .cam-djl-recent li span:last-child { margin-left:auto; }
         .cam-relay-dot { width:6px; height:6px; border-radius:50%; background:var(--la-dim); }
         .cam-relay[data-on="1"] { color:var(--la-ok); } .cam-relay[data-on="1"] .cam-relay-dot { background:var(--la-ok); }
+        /* Not connected when it should be: red. Standby (nothing is meant to be sending yet): amber, like the cards' STANDBY */
+        .cam-relay[data-on="bad"] { color:var(--la-bad); } .cam-relay[data-on="bad"] .cam-relay-dot { background:var(--la-bad); }
+        .cam-relay[data-on="wait"] { color:#f5a524; } .cam-relay[data-on="wait"] .cam-relay-dot { background:#f5a524; }
         .cam-relay .cam-link { height:24px; font:inherit; letter-spacing:inherit; text-transform:inherit; color:var(--la-text); }
         .cam-relay .cam-link[hidden] { display:none; }
         .rl-text { font-size:13px; line-height:1.6; color:var(--la-sub); margin:0 0 12px; }
@@ -802,7 +806,17 @@
 
         <div class="flex-1 w-full overflow-y-auto no-scrollbar">
             <div class="la-page cam-page">
-                <!-- A session recording now (Create a session), until Stop and save: first on the page, above Cameras -->
+                <!-- The page's title first, then the session recording now, then each session's cameras and decks -->
+                <div class="cam-toolbar">
+                    <div class="min-w-0"><div class="deck-title"><h2 class="deck-h" id="cam-page-title">CAMERAS &amp; DECKS</h2><span class="deck-state" id="cal-page-state"></span></div><p class="deck-sub" id="cam-page-sub">The cameras film every set and the decks add the mixer's sound as its HQ audio. Both record straight to your cloud storage, shown below by session.</p></div>
+                    <script>if (CAL_VIEW) { document.getElementById('cam-page-title').textContent = 'CALENDAR'; document.getElementById('cam-page-sub').textContent = 'Each event is a set: the cameras record it for the DJ on stage.'; }</script>
+                    <div class="cam-actions" id="cam-head-actions" style="display:none">
+                        <button type="button" class="cam-btn ghost" onclick="openCamForm()">
+                            <span>Add</span>
+                        </button>
+                    </div>
+                </div>
+                <!-- A session recording now (Create a session), until Stop and save: above the cameras -->
                 <div id="rec-bar" class="rec-bar idle hidden" role="status">
                     <span class="rec-dot"></span>
                     <div class="rec-text"><b id="rec-title">Record a session</b><span id="rec-meta">Any time, without the calendar</span></div>
@@ -812,15 +826,6 @@
                     <button type="button" class="cam-btn primary rec-stop rec-endset" onclick="stopCalendarSet(this)">Stop</button>
                     <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Session</button>
                     <button type="button" class="cam-btn primary rec-stop" id="rec-stop">Stop</button>
-                </div>
-                <div class="cam-toolbar">
-                    <div class="min-w-0"><div class="deck-title"><h2 class="deck-h" id="cam-page-title">CAMERAS</h2><span class="deck-state" id="cal-page-state"></span></div><p class="deck-sub" id="cam-page-sub">Each camera records every set, straight to your cloud storage.</p></div>
-                    <script>if (CAL_VIEW) { document.getElementById('cam-page-title').textContent = 'CALENDAR'; document.getElementById('cam-page-sub').textContent = 'Each event is a set: the cameras record it for the DJ on stage.'; }</script>
-                    <div class="cam-actions" id="cam-head-actions" style="display:none">
-                        <button type="button" class="cam-btn ghost" onclick="openCamForm()">
-                            <span>Add</span>
-                        </button>
-                    </div>
                 </div>
 
                 <div id="cam-relay" class="cam-relay hidden"><span class="cam-relay-dot"></span><span id="cam-relay-text">Remote control</span><button type="button" class="cam-link" onclick="openRelaySetup()">Set up</button></div>
@@ -1180,8 +1185,9 @@
             var n = 0, decks = _cams.filter(function(c) { return c.kind === 'audio'; }), on = decks.filter(function(c) { return c.status === 'active'; });
             var st = document.getElementById('deck-state');
             if (st) {
-                st.className = 'deck-state' + (on.length ? ' on' : '');
-                st.textContent = !decks.length ? '' : on.length ? 'Live' + (decks.length > 1 ? ' · ' + on.length + ' of ' + decks.length : '') : 'Not connected';
+                var want = decks.some(function(c) { return c.status !== 'active' && camWait(c).cls !== 'standby'; });
+                st.className = 'deck-state' + (on.length ? ' on' : want ? ' bad' : ' wait');
+                st.textContent = !decks.length ? '' : on.length ? 'Live' + (decks.length > 1 ? ' · ' + on.length + ' of ' + decks.length : '') : want ? 'Not connected' : 'Standby';
                 st.title = on.length ? 'Sound is coming in from the mixer' : 'Start streaming from the mixer setup (see Stream setup)';
             }
             var nBy = {};   // CAM 01, 02… within each account (the admin sees every account's)
@@ -1208,8 +1214,8 @@
                 h.className = 'cam-group-h';
                 var nc = g.cams.filter(function(c) { return !isDeck(c); }).length, nd = g.cams.length - nc;
                 h.innerHTML = '<div class="ttl"><span class="lbl">SESSION</span><span class="val">' + (g.artist ? esc(g.artist) : 'No artist set') + '</span></div>' +
-                    // Camera priority for this session's cameras only (auto edits, two or more cameras)
-                    (nc >= 2 ? '<button type="button" class="cam-btn ghost cam-group-pri"' + (_mcAllowed ? '' : ' hidden') + ' data-ids="' + esc(g.cams.filter(function(c) { return !isDeck(c); }).map(function(c) { return c.id; }).join(',')) + '">Priority</button>' : '');
+                    // Camera priority for this session's cameras only, on every session with a camera (with one, it says to add a second)
+                    (nc >= 1 ? '<button type="button" class="cam-btn ghost cam-group-pri"' + (_mcAllowed ? '' : ' hidden') + ' data-ids="' + esc(g.cams.filter(function(c) { return !isDeck(c); }).map(function(c) { return c.id; }).join(',')) + '">Priority</button>' : '');
                 h.querySelectorAll('.cam-group-pri').forEach(function(b) { b.addEventListener('click', function() { openCamPriority(b.dataset.ids.split(',')); }); });
                 grid.appendChild(h);
                 // One line: what it is, how many, its state (remote control / sound), and Add for this session
@@ -1228,8 +1234,10 @@
                 if (nc) sub('CAMERAS', nc, 'camera', ptz ? '<span class="cam-relay cam-relay-g"><span class="cam-relay-dot"></span><span class="cam-relay-t"></span></span>' : '');
                 g.cams.filter(function(c) { return !isDeck(c); }).forEach(function(c) { grid.appendChild(card(c)); });
                 // The session's sound on its own line below its cameras, under its own heading
+                // Live: green. Not live while a session, the calendar or a™ is waiting for it: red. Otherwise standby: amber
+                var gWant = gd.some(function(c) { return c.status !== 'active' && camWait(c).cls !== 'standby'; });
                 if (gd.length) sub('DECKS AUDIO', gd.length, 'audio',
-                    '<span class="cam-relay" data-on="' + (gOn ? '1' : '') + '"><span class="cam-relay-dot"></span>' + (gOn ? 'Live' + (gd.length > 1 ? ' · ' + gOn + ' of ' + gd.length : '') : 'Not connected') + '</span>');
+                    '<span class="cam-relay" data-on="' + (gOn ? '1' : gWant ? 'bad' : 'wait') + '"><span class="cam-relay-dot"></span>' + (gOn ? 'Live' + (gd.length > 1 ? ' · ' + gOn + ' of ' + gd.length : '') : gWant ? 'Not connected' : 'Standby') + '</span>');
                 gd.forEach(function(c) { grid.appendChild(card(c)); });
             });
             // The decks are with their sessions above: this section keeps its Add and state
@@ -2744,7 +2752,7 @@
             window.laHasPtz = _cams.some(function(c) { return !c.external && (!c.kind || c.kind === 'obsbot'); });   // the tour only offers moving and zooming then
             var inSess = document.querySelectorAll('.cam-relay-g');   // shown on the session that has those cameras instead
             box.classList.toggle('hidden', _adminAll || !window.laHasPtz || inSess.length > 0);
-            var on = _relay && _relay.online ? '1' : '';
+            var on = _relay && _relay.online ? '1' : _relay && _relay.set ? 'bad' : 'wait';   // on green, off red, not set up amber
             var txt = _relay && _relay.online ? 'Remote control on · ' + (_relay.app ? 'a™ on the venue\'s Mac' : 'venue relay connected') : _relay && _relay.set ? 'Remote control off · open a™ on the venue\'s Mac' : 'Remote control not set up';
             box.dataset.on = on;
             document.getElementById('cam-relay-text').textContent = txt;
