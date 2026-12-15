@@ -611,10 +611,14 @@
         .cam-page > .cam-relay { margin-top:12px !important; }
         .cam-relay { display:flex; align-items:center; gap:10px; font:700 10px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--la-dim); margin-top:-8px; }
         .cam-relay.hidden { display:none; }
-        .cam-grid > .cam-relay-g { grid-column:1 / -1; margin-top:-4px; }
-        .cam-grid > .cam-sess-sub { grid-column:1 / -1; margin:6px 0 0; }
         .deck-section.hidden { display:none !important; }
-        .cam-grid > .cam-sess-sub .deck-h { font-size:17px !important; }
+        /* Inside a session: one quiet line above its cameras, one above its decks (drawCameras) */
+        .cam-grid > .cam-sess-sub { grid-column:1 / -1; display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; min-height:30px; }
+        .cam-grid > .cam-sess-sub.decks { margin-top:10px; }
+        .cam-sess-sub .t { font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.16em; color:var(--la-sub); }
+        .cam-sess-sub .t b { font-weight:400; color:var(--la-dim); margin-left:8px; }
+        .cam-sess-sub .cam-relay { margin:0; }
+        .cam-sess-sub .add { margin-left:auto; height:30px; padding:0 14px; font-size:12px; }
         .cam-djl-recent { list-style:none; margin:6px 0 0 16px; padding:0; display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--la-text); }
         .cam-djl-recent[hidden] { display:none; }
         .cam-djl-recent li { display:flex; gap:10px; align-items:baseline; min-width:0; }
@@ -727,13 +731,12 @@
         .ctl-relay.ex { height:20px; padding:0 8px; display:inline-flex; align-items:center; border:1px solid var(--la-line); border-radius:999px; font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:.14em; }
         .cam-grid > .ctl-full { grid-column:1 / -1; }
         /* Cameras and decks divided by the artist on stage (drawCameras): a heading across the grid for each set */
-        .cam-grid > .cam-group-h { grid-column:1 / -1; display:flex; align-items:baseline; gap:10px; padding-top:8px; }
-        .cam-grid > .cam-group-h:not(:first-child) { margin-top:12px; padding-top:20px; border-top:1px solid var(--la-line-soft, var(--la-line)); }
+        .cam-grid > .cam-group-h { grid-column:1 / -1; display:flex; align-items:flex-end; gap:16px; padding-top:4px; }
+        .cam-grid > .cam-group-h:not(:first-child) { margin-top:28px; padding-top:32px; border-top:1px solid var(--la-line); }
+        .cam-group-h .ttl { display:flex; flex-direction:column; gap:6px; min-width:0; }
         .cam-group-h .lbl { font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.16em; color:var(--la-dim); }
-        .cam-group-h .val { font-size:15px; font-weight:700; color:var(--la-text); text-transform:uppercase; }
-        .cam-group-h .cam-group-pri { height:32px; padding:0 14px; font-size:12px; }
-        .cam-grid > .cam-row-start { grid-column-start:1; }
-        .cam-group-h .n { margin-left:auto; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--la-sub); }
+        .cam-group-h .val { font:700 22px/1.15 'Helvetica Neue', Helvetica, Arial, sans-serif; color:var(--la-text); text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .cam-group-h .cam-group-pri { margin-left:auto; height:34px; padding:0 16px; font-size:12px; }
         .ctl-full { border:1px solid var(--la-line); background:var(--la-surface); border-radius:20px; padding:24px; }
         .ctl-full.ctl-inline .ctl-grid { grid-template-columns:repeat(4, minmax(0,1fr)); }
         @media (max-width: 900px) { .ctl-full.ctl-inline .ctl-grid { grid-template-columns:repeat(2, minmax(0,1fr)); } .ctl-full { padding:16px; } }
@@ -1204,34 +1207,29 @@
                 var h = document.createElement('div');
                 h.className = 'cam-group-h';
                 var nc = g.cams.filter(function(c) { return !isDeck(c); }).length, nd = g.cams.length - nc;
-                h.innerHTML = '<span class="lbl">' + (g.artist ? 'SESSION' : 'NO ARTIST SET') + '</span>' + (g.artist ? '<span class="val">' + esc(g.artist) + '</span>' : '') +
-                    '<span class="n">' + [nc ? nc + (nc > 1 ? ' cameras' : ' camera') : '', nd ? nd + (nd > 1 ? ' decks' : ' deck') : ''].filter(Boolean).join(' · ') + '</span>' +
+                h.innerHTML = '<div class="ttl"><span class="lbl">SESSION</span><span class="val">' + (g.artist ? esc(g.artist) : 'No artist set') + '</span></div>' +
                     // Camera priority for this session's cameras only (auto edits, two or more cameras)
                     (nc >= 2 ? '<button type="button" class="cam-btn ghost cam-group-pri"' + (_mcAllowed ? '' : ' hidden') + ' data-ids="' + esc(g.cams.filter(function(c) { return !isDeck(c); }).map(function(c) { return c.id; }).join(',')) + '">Priority</button>' : '');
                 h.querySelectorAll('.cam-group-pri').forEach(function(b) { b.addEventListener('click', function() { openCamPriority(b.dataset.ids.split(',')); }); });
                 grid.appendChild(h);
-                var sub = function(title, text, kind, state) {
+                // One line: what it is, how many, its state (remote control / sound), and Add for this session
+                var sub = function(title, count, kind, state) {
                     var d = document.createElement('div');
-                    d.className = 'deck-head cam-sess-sub';
-                    d.innerHTML = '<div class="min-w-0"><div class="deck-title"><h3 class="deck-h">' + title + '</h3>' + (state || '') + '</div><p class="deck-sub">' + text + '</p></div>' +
-                        (_adminAll ? '' : '<button type="button" class="cam-btn ghost">Add</button>');
+                    d.className = 'cam-sess-sub' + (kind === 'audio' ? ' decks' : '');
+                    d.innerHTML = '<span class="t">' + title + '<b>' + count + '</b></span>' + (state || '') +
+                        (_adminAll ? '' : '<button type="button" class="cam-btn ghost add">Add</button>');
                     var b = d.querySelector('button');
                     if (b) b.addEventListener('click', function() { _pickSess = g.artist.toUpperCase(); openCamForm(null, kind); _pickSess = ''; });
                     grid.appendChild(d);
                 };
                 var gd = g.cams.filter(isDeck), gOn = gd.filter(function(c) { return c.status === 'active'; }).length;
-                if (nc) sub('CAMERAS', 'Each camera records every set, straight to your cloud storage.');
-                // Remote control's line goes with the session whose cameras it moves
-                if (!_adminAll && g.cams.some(function(c) { return !c.external && (!c.kind || c.kind === 'obsbot'); })) {
-                    var rl = document.createElement('div');
-                    rl.className = 'cam-relay cam-relay-g';
-                    rl.innerHTML = '<span class="cam-relay-dot"></span><span class="cam-relay-t"></span>';
-                    grid.appendChild(rl);
-                }
+                // Remote control's state goes with the session whose cameras it moves
+                var ptz = !_adminAll && g.cams.some(function(c) { return !c.external && (!c.kind || c.kind === 'obsbot'); });
+                if (nc) sub('CAMERAS', nc, 'camera', ptz ? '<span class="cam-relay cam-relay-g"><span class="cam-relay-dot"></span><span class="cam-relay-t"></span></span>' : '');
                 g.cams.filter(function(c) { return !isDeck(c); }).forEach(function(c) { grid.appendChild(card(c)); });
                 // The session's sound on its own line below its cameras, under its own heading
-                if (gd.length) sub('DECKS AUDIO', 'The mixer\'s sound becomes each set\'s HQ audio.', 'audio',
-                    '<span class="deck-state' + (gOn ? ' on' : '') + '">' + (gOn ? 'Live' + (gd.length > 1 ? ' · ' + gOn + ' of ' + gd.length : '') : 'Not connected') + '</span>');
+                if (gd.length) sub('DECKS AUDIO', gd.length, 'audio',
+                    '<span class="cam-relay" data-on="' + (gOn ? '1' : '') + '"><span class="cam-relay-dot"></span>' + (gOn ? 'Live' + (gd.length > 1 ? ' · ' + gOn + ' of ' + gd.length : '') : 'Not connected') + '</span>');
                 gd.forEach(function(c) { grid.appendChild(card(c)); });
             });
             // The decks are with their sessions above: this section keeps its Add and state
