@@ -305,8 +305,8 @@
         .mac-tag::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--la-accent); box-shadow:0 0 8px var(--la-accent); }
         .mac-found { margin:-4px 0 14px; font-size:13px; line-height:1.5; color:var(--la-sub); }
         .mac-rows { display:grid; gap:10px; }
-        .mac-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(150px,auto); gap:10px 14px; align-items:center; padding:14px 16px; border:1px solid var(--la-line); border-radius:12px; background:var(--la-surface); }
-        .mac-row.deck { grid-template-columns:minmax(0,1fr) minmax(0,2.4fr) minmax(150px,auto); }
+        .mac-row { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) minmax(0,1.1fr) minmax(0,1.1fr) minmax(130px,auto); gap:10px 14px; align-items:center; padding:14px 16px; border:1px solid var(--la-line); border-radius:12px; background:var(--la-surface); }
+        .mac-row.deck { grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) minmax(0,2.2fr) minmax(130px,auto); }
         .mac-name { min-width:0; font-size:14px; font-weight:600; color:var(--la-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .mac-name small { display:block; margin-top:3px; font-size:12px; font-weight:400; color:var(--la-dim); }
         .mac-row label { display:flex; flex-direction:column; gap:5px; min-width:0; font:700 10px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--la-dim); }
@@ -614,6 +614,8 @@
         .cam-relay { display:flex; align-items:center; gap:10px; font:700 10px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--la-dim); margin-top:-8px; }
         .cam-relay.hidden { display:none; }
         .deck-section.hidden { display:none !important; }
+        .cam-deckfor { display:flex; align-items:center; gap:10px; margin:8px 0 0; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--la-dim); }
+        .cam-deckfor select { flex:1; min-width:0; height:34px; padding:0 28px 0 10px; border-radius:10px; border:1px solid var(--la-line); background:var(--la-input); color:var(--la-text); font:500 13px 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:0; text-transform:none; }
         /* Inside a session: one quiet line above its cameras, one above its decks (drawCameras) */
         .cam-grid > .cam-sess-sub { grid-column:1 / -1; display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; min-height:30px; }
         .cam-grid > .cam-sess-sub.decks { margin-top:10px; }
@@ -986,7 +988,7 @@
         function camApi(body) {
             var h = { 'Content-Type': 'application/json' };
             if (body && body.id && _camVenue[body.id]) h['X-LA-Venue'] = _camVenue[body.id];
-            else if (body && body.venue) h['X-LA-Venue'] = body.venue;
+            else if (body && body.venue && body.action !== 'onStage') h['X-LA-Venue'] = body.venue;   // onStage's venue is the session's venue name, not an account
             return laFetch('/api/cameras', { method: 'POST', headers: h, body: JSON.stringify(body) })
                 .then(function(r) { return r.json().then(function(d) { if (!r.ok) throw new Error(d.error || r.status); return d; }); });
         }
@@ -1136,7 +1138,7 @@
                 camCount(live, camsOnly.length, false, rec);
 
                 // Only rebuild when something changed, so playing video isn't interrupted
-                var key = JSON.stringify(_cams.map(function(c) { return [c.id, c.status, c.name, c.ndiName, c.ip, c.artist, c.autoClips, c.recording, c.inSession, c.followCalendar, hereKey(c)]; }).concat([_calNow && _calNow.artist, _calSched]));
+                var key = JSON.stringify(_cams.map(function(c) { return [c.id, c.status, c.name, c.ndiName, c.ip, c.artist, c.autoClips, c.recording, c.inSession, c.followCalendar, hereKey(c), c.forArtist]; }).concat([_calNow && _calNow.artist, _calSched]));
                 if (key === _camKey) return;
                 _camKey = key;
                 grid.innerHTML = '';
@@ -1901,7 +1903,8 @@
                     '<button type="button" class="cam-onstage" data-act="stage">' +
                     // The calendar's current set wins over the name typed on the card
                     '<span style="min-width:0"><span class="lbl">ON STAGE</span><span class="val' + (_calNow || c.artist ? '' : ' empty') + '">' + esc(_calNow ? _calNow.artist : (c.artist || 'Set the artist')) + '</span></span>' +
-                    '<span class="go">' + (c.kind === 'audio' ? 'Saved as HQ audio' : _calNow ? 'From calendar' : c.autoClips === false ? 'Recording only' : 'Recording + clips') + '</span></button>' +
+                    '<span class="go">' + (c.kind === 'audio' ? (c.forArtist ? 'Saved as ' + esc(c.forArtist) + '\u2019s audio' : 'Saved as HQ audio') : _calNow ? 'From calendar' : c.autoClips === false ? 'Recording only' : 'Recording + clips') + '</span></button>' +
+                    deckForHtml(c) +
                     (_calSched && c.followCalendar !== false ? '<div class="cam-sched' + (_calSched.open && isLive && !c.ended ? ' on' : '') + '"><span>' + (_calSched.open && c.ended ? esc(_calSched.currentArtist || 'This set') + ' was stopped early · nothing is recorded until the next set' : _calSched.open ? (isLive ?'Recording ' : 'Waiting for the camera · ') + esc(_calSched.currentArtist || 'this set') + ' · stops ' + fmtTime(_calSched.closesAt) : _calSched.opensAt ? 'Starts ' + fmtDay(_calSched.opensAt) + ' ' + fmtTime(_calSched.opensAt) + (_calSched.nextArtist ? ' · ' + esc(_calSched.nextArtist) : '') : 'No sets coming up in the calendar') + '</span>' + '<span class="lbl">' + (_calSched.open ? 'Calendar' : 'Records then') + '</span>' + '</div>' : '') +
                     (c.recording === false && c.status !== 'missing' ? '<div class="cam-recoff"><span>Recording is off for this camera</span><button type="button" data-act="rec">On</button></div>' : '') +
                     // What reaches the recording itself (api/_stream-health.js), not what's drawn here
@@ -2391,6 +2394,23 @@
                 if (t) t._touchAt = Date.now();
             }, true);
         });
+        // Which session (artist on stage and session name) a slot records: the sessions its other slots are on, or none
+        function macSessions() {
+            var seen = {}, list = [];
+            _cams.forEach(function(x) {
+                var a = String(x.artist || '').trim(); if (x.external || !a) return;
+                var k = a.toUpperCase() + '|' + String(x.stageTitle || '').trim().toUpperCase();
+                if (!seen[k]) { seen[k] = 1; list.push({ k: k, artist: a, title: x.stageTitle || '', venue: x.stageVenue || '', date: x.stageDate || '' }); }
+            });
+            return list;
+        }
+        function macSessKey(c) { var a = String(c.artist || '').trim(); return a ? a.toUpperCase() + '|' + String(c.stageTitle || '').trim().toUpperCase() : ''; }
+        function macSessOptions(c) {
+            var cur = macSessKey(c);
+            return '<option value=""' + (cur ? '' : ' selected') + '>No session</option>' + macSessions().map(function(g) {
+                return '<option value="' + esc(g.k) + '"' + (g.k === cur ? ' selected' : '') + '>' + esc(g.artist.toUpperCase()) + (g.title ? ' \u00b7 ' + esc(g.title) : '') + '</option>';
+            }).join('') + '<option value="__new">New session…</option>';
+        }
         async function renderMac() {
             if (!(window.laApp && window.laApp.mac)) return;
             var sec = document.getElementById('mac-section');
@@ -2433,6 +2453,7 @@
                 var awayText = away ? 'On the ' + (away.device || 'device') + (away.input ? ' \u00b7 ' + away.input : '') : '';
                 return '<div class="mac-row' + (deck ? ' deck' : '') + '" data-slot="' + esc(c.id) + '" data-kind="' + (deck ? 'audio' : 'camera') + '" data-name="' + esc(c.name) + '">' +
                     '<div class="mac-name">' + esc(c.name) + '<small>' + (deck ? 'Decks audio' : 'Camera') + '</small></div>' +
+                    '<label>Session · artist<select data-sess>' + macSessOptions(c) + '</select></label>' +
                     (deck
                         ? '<label>Mixer or audio input<select data-mac="audio">' + macOptions(d.audio, cur.audio, away ? awayText : 'Not from this Mac') + '</select>' +
                           // The same input as a camera's sound (a DJI Mic paired to the camera comes in through it): the camera records it
@@ -2599,6 +2620,21 @@
         document.getElementById('mac-rows').addEventListener('change', async function(e) {
             var row = e.target.closest('.mac-row');
             if (!row) return;
+            // The slot's session: put on the chosen session (its artist, name, venue and date), off any, or a new one
+            if (e.target.matches('[data-sess]')) {
+                var sv = e.target.value, sid = row.dataset.slot, slot = _cams.find(function(x) { return x.id === sid; });
+                if (e.target.blur) e.target.blur();
+                if (!slot) return;
+                if (sv === '__new') { e.target.value = macSessKey(slot); openOnStage(slot); return; }
+                var g = macSessions().find(function(x) { return x.k === sv; }) || { artist: '', title: '', venue: '', date: '' };
+                e.target.disabled = true;
+                try {
+                    await camApi({ action: 'onStage', id: sid, artist: g.artist, title: g.title, venue: g.venue, date: g.date });
+                    _camKey = ''; await loadCameras(); renderMac();
+                } catch (err) { laAlert('Could not change the session: ' + err.message); e.target.value = macSessKey(slot); }
+                e.target.disabled = false;
+                return;
+            }
             var venue = macVenue(), id = row.dataset.slot, kind = row.dataset.kind;
             var video = (row.querySelector('[data-mac=video]') || {}).value || '', audio = (row.querySelector('[data-mac=audio]') || {}).value || '';
             // Let go of the list, or the row skips redrawing while it has focus and keeps saying Not linked
@@ -3184,6 +3220,8 @@
                 '<label>Name<input name="name" maxlength="40" required placeholder="Main floor" value="' + esc(c && c.name) + '"></label>' +
                 // Adding: which session it films. One already on stage (with the cameras and decks filming it), or a new one
                 (c ? '' : sessionPickHtml()) +
+                // Decks into a B2B session: both artists' (HQ audio) or one artist's own
+                (c || !deckForm ? '' : '<label class="cam-deckfor-add" hidden>Decks of<select name="forArtist"></select><small>Both: the session\u2019s HQ audio. One artist: their own decks, saved in the session too.</small></label>') +
                 '<label class="cam-obsbot-only">IP address<input name="ip" maxlength="70" placeholder="192.168.1.50" value="' + esc(c && c.ip) + '"><small>Optional. Lets you steer it from Control.</small></label>' +
                 '<label class="cam-check cam-not-audio"><input type="checkbox" name="main"' + (c && (c.main || (!_cams.some(function(x) { return x.main; }) && _cams.filter(function(x) { return !x.external && x.kind !== 'audio'; })[0] === c)) ? ' checked' : '') + '><span>Main camera<small>Its recording is each session\u2019s 4K long form.</small></span></label>' +
                 '<label class="cam-check"><input type="checkbox" name="followCalendar"' + (!c || c.followCalendar !== false ? ' checked' : '') + '><span>Start and stop with the calendar<small>Records each set, 2 minutes either side. Off: it records only with Create a session.</small></span></label>' +
@@ -3221,6 +3259,16 @@
                 '<button type="submit" class="cam-btn primary">' + (c ? 'Save' : 'Add') + '</button></div>' +
                 '</form>');
             var form = document.getElementById('cam-form');
+            var dfl = form.querySelector('.cam-deckfor-add');
+            if (dfl) {
+                var dfUpd = function() {
+                    var a = form.sessionPick && form.sessionPick.value !== '__new' ? form.sessionPick.value : (form.sessionArtist ? form.sessionArtist.value : '');
+                    var o = deckForOptions(a, form.forArtist.value); dfl.hidden = !o; form.forArtist.innerHTML = o;
+                };
+                if (form.sessionPick) form.sessionPick.addEventListener('change', dfUpd);
+                if (form.sessionArtist) form.sessionArtist.addEventListener('input', dfUpd);
+                dfUpd();
+            }
             var syncKind = function(e) {
                 var k = form.kind.value, other = k === 'other';
                 form.querySelectorAll('.cam-obsbot-only').forEach(function(el) { el.hidden = k !== 'obsbot'; }); form.querySelectorAll('.cam-other-only').forEach(function(el) { el.hidden = !other; });
@@ -3264,7 +3312,7 @@
                 if (k === 'mac' && !macVid) return stop('Choose the camera plugged into this Mac.');
                 if (k === 'obsbot' && form.sleepBetween.checked && !form.ip.value.trim()) { form.querySelector('.cam-more').open = true; return stop('Sleep between sets needs the camera\u2019s IP address.'); }
                 var added = null;
-                camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: ['mac', 'phone', 'here'].indexOf(k) >= 0 ? 'other' : k, model: k === 'mac' ? 'This Mac' : k === 'phone' ? 'Phone' : k === 'here' ? 'This device' : form.model.value, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked, main: k === 'audio' ? false : form.main.checked })
+                camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: ['mac', 'phone', 'here'].indexOf(k) >= 0 ? 'other' : k, model: k === 'mac' ? 'This Mac' : k === 'phone' ? 'Phone' : k === 'here' ? 'This device' : form.model.value, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked, main: k === 'audio' ? false : form.main.checked, forArtist: k === 'audio' && form.forArtist && !form.querySelector('.cam-deckfor-add').hidden ? form.forArtist.value : '' })
                     .then(async function(d) {
                         if (!c) added = d.camera || {};
                         // Into the session picked: the same artist on stage (and the same title, venue and date) as the
@@ -3454,6 +3502,27 @@
         // ── B2B: "+ B2B artist" adds another artist to the set. The session is saved as "A B2B B" and each
         // artist with access sees it as theirs (memberSees in api/_venues.js splits on B2B) ──
         var B2B_RE = /\s+b2b\s+/i;
+        // A B2B session's decks: both artists' (the session's HQ audio), or one artist's own (saved in the session too)
+        function deckForOptions(artist, cur) {
+            var parts = splitB2B(artist).map(function(x) { return x.toUpperCase(); });
+            if (parts.length < 2) return '';
+            cur = String(cur || '').toUpperCase();
+            return '<option value=""' + (cur ? '' : ' selected') + '>Both · ' + esc(parts.join(' B2B ')) + ' (HQ audio)</option>' +
+                parts.map(function(p) { return '<option value="' + esc(p) + '"' + (p === cur ? ' selected' : '') + '>' + esc(p) + ' only</option>'; }).join('');
+        }
+        function deckForHtml(c) {
+            if (c.kind !== 'audio' || c.external) return '';
+            var o = deckForOptions(_calNow ? _calNow.artist : c.artist, c.forArtist);
+            return o ? '<label class="cam-deckfor">Decks of<select data-deckfor="' + esc(c.id) + '">' + o + '</select></label>' : '';
+        }
+        document.addEventListener('change', async function(e) {
+            var sel = e.target.closest && e.target.closest('[data-deckfor]');
+            if (!sel) return;
+            sel.disabled = true;
+            try { await camApi({ action: 'deckFor', id: sel.dataset.deckfor, forArtist: sel.value }); _camKey = ''; await loadCameras(); }
+            catch (err) { laAlert('Could not change whose decks these are: ' + err.message); }
+            sel.disabled = false;
+        });
         function splitB2B(n) { return String(n || '').split(B2B_RE).map(function(x) { return x.trim(); }).filter(Boolean); }
         function b2bHtml() { return '<div class="b2b-wrap" data-b2b><div class="b2b-list"></div><button type="button" class="b2b-add">+ B2B artist</button></div>'; }
         function setupB2B(form, cur) {

@@ -281,6 +281,7 @@ export default async function handler(req, res) {
           ndiName: kind === 'obsbot' ? ndiName : '',
           ip,
           artist: clean(body.artist, 120),
+          ...(kind === 'audio' && clean(body.forArtist, 60) ? { forArtist: clean(body.forArtist, 60).replace(/[<>]/g, '').toUpperCase() } : {}),
           autoClips: true,
           followCalendar: body.followCalendar !== false,
           sleepBetween: kind === 'obsbot' && body.sleepBetween === true,
@@ -330,6 +331,20 @@ export default async function handler(req, res) {
       catch (e) { return res.status(400).json({ error: (/web page|calendar page|Google Calendar|answered/.test(e.message) ? e.message : 'That link could not be read as a calendar. Use the secret iCal address from Google Calendar, or a public link from Apple Calendar.') }); }
       await withRedis(r => r.set(calendarKey(slug), url));
       return res.status(200).json({ calendar: { connected: true, host: new URL(url).hostname } });
+    }
+
+    // A B2B session's decks: whose they are. One artist's own decks are saved in the session marked with that artist;
+    // the decks of both ('' ) stay the session's HQ AUDIO (api/_camera-recording.js part)
+    if (body.action === 'deckFor') {
+      const who = clean(body.forArtist, 60).replace(/[<>]/g, '').toUpperCase();
+      return await withRedis(async redis => {
+        const cams = await readCameras(redis, slug);
+        const cam = cams.find(c => c.id === body.id);
+        if (!cam || cam.kind !== 'audio') return res.status(404).json({ error: 'Decks not found' });
+        if (who) cam.forArtist = who; else delete cam.forArtist;
+        await redis.set(key(slug), JSON.stringify(cams));
+        return res.status(200).json({ camera: cam });
+      });
     }
 
     if (body.action === 'onStage') {

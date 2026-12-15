@@ -305,8 +305,9 @@ export async function sessionAudio(auth, job) {
   const later = assets.filter(a => a.id !== master.id && Number(a.created_at) > Number(master.created_at) && Number(a.duration) > 10
     && !String(a.passthrough || '').includes(' // ') && (() => { try { const o = JSON.parse(a.passthrough); return String(o?.artist || '').toUpperCase().trim() === job.artist && !['AUDIO', 'SOCIAL', 'SOCIALRAW', 'THUMB'].includes(String(o.camera || '').toUpperCase()); } catch { return String(a.passthrough || '').trim().toUpperCase() === job.artist; } })())
     .sort((a, b) => Number(a.created_at) - Number(b.created_at))[0];
+  // The decks of both artists (no part) before one B2B artist's own decks
   const audios = assets.filter(a => a.status === 'ready' && (a.playback_ids || [])[0]?.id && info(a))
-    .sort((a, b) => Number(b.created_at) - Number(a.created_at));
+    .sort((a, b) => (info(a).part ? 1 : 0) - (info(b).part ? 1 : 0) || Number(b.created_at) - Number(a.created_at));
   const pick = audios.find(a => info(a).date === mdate)
     || audios.find(a => Number(a.created_at) >= Number(master.created_at) && (!later || Number(a.created_at) < Number(later.created_at)));
   if (!pick) return null;

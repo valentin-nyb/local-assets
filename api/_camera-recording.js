@@ -133,6 +133,10 @@ export async function processCameraRecording(event) {
     const camName = (cam.name || 'Camera').toUpperCase();
     // The decks' sound is saved as each session's HQ AUDIO; it isn't one of the cameras
     const isAudio = cam.kind === 'audio';
+    // A B2B session's decks can be one artist's own (cam.forArtist): saved in the session too, marked with that
+    // artist (part), while the decks of both (no part) stay the session's HQ AUDIO for the edit and the clips
+    const part = isAudio && cam.forArtist ? String(cam.forArtist).toUpperCase().trim().slice(0, 60) : '';
+    const tagOf = (...a) => { const t = tag(...a); if (!part) return t; const o = JSON.parse(t); o.part = part; return JSON.stringify(o); };
     const recording = cams.filter(c => c.streamId && c.kind !== 'audio');
     // The main camera (chosen in Camera Control, else CAM 01) records the 4K long form ("MASTER")
     const mainCam = recording.find(c => c.main) || recording[0];
@@ -183,7 +187,7 @@ export async function processCameraRecording(event) {
 
     let sessions;
     if (!calSets.length && sets.length === 1) {
-      const named = await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tag(sets[0].artist, date, null, camLabel, false, filmedMs) }) });
+      const named = await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tagOf(sets[0].artist, date, null, camLabel, false, filmedMs) }) });
       started = true;   // named: from here a failure isn't tried again
       sessions = [{ assetId, artist: sets[0].artist }];
       if (cam.autoClips === false) await redis.set(`noclips:${assetId}`, '1', { EX: 30 * 86400 });
@@ -202,7 +206,7 @@ export async function processCameraRecording(event) {
           body: JSON.stringify({
             input: [{ url: `mux://assets/${assetId}`, start_time: Math.floor(s.start), end_time: Math.ceil(s.end) }],
             playback_policy: playbackPolicy(), video_quality: await videoQuality(slug),
-            passthrough: tag(s.artist, setDate(s), calSets.length ? s : null, camLabel, multi && calSets.length > 0, filmedMs + Math.floor(s.start) * 1000),
+            passthrough: tagOf(s.artist, setDate(s), calSets.length ? s : null, camLabel, multi && calSets.length > 0, filmedMs + Math.floor(s.start) * 1000),
             // The decks: a downloadable audio file; cameras: the full-quality MP4
             static_renditions: [{ resolution: isAudio ? 'audio-only' : 'highest' }],
           }),
@@ -237,7 +241,7 @@ export async function processCameraRecording(event) {
     // A single decks recording (no split): saved as audio only (the sets cut by the calendar are handled
     // when Mux has them ready, in api/mux-webhook.js)
     if (isAudio && !calSets.length && sets.length === 1) {
-      const passthrough = tag(sets[0].artist, date, null, camLabel, false, filmedMs);
+      const passthrough = tagOf(sets[0].artist, date, null, camLabel, false, filmedMs);
       await startAudioOnly(slug, { ...asset, passthrough }).catch(e => console.error('[camera-rec] audio only', assetId, e.message));
     }
     // Markers up to the end of this recording are used up

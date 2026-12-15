@@ -58,7 +58,7 @@ export function sessionSources(assets, artist, date) {
   if (audios.length) {
     // The audio with the most cameras filmed during it; then the most time together; then the newest
     const scored = audios.map(x => { const r = spanOf(x); return { x, n: r ? cams.filter(c => overlapMs(spanOf(c), r) >= MIN).length : 0, t: r ? cams.reduce((t, c) => t + overlapMs(spanOf(c), r), 0) : 0 }; })
-      .sort((p, q) => q.n - p.n || q.t - p.t || (ptOf(q.x.a) ? 1 : 0) - (ptOf(p.x.a) ? 1 : 0) || Number(q.x.a.created_at) - Number(p.x.a.created_at));
+      .sort((p, q) => (ptOf(p.x.a)?.part ? 1 : 0) - (ptOf(q.x.a)?.part ? 1 : 0) || q.n - p.n || q.t - p.t || (ptOf(q.x.a) ? 1 : 0) - (ptOf(p.x.a) ? 1 : 0) || Number(q.x.a.created_at) - Number(p.x.a.created_at));
     audio = scored[0].x;
     if (scored[0].n) cams = during(spanOf(audio));
   } else if (cams.length > 1) {
