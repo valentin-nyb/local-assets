@@ -872,18 +872,33 @@ document.addEventListener("DOMContentLoaded", () => {
         } else {
             // Logged in → profile photo (or initial fallback)
             btn.className = 'shrink-0';   // the same picture on every page (each page's own classes differed: hover zoom, glow)
-            btn.style.cssText = 'width:32px;height:32px;border-radius:50%;overflow:visible;cursor:pointer;flex-shrink:0;position:relative;display:inline-flex;align-items:center;justify-content:center;';
+            // 36px: the same height as the notifications and camera boxes beside it
+            btn.style.cssText = 'width:36px;height:36px;min-width:36px;border-radius:50%;overflow:visible;cursor:pointer;flex-shrink:0;position:relative;display:inline-flex;align-items:center;justify-content:center;padding:0;background:transparent;';
             btn.title = session.name || session.email || 'Account';
+            var initial = '<span style="width:36px;height:36px;border-radius:50%;background:#3f3f46;box-shadow:0 0 0 1px var(--la-line,#3f3f46);display:inline-flex;align-items:center;justify-content:center;font-family:monospace;font-size:13px;font-weight:700;color:#fff;">' + _esc((session.name || session.email || 'A').charAt(0).toUpperCase()) + '</span>';
 
             if (session.picture) {
-                btn.innerHTML = '<img src="' + session.picture + '" style="width:32px;height:32px;border-radius:50%;object-fit:cover;border:1px solid var(--la-line,#27272a);box-sizing:border-box;transition:border-color .2s;" alt="" ' +
-                    'onmouseover="this.style.borderColor=\'var(--la-accent)\'" onmouseout="this.style.borderColor=\'var(--la-line,#27272a)\'" ' +
-                    'onerror="this.parentElement.innerHTML=\'<span style=&quot;width:32px;height:32px;border-radius:50%;background:#27272a;box-shadow:0 0 0 1px var(--la-line,#3f3f46);display:inline-flex;align-items:center;justify-content:center;font-family:monospace;font-size:12px;font-weight:700;color:#fff;&quot;>' + (session.name || 'A').charAt(0).toUpperCase() + '</span>\'">';
+                // no-referrer: Google's profile photos can refuse a request that names the page (seen on phones), which
+                // left a dark empty circle. If it still can't load, the initial instead
+                btn.innerHTML = '<img src="' + _esc(session.picture) + '" referrerpolicy="no-referrer" style="display:block;width:36px;height:36px;max-width:none;border-radius:50%;object-fit:cover;border:1px solid var(--la-line,#27272a);box-sizing:border-box;transition:border-color .2s;" alt="">';
+                var im = btn.firstChild;
+                im.onmouseover = function() { im.style.borderColor = 'var(--la-accent)'; };
+                im.onmouseout = function() { im.style.borderColor = 'var(--la-line,#27272a)'; };
+                im.onerror = function() { btn.innerHTML = initial; };
+                im.onload = function() { if (!im.naturalWidth) btn.innerHTML = initial; };
             } else {
-                btn.innerHTML = '<span style="width:32px;height:32px;border-radius:50%;background:#27272a;box-shadow:0 0 0 1px var(--la-line,#3f3f46);display:inline-flex;align-items:center;justify-content:center;font-family:monospace;font-size:12px;font-weight:700;color:#fff;">' + (session.name || 'A').charAt(0).toUpperCase() + '</span>';
+                btn.innerHTML = initial;
             }
 
             btn.onclick = function(e) { e.stopPropagation(); _toggleAuthDrop(session, btn); };
+            // Some pages write the account's first letter into this button once their data loads, which wiped the
+            // photo (a dark circle with a letter hard to see, mostly on phones where the timing differs): put it back
+            if (!btn._laKeep) {
+                btn._laKeep = new MutationObserver(function() {
+                    if (!btn.firstElementChild && _getAdminSession() && !btn.classList.contains('la-sign-in-btn')) window._updateAuthAvatar();
+                });
+                btn._laKeep.observe(btn, { childList: true });
+            }
         }
     };
 

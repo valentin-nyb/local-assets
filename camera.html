@@ -43,7 +43,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=122"></script>
+    <script src="nav-component.js?v=123"></script>
     <script src="la-deckrec.js?v=14"></script>
     <script src="la-camrec.js?v=8"></script>
     <style>
@@ -839,7 +839,8 @@
                 <div id="unsaved-box" class="uns-box hidden"></div>
                 <div id="cam-grid" class="cam-grid"></div>
                 <!-- The decks' sound: on the same page as the cameras, in its own section -->
-                <section id="deck-section" class="deck-section">
+                <!-- Hidden until the cameras load (drawCameras shows it, or not when each session has its own decks): no flash on refresh -->
+                <section id="deck-section" class="deck-section hidden">
                     <div class="deck-head">
                         <div class="min-w-0"><div class="deck-title"><h3 class="deck-h">DECKS AUDIO</h3><span class="deck-state" id="deck-state"></span></div><p class="deck-sub">The mixer's sound becomes each set's HQ audio.</p></div>
                         <button type="button" class="cam-btn ghost" id="deck-add" onclick="openCamForm(null, 'audio')">Add</button>
@@ -910,18 +911,18 @@
                             <p class="cam-eyebrow">Automatic recording</p>
                             <h2 class="cal-title" id="cal-title">Calendar</h2>
                         </div>
-                        <span class="cal-state" id="cal-state">Not connected</span>
+                        <span class="cal-state" id="cal-state" hidden></span>
                     </div>
                     <div class="cal-source" id="cal-source" hidden>
                         <span class="cal-source-dot"></span>
                         <div class="cal-source-text"><b id="cal-source-name">Google Calendar</b><span id="cal-source-sub">Checked every minute</span></div>
                         <button type="button" class="cam-btn la-danger" id="cal-remove">Disconnect</button>
                     </div>
-                    <form class="cal-form" id="cal-form">
+                    <form class="cal-form" id="cal-form" hidden>
                         <input name="url" id="cal-url" type="url" inputmode="url" autocomplete="off" placeholder="Paste your calendar's iCal link" aria-label="Calendar iCal link">
                         <button type="submit" class="cam-btn primary" id="cal-save">Connect</button>
                     </form>
-                    <details class="cal-find" id="cal-find">
+                    <details class="cal-find" id="cal-find" hidden>
                         <summary>Where do I find the iCal link?</summary>
                         <div class="cal-find-grid">
                             <div><b>Google Calendar</b><ol><li>Open Google Calendar on a computer and go to Settings.</li><li>Under <em>Settings for my calendars</em>, pick the calendar.</li><li>Open <em>Integrate calendar</em> and copy the <em>Secret address in iCal format</em>.</li></ol></div>
@@ -1034,6 +1035,7 @@
             _calNow = cal.current || null;
             var ok = !!cal.connected && !cal.error;
             var state = document.getElementById('cal-state');
+            state.hidden = false;   // hidden until the calendar's state is known: no "Not connected" flash on refresh
             state.textContent = cal.connected ? (cal.error ? 'Can\'t read' : 'Connected') : 'Not connected';
             state.className = 'cal-state' + (ok ? ' on' : cal.connected ? ' bad' : '');
             // On the Calendar page the state sits beside the page title, like Decks audio's
@@ -1142,6 +1144,9 @@
             } catch (e) {
                 document.getElementById('cam-head-actions').style.display = '';
                 err.textContent = 'Could not load cameras — ' + e.message;
+                var dsE = document.getElementById('deck-section'); if (dsE && !_camsLoaded) dsE.classList.remove('hidden');
+                // The calendar couldn't be read with them: its link field still shows, to connect one
+                var cs = document.getElementById('cal-state'); if (cs && cs.hidden) ['cal-form', 'cal-find'].forEach(function(id) { document.getElementById(id).hidden = false; });
                 err.classList.remove('hidden');
                 camCount(0, 0, true);
             }
