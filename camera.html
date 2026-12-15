@@ -628,6 +628,17 @@
         .rl-label { font-size:12px; color:var(--la-dim); margin:4px 0 6px; }
         .rl-cmd { max-height:120px; overflow:auto; white-space:pre-wrap; word-break:break-all; font:11px/1.5 'JetBrains Mono', monospace; background:var(--la-input); border:1px solid var(--la-line); border-radius:10px; padding:10px; color:var(--la-text); margin:0 0 8px; }
         .cam-dialog-panel.ctl { width:880px; }
+        /* Computers: Control fits the screen. The picture (sized by the screen's height) and the views on the left,
+           every control beside them; it used to stack everything under a full-width picture and scroll far down */
+        @media (min-width: 1000px) {
+            .cam-dialog-panel.ctl { width:min(1280px, calc(100vw - 48px)); }
+            .cam-dialog-panel.ctl #cam-dialog-body { display:grid; grid-template-columns:minmax(0,1fr) 380px; column-gap:24px; align-items:start; }
+            .cam-dialog-panel.ctl #cam-dialog-body > .ctl-head { grid-column:1 / -1; }
+            .cam-dialog-panel.ctl #cam-dialog-body > .ctl-stage { grid-column:1; grid-row:2; width:min(100%, calc((100vh - 420px) * 16 / 9)); min-width:320px; justify-self:start; }
+            .cam-dialog-panel.ctl #cam-dialog-body > .ctl-msg, .cam-dialog-panel.ctl #cam-dialog-body > .ctl-dir, .cam-dialog-panel.ctl #cam-dialog-body > .ctl-fine { grid-column:1; }
+            .cam-dialog-panel.ctl #cam-dialog-body > .ctl-dir { margin-top:12px; }
+            .cam-dialog-panel.ctl #cam-dialog-body > .ctl-grid { grid-column:2; grid-row:2 / span 4; margin-top:0; grid-template-columns:repeat(2, minmax(0,1fr)) !important; gap:18px 16px !important; }
+        }
         .ctl-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:12px; }
         .ctl-title { margin:4px 0 0; font:700 18px/1.2 'Helvetica Neue', Helvetica, Arial, sans-serif; text-transform:uppercase; color:var(--la-text); }
         .ctl-relay { font:700 10px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--la-dim); }
@@ -2822,6 +2833,7 @@
             var msg = body.querySelector('#ctl-msg'), relayEl = body.querySelector('#ctl-relay');
             function relayState(online) {
                 if (demo) { relayEl.textContent = c.placeholder ? 'No camera connected' : 'Example'; relayEl.classList.add('ex'); return; }
+                if (!online && typeof stopHold === 'function') stopHold();   // nothing held on with the controls greyed out
                 relayEl.textContent = online ? 'Relay connected' : 'Relay not connected';
                 relayEl.classList.toggle('on', !!online);
                 panel.classList.toggle('ctl-off', !online);
@@ -2921,10 +2933,17 @@
                 if (e.key === '-') startHold({ type: 'zoom', dir: 'out', speed: 3 });
             }
             function ku(e) { if (KEYS[e.key] || e.key === '+' || e.key === '=' || e.key === '-') stopHold(); }
-            function cleanup() { stopHold(); document.removeEventListener('keydown', kd); document.removeEventListener('keyup', ku); window._ctlCleanup = null; }
+            function hid() { if (document.hidden) stopHold(); }
+            // The relay checked every 15 s while Control is open: back on, the controls come back (one failed
+            // command used to grey them out until Control was opened again)
+            var relayPoll = demo ? null : setInterval(function() {
+                camApi(Object.assign({ action: 'relayStatus' }, _camVenue[c.id] ? { venue: _camVenue[c.id] } : {})).then(function(d) { _relay = d.relay; if (c.ip) relayState(d.relay && d.relay.online); }).catch(function() {});
+            }, 15000);
+            function cleanup() { stopHold(); clearInterval(relayPoll); document.removeEventListener('keydown', kd); document.removeEventListener('keyup', ku); window.removeEventListener('blur', stopHold); document.removeEventListener('visibilitychange', hid); window._ctlCleanup = null; }
             window._ctlCleanup = cleanup;
             document.addEventListener('keydown', kd); document.addEventListener('keyup', ku);
-            window.addEventListener('blur', stopHold, { once: true });
+            window.addEventListener('blur', stopHold);
+            document.addEventListener('visibilitychange', hid);
             var close = closeCamDialog;
             closeCamDialog = function() { cleanup(); panel.classList.remove('ctl', 'ctl-off'); closeCamDialog = close; close(); };
             // Check the relay now
@@ -3059,6 +3078,9 @@
         }
 
         function openCamDialog(title, html) {
+            // Control open (Set up the relay from inside it): its moves stopped and its layout gone before the next one
+            var pnl = document.querySelector('#cam-dialog .cam-dialog-panel');
+            if (pnl && pnl.classList.contains('ctl')) closeCamDialog();
             document.getElementById('cam-dialog-title').textContent = title;
             document.getElementById('cam-dialog-body').innerHTML = html;
             document.getElementById('cam-dialog').classList.remove('hidden');
