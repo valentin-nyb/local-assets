@@ -1052,7 +1052,7 @@
                     txt.style.maxWidth = 'none';
                     // On the same row as the logo, the text keeps clear of it (as on the clips)
                     var lwClip = lhClip ? lhClip * img.naturalWidth / img.naturalHeight : 0;
-                    var room = besides && lhClip ? Math.min(760, L.W - 2 * L.mx - lwClip - 32) : lhClip && tp !== p && tp[0] === p[0] ? Math.min(760, L.W - 2 * L.mx - lwClip - 48) : 760;
+                    var room = besides && lhClip ? Math.min(760, L.W - L.mx - L.mxR - lwClip - 32) : lhClip && tp !== p && tp[0] === p[0] ? Math.min(760, L.W - L.mx - L.mxR - lwClip - 48) : 760;
                     if (txt.offsetWidth / k > room) txt.style.fontSize = (wmTextPx(L) * room / (txt.offsetWidth / k)) * k + 'px';
                     txt.style.gap = (parseFloat(txt.style.fontSize) * WM_SUB_GAP * 0.5) + 'px';
                     var thClip = txt.offsetHeight / k;
@@ -1072,7 +1072,7 @@
                         }
                     } else {
                     txt.style.left = tp[1] === 'l' ? Math.round(L.mx * k) + 'px' : 'auto';
-                    txt.style.right = tp[1] === 'r' ? Math.round(L.mx * k) + 'px' : 'auto';
+                    txt.style.right = tp[1] === 'r' ? Math.round(L.mxR * k) + 'px' : 'auto';
                     txt.style.top = tp[0] === 't' ? Math.round((L.top + shift) * k) + 'px' : 'auto';
                     txt.style.bottom = tp[0] === 'b' ? Math.round((L.bottom + shift) * k) + 'px' : 'auto';
                     }
@@ -1105,7 +1105,7 @@
                 img.style.top = Math.round((L.H - lw / ar) / 2 * k) + 'px';
             } else {
             img.style.left = p[1] === 'l' ? Math.round(L.mx * k) + 'px' : 'auto';
-            img.style.right = p[1] === 'r' ? Math.round(L.mx * k) + 'px' : 'auto';
+            img.style.right = p[1] === 'r' ? Math.round(L.mxR * k) + 'px' : 'auto';
             img.style.top = p[0] === 't' ? Math.round(L.top * k) + 'px' : 'auto';
             img.style.bottom = p[0] === 'b' ? Math.round(L.bottom * k) + 'px' : 'auto';
             }
@@ -1123,16 +1123,17 @@
         }
         // Where the watermark sits in each frame, in px: close to the edge and low, same sizes in both frames
         var WM_LAYOUT = {
-            vertical:   { W: 1080, H: 1920, mx: WM_MARGIN_X, top: 140, bottom: 120 },
-            horizontal: { W: 1920, H: 1080, mx: 60, top: 52, bottom: 52 },
+            // vertical: inside the Reels / TikTok / Shorts safe zone (top bar, caption and the buttons on the right)
+            vertical:   { W: 1080, H: 1920, mx: WM_MARGIN_X, mxR: 150, top: 250, bottom: 400 },
+            horizontal: { W: 1920, H: 1080, mx: 60, mxR: 60, top: 52, bottom: 52 },
         };
         // Thumbnails have no captions or buttons over them, so the watermark sits near the edge
         // Thumbnails are seen small (search results, a grid), so the artist name (textK) and logo (logoK) are drawn bigger than on the clips
         var THUMB_LAYOUT = {
             // (horizontal: closer to the edges, so the name sits low like on a YouTube thumbnail; a logo in the middle
             // drawn bigger, centreK, as it has the frame to itself)
-            horizontal: { W: 1920, H: 1080, mx: 80, top: 70, bottom: 70, textK: 1.8, logoK: 1, centreK: 1.8 },
-            vertical:   { W: 1080, H: 1920, mx: 60, top: 80, bottom: 80, textK: 1.3, logoK: 1.3 },
+            horizontal: { W: 1920, H: 1080, mx: 80, mxR: 80, top: 70, bottom: 70, textK: 1.8, logoK: 1, centreK: 1.8 },
+            vertical:   { W: 1080, H: 1920, mx: 60, mxR: 60, top: 80, bottom: 80, textK: 1.3, logoK: 1.3 },
         };
         function loadImage(url) {
             return new Promise(function(res, rej) {
@@ -1183,12 +1184,12 @@
                 if (logo) {
                     ar = (logo.naturalWidth || 2) / (logo.naturalHeight || 1);
                     lw = Math.min(box[0], box[1] * ar); lh = lw / ar;
-                    if (!besides) g.drawImage(logo, p === 'cc' ? (W - lw) / 2 : p[1] === 'l' ? L.mx : W - L.mx - lw, p === 'cc' ? (H - lh) / 2 : p[0] === 't' ? L.top : H - L.bottom - lh, lw, lh);
+                    if (!besides) g.drawImage(logo, p === 'cc' ? (W - lw) / 2 : p[1] === 'l' ? L.mx : W - L.mxR - lw, p === 'cc' ? (H - lh) / 2 : p[0] === 't' ? L.top : H - L.bottom - lh, lw, lh);
                 }
                 if (tf && family) {
                     // The title, and the subtitle under it in its own font, laid out as on the clips
                     var px = wmTextPx(L) * tk, pad = 12;
-                    var room = besides ? Math.min(760 * tk, W - 2 * L.mx - lw - 32) : logo && tp !== p && tp[0] === p[0] ? Math.min(760 * tk, W - 2 * L.mx - lh * ar - 48) : 760 * tk;
+                    var room = besides ? Math.min(760 * tk, W - L.mx - L.mxR - lw - 32) : logo && tp !== p && tp[0] === p[0] ? Math.min(760 * tk, W - L.mx - L.mxR - lh * ar - 48) : 760 * tk;
                     var lines = [{ fam: family, v: tv, k: 1 }];
                     if (r[2]) lines.push({ fam: r[2], v: sb.value, k: WM_SUB_SCALE });
                     var measure = function() { return lines.map(function(l) { g.font = (px * l.k) + 'px ' + l.fam; var m = g.measureText(l.v); return { m: m, w: m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent }; }); };
@@ -1208,7 +1209,7 @@
                     lines.forEach(function(l, i) {
                         var x = ms[i];
                         g.font = (px * l.k) + 'px ' + l.fam;
-                        var left = besides ? x0 + pad : tp === 'cc' ? (W - x.w) / 2 : tp[1] === 'l' ? L.mx + pad : W - L.mx - pad - x.w;
+                        var left = besides ? x0 + pad : tp === 'cc' ? (W - x.w) / 2 : tp[1] === 'l' ? L.mx + pad : W - L.mxR - pad - x.w;
                         g.fillText(l.v, left + x.m.actualBoundingBoxLeft, y + x.m.actualBoundingBoxAscent);
                         y += x.h + gap;
                     });

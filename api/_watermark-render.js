@@ -12,8 +12,10 @@ const TEXT_PX = { s: 48, m: 66, l: 102, xl: 118 };
 const textPx = (size, L) => (L && L.W > L.H && size === 'l' ? 92 : L && L.W > L.H && size === 'xl' ? 106 : TEXT_PX[size] || TEXT_PX.m);
 const TEXT_MAX_WIDTH = 760;
 const STACK_GAP = 24;
-export const VERTICAL = { W: 1080, H: 1920, mx: 60, top: 140, bottom: 120 };
-export const HORIZONTAL = { W: 1920, H: 1080, mx: 60, top: 52, bottom: 52 };
+// Vertical: inside the Reels / TikTok / Shorts safe zone. The app's top bar (~13%), the username, caption and
+// sound line (bottom ~21%) and the like / comment / share column on the right (~14%) cover the edges of the frame
+export const VERTICAL = { W: 1080, H: 1920, mx: 60, mxR: 150, top: 250, bottom: 400 };
+export const HORIZONTAL = { W: 1920, H: 1080, mx: 60, mxR: 60, top: 52, bottom: 52 };
 
 async function download(url) {
   const r = await fetch(await readUrl(url), { signal: AbortSignal.timeout(20000) });   // Brand Kit files: a signed link
@@ -128,7 +130,7 @@ async function houseLayer(s = 1) {
 
 async function compose(wm, L, width, movingLogo) {
   const s = Math.max(1, width / L.W);
-  if (s !== 1) L = { W: Math.round(L.W * s), H: Math.round(L.H * s), mx: L.mx * s, top: L.top * s, bottom: L.bottom * s };
+  if (s !== 1) L = { W: Math.round(L.W * s), H: Math.round(L.H * s), mx: L.mx * s, mxR: (L.mxR ?? L.mx) * s, top: L.top * s, bottom: L.bottom * s };
   const position = wm.position || 'bl';
   const layers = [];
   let logo = null;
@@ -138,7 +140,7 @@ async function compose(wm, L, width, movingLogo) {
   const place = (pos, w, h, shift) => pos === 'cc'
     ? { left: Math.round((L.W - w) / 2), top: Math.round((L.H - h) / 2 + shift) }
     : {
-      left: Math.round(pos[1] === 'l' ? L.mx : L.W - L.mx - w),
+      left: Math.round(pos[1] === 'l' ? L.mx : L.W - (L.mxR ?? L.mx) - w),
       top: Math.round(pos[0] === 't' ? L.top + shift : L.H - L.bottom - shift - h),
     };
   if (logo) layers.push({ ...logo, ...place(position, logo.w, logo.h, 0) });
@@ -147,7 +149,7 @@ async function compose(wm, L, width, movingLogo) {
     const sameRow = logo && tPos !== position && tPos[0] === position[0];
     // Both in the middle: side by side, the text then the logo, centred together
     const besides = logo && tPos === 'cc' && position === 'cc', G = 32 * s;
-    const room = besides ? Math.min(TEXT_MAX_WIDTH * s, L.W - 2 * L.mx - logo.w - G) : sameRow ? Math.min(TEXT_MAX_WIDTH * s, L.W - 2 * L.mx - logo.w - 48 * s) : TEXT_MAX_WIDTH * s;
+    const room = besides ? Math.min(TEXT_MAX_WIDTH * s, L.W - L.mx - (L.mxR ?? L.mx) - logo.w - G) : sameRow ? Math.min(TEXT_MAX_WIDTH * s, L.W - L.mx - (L.mxR ?? L.mx) - logo.w - 48 * s) : TEXT_MAX_WIDTH * s;
     const t = await textLayer(wm.text, wm.text.size || wm.size, room, s, besides ? 'l' : tPos[1], L).catch(e => { console.error('[watermark-render] text:', e.message); return null; });
     if (t && besides) {
       const lg = layers[0], left = Math.round((L.W - (t.w + G + logo.w)) / 2);

@@ -390,6 +390,9 @@ async function colourLook(redis, slug) {
   } catch (e) { console.error('[verticals] colour look', e.message); return null; }
 }
 
+// The clips' sound at the level Reels, TikTok and Shorts play everything at (-14 LUFS, peaks under -1.5 dB): a louder
+// mix is only turned down by the app (and squashed), a quieter one sounds weak next to the posts around it
+const SOCIAL_AF = 'aresample=async=1000:first_pts=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000';
 // Cuts one vertical original: 9:16 centre crop of the full recording, 1080×1920, 30fps (with the venue's colour look)
 export async function cutVertical(redis, auth, job) {
   const lock = `v_lock:${job.masterId}:${job.n}`;
@@ -405,7 +408,7 @@ export async function cutVertical(redis, auth, job) {
     if (look) setTimeout(() => fs.rm(look, { force: true }, () => {}), 600e3);
     const tail = ['-vf', 'crop=trunc(ih*9/16/2)*2:ih,scale=1080:1920:flags=lanczos,setsar=1,fps=30' + (look ? ',lut3d=file=' + look : ''),
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
-      '-af', 'aresample=async=1000:first_pts=0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out];
+      '-af', SOCIAL_AF, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out];
     const encode = ['-map', '0:v:0', '-map', '0:a:0?', ...tail];
     const sizeOf = () => (fs.existsSync(out) ? fs.statSync(out).size : 0);
     // Mux keeps the sound as its own track in the stream, so the best picture and the sound are read as two inputs
@@ -449,7 +452,7 @@ export async function cutVertical(redis, auth, job) {
           ];
           for (let i = 0; i < sources.length; i++) {
             await run(['-hide_banner', '-loglevel', 'warning', '-y', '-i', keep, ...sources[i],
-              '-t', String(len), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-af', 'aresample=async=1000:first_pts=0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out])
+              '-t', String(len), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-af', SOCIAL_AF, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out])
               .catch(e => console.warn('[verticals] hq audio', i ? 'file' : 'stream', e.message));
             if (sizeOf() >= 200 * 1024 && await hasAudio(out)) { if (i) console.log('[verticals] hq audio', job.n, 'taken from the decks\' audio file'); break; }
           }

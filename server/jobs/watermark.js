@@ -11,11 +11,12 @@ import opentype from 'opentype.js';
 const BOX = { s: [180, 120], m: [260, 180], l: [380, 270] };
 const TEXT_PX = { s: 48, m: 66, l: 92 };     // text size in px
 const TEXT_MAX_WIDTH = 760;
-// Side margin, close to the edge (same as the Brand Kit preview)
+// inside the Reels / TikTok / Shorts safe zone. The app's top bar (~13%), the username, caption and
+// sound line (bottom ~21%) and the like / comment / share column on the right (~14%) cover the edges of the frame (same as the Brand Kit preview and api/_watermark-render.js)
 const MARGIN_X = 60;
-// Bottom and top margins, low in the frame (same as the Brand Kit preview)
-const MARGIN_BOTTOM = 120;
-const MARGIN_TOP = 140;
+const MARGIN_XR = 150;
+const MARGIN_BOTTOM = 400;
+const MARGIN_TOP = 250;
 const STACK_GAP = 24;                        // between logo and text when they share a corner
 
 async function download(url) {
@@ -80,14 +81,14 @@ export async function prepareWatermark(watermark, dir) {
     try {
       const tPos = watermark.text.position || 'br';
       // On the same row as the logo, the text keeps clear of it
-      const room = logo && tPos !== position && tPos[0] === position[0] ? 1080 - 2 * MARGIN_X - logo.w - 48 : TEXT_MAX_WIDTH;
+      const room = logo && tPos !== position && tPos[0] === position[0] ? 1080 - MARGIN_X - MARGIN_XR - logo.w - 48 : TEXT_MAX_WIDTH;
       const t = await prepareText(watermark.text, watermark.text.size || watermark.size, dir, Math.min(TEXT_MAX_WIDTH, room), tPos[1]);
       if (logo && tPos === position) {
         // Same corner as the logo: the text sits next to it, further from the edge of the frame
         layers.push({ file: t.file, ...place(tPos, logo.h + STACK_GAP) });
       } else if (logo && tPos[0] === position[0]) {
         // Same row, other side: the text lines up with the middle of the logo
-        const x = tPos[1] === 'l' ? `${MARGIN_X}` : `W-w-${MARGIN_X}`;
+        const x = tPos[1] === 'l' ? `${MARGIN_X}` : `W-w-${MARGIN_XR}`;
         const y = tPos[0] === 't'
           ? `${MARGIN_TOP + Math.round((logo.h - t.h) / 2)}`
           : `H-${MARGIN_BOTTOM + Math.round((logo.h + t.h) / 2)}`;
@@ -102,7 +103,7 @@ export async function prepareWatermark(watermark, dir) {
 }
 
 function place(position, shift) {
-  const x = position.endsWith('l') ? `${MARGIN_X}` : `W-w-${MARGIN_X}`;
+  const x = position.endsWith('l') ? `${MARGIN_X}` : `W-w-${MARGIN_XR}`;
   const y = position.startsWith('t') ? `${MARGIN_TOP + shift}` : `H-h-${MARGIN_BOTTOM + shift}`;
   return { x, y };
 }

@@ -2047,7 +2047,7 @@
                     // Recording the calendar set now: taken (another session needs its own cameras and decks)
                     var taken = calTaken(c);
                     var on = !taken && (anyLinked ? !!linked[c.id] : true);
-                    return '<label class="cam-check"' + (taken ? ' style="opacity:.5"' : '') + '><input type="checkbox" name="slot" value="' + esc(c.id) + '"' + (on ? ' checked' : '') + (taken ? ' disabled' : '') + '><span>' + esc(c.name) + '<small>' + (taken ? 'Recording the calendar set (' + esc(_calSched.currentArtist || 'this set') + ')' : (c.kind === 'audio' ? 'Decks audio · the session\'s HQ audio' : 'Camera') + (linked[c.id] ? ' · from this Mac' : '')) + '</small></span></label>';
+                    return '<label class="cam-check"' + (taken ? ' style="opacity:.5"' : '') + '><input type="checkbox" name="slot" value="' + esc(c.id) + '"' + (on ? ' checked' : '') + (taken ? ' disabled' : '') + '><span>' + esc(c.name) + '<small>' + (taken ? 'Recording the calendar set (' + esc(_calSched.currentArtist || 'this set') + ')' : slotKind(c) + (linked[c.id] ? ' · from this Mac' : '')) + '</small></span></label>';
                 }).join('') + '</div>' +
                 '<label class="cam-check"><input type="checkbox" name="autoClips"' + (first.autoClips === false ? '' : ' checked') + '><span>Make vertical clips automatically<small>Once the recording is saved.</small></span></label>' +
                 '<p class="cam-dialog-note" style="margin:0">' + (anyLinked ? 'a™ starts sending from this Mac straight away.' : 'Start streaming from each camera and the mixer, then press Stop and save when the set ends.') + '</p>' +
@@ -2395,6 +2395,12 @@
             }, true);
         });
         // Which session (artist on stage and session name) a slot records: the sessions its other slots are on, or none
+        // What a slot is and which artist it's on: "Camera · MG-KIKI B2B SAHIL", "Decks audio · SAHIL's own"
+        function slotKind(c) {
+            var a = String(c.artist || '').trim().toUpperCase();
+            if (c.kind !== 'audio') return 'Camera' + (a ? ' \u00b7 ' + esc(a) : '');
+            return 'Decks audio' + (a ? ' \u00b7 ' + esc(a) : '') + (c.forArtist ? ' \u00b7 ' + esc(c.forArtist) + '\u2019s own' : ' \u00b7 HQ audio');
+        }
         function macSessions() {
             var seen = {}, list = [];
             _cams.forEach(function(x) {
@@ -2452,7 +2458,7 @@
                 var away = !l && c.here && Date.now() - c.here.at < 30e3 ? c.here : null;
                 var awayText = away ? 'On the ' + (away.device || 'device') + (away.input ? ' \u00b7 ' + away.input : '') : '';
                 return '<div class="mac-row' + (deck ? ' deck' : '') + '" data-slot="' + esc(c.id) + '" data-kind="' + (deck ? 'audio' : 'camera') + '" data-name="' + esc(c.name) + '">' +
-                    '<div class="mac-name">' + esc(c.name) + '<small>' + (deck ? 'Decks audio' : 'Camera') + '</small></div>' +
+                    '<div class="mac-name">' + esc(c.name) + '<small>' + slotKind(c) + '</small></div>' +
                     '<label>Session · artist<select data-sess>' + macSessOptions(c) + '</select></label>' +
                     (deck
                         ? '<label>Mixer or audio input<select data-mac="audio">' + macOptions(d.audio, cur.audio, away ? awayText : 'Not from this Mac') + '</select>' +
@@ -2751,7 +2757,7 @@
                         var chip = !m.online ? (l ? '<span class="mac-chip off">Linked · Mac offline</span>' : '<span class="mac-chip off">Not linked</span>')
                             : pend ? '<span class="mac-chip">Sending to the Mac…</span>' : macChip(l);
                         return '<div class="mac-row' + (deck ? ' deck' : '') + '" data-slot="' + esc(c.id) + '" data-kind="' + (deck ? 'audio' : 'camera') + '">' +
-                            '<div class="mac-name">' + esc(c.name) + '<small>' + (deck ? 'Decks audio' : 'Camera') + '</small></div>' +
+                            '<div class="mac-name">' + esc(c.name) + '<small>' + slotKind(c) + '</small></div>' +
                             (deck
                                 ? '<label>Mixer or audio input<select data-mac="audio">' + macOptions(d.audio, cur.audio, 'Not from this Mac') + '</select></label>'
                                 : '<label>Camera<select data-mac="video">' + macOptions(d.video, cur.video, 'Not from this Mac') + '</select></label>' +
