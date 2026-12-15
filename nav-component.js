@@ -1646,3 +1646,24 @@ document.addEventListener("DOMContentLoaded", () => {
     var s = document.createElement('script'); s.id = 'la-tour-js'; s.src = '/la-tour.js?v=11'; s.async = true;
     document.head.appendChild(s);
 })();
+
+// Forms always start empty: the browser neither offers what was typed in them before nor puts it back on a refresh.
+// For the platform's own fields (names, titles, venues, times…); sign-in, email, phone and password fields keep theirs.
+(function() {
+    var SKIP = /^(email|password|tel|hidden|checkbox|radio|file|range|color|submit|button|reset|image)$/;
+    function fix(root) {
+        if (!root || !root.querySelectorAll) return;
+        var els = root.matches && root.matches('input, textarea') ? [root] : [];
+        root.querySelectorAll('input:not([autocomplete]), textarea:not([autocomplete])').forEach(function(el) { els.push(el); });
+        els.forEach(function(el) {
+            if (el.hasAttribute('autocomplete') || SKIP.test((el.type || '').toLowerCase())) return;
+            el.setAttribute('autocomplete', 'off');
+        });
+    }
+    function start() {
+        fix(document.body);
+        new MutationObserver(function(ms) { ms.forEach(function(m) { m.addedNodes.forEach(function(n) { if (n.nodeType === 1) fix(n); }); }); })
+            .observe(document.body, { childList: true, subtree: true });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

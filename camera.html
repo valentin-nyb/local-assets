@@ -43,7 +43,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=123"></script>
+    <script src="nav-component.js?v=124"></script>
     <script src="la-deckrec.js?v=14"></script>
     <script src="la-camrec.js?v=8"></script>
     <style>
@@ -813,9 +813,9 @@
                     <div class="min-w-0"><div class="deck-title"><h2 class="deck-h" id="cam-page-title">CAMERAS &amp; DECKS</h2><span class="deck-state" id="cal-page-state"></span></div><p class="deck-sub" id="cam-page-sub">The cameras film every set and the decks add the mixer's sound as its HQ audio. Both record straight to your cloud storage, shown below by session.</p></div>
                     <script>if (CAL_VIEW) { document.getElementById('cam-page-title').textContent = 'CALENDAR'; document.getElementById('cam-page-sub').textContent = 'Each event is a set: the cameras record it for the DJ on stage.'; }</script>
                     <div class="cam-actions" id="cam-head-actions" style="display:none">
-                        <button type="button" class="cam-btn ghost" onclick="openCamForm()">
-                            <span>Add</span>
-                        </button>
+                        <!-- Both kinds from the top: a camera, or decks audio (the mixer's sound) -->
+                        <button type="button" class="cam-btn ghost" onclick="openCamForm()">Add camera</button>
+                        <button type="button" class="cam-btn ghost" onclick="openCamForm(null, 'audio')">Add decks</button>
                     </div>
                 </div>
                 <!-- A session recording now (Create a session), until Stop and save: above the cameras -->
@@ -1238,7 +1238,11 @@
                 var gd = g.cams.filter(isDeck), gOn = gd.filter(function(c) { return c.status === 'active'; }).length;
                 // Remote control's state goes with the session whose cameras it moves
                 var ptz = !_adminAll && g.cams.some(function(c) { return !c.external && (!c.kind || c.kind === 'obsbot'); });
-                if (nc) sub('CAMERAS', nc, 'camera', ptz ? '<span class="cam-relay cam-relay-g"><span class="cam-relay-dot"></span><span class="cam-relay-t"></span></span>' : '');
+                // The cameras' own state, as the decks': Live green, Not connected red (something waits for them), Standby amber
+                var gc = g.cams.filter(function(c) { return !isDeck(c); }), gcOn = gc.filter(function(c) { return c.status === 'active'; }).length;
+                var gcWant = gc.some(function(c) { return c.status !== 'active' && camWait(c).cls !== 'standby'; });
+                var camState = '<span class="cam-relay" data-on="' + (gcOn ? '1' : gcWant ? 'bad' : 'wait') + '"><span class="cam-relay-dot"></span>' + (gcOn ? 'Live' + (gc.length > 1 ? ' · ' + gcOn + ' of ' + gc.length : '') : gcWant ? 'Not connected' : 'Standby') + '</span>';
+                if (nc) sub('CAMERAS', nc, 'camera', camState + (ptz ? '<span class="cam-relay cam-relay-g"><span class="cam-relay-dot"></span><span class="cam-relay-t"></span></span>' : ''));
                 g.cams.filter(function(c) { return !isDeck(c); }).forEach(function(c) { grid.appendChild(card(c)); });
                 // The session's sound on its own line below its cameras, under its own heading
                 // Live: green. Not live while a session, the calendar or a™ is waiting for it: red. Otherwise standby: amber
@@ -2026,14 +2030,16 @@
             var calOpen = !!(_calSched && _calSched.open);
             var calTaken = function(c) { return calOpen && c.followCalendar !== false && !c.ended; };
             var today = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+            // A new session starts empty: Choose an artist, no B2B, no name, venue or label (never the last session's),
+            // only the calendar's artist when its set is on now
             openCamDialog('Create a session',
                 '<form id="ses-form" class="cam-form">' +
-                keepPick(pickHtml('artist', 'Artist', calOpen ? '' : _calNow ? _calNow.artist : (first.artist || '')), !calOpen && !!_calNow) + pickNewHtml('artist') + b2bHtml() +
+                keepPick(pickHtml('artist', 'Artist', !calOpen && _calNow ? _calNow.artist : ''), !calOpen && !!_calNow) + pickNewHtml('artist') + b2bHtml() +
                 (calOpen ? '<p class="cam-dialog-note" style="margin:0 0 4px">The calendar is recording ' + esc(_calSched.currentArtist || 'a set') + ' now: this session needs another artist and its own cameras.</p>' : '') +
-                '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Sunset set" autocomplete="off" value="' + esc(first.stageTitle || '') + '"></label>' +
-                '<div class="cam-two">' + pickHtml('venue', 'Venue', first.stageVenue || '') +
+                '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Sunset set" autocomplete="off" value=""></label>' +
+                '<div class="cam-two">' + pickHtml('venue', 'Venue', '') +
                 '<label>Date<input name="date" type="date" value="' + today + '"></label></div>' + pickNewHtml('venue') +
-                pickHtml('label', 'Record label', first.stageLabel || '') + pickNewHtml('label') +
+                pickHtml('label', 'Record label', '') + pickNewHtml('label') +
                 '<div class="ses-slots"><span class="bk-wm-label" style="font-size:12px;color:var(--la-sub)">Record</span>' + slots.map(function(c) {
                     // Recording the calendar set now: taken (another session needs its own cameras and decks)
                     var taken = calTaken(c);
@@ -2048,7 +2054,7 @@
                 '</form>');
             var form = document.getElementById('ses-form');
             setupPicks(form);
-            setupB2B(form, calOpen ? '' : _calNow ? _calNow.artist : (first.artist || ''));
+            setupB2B(form, !calOpen && _calNow ? _calNow.artist : '');
             form.addEventListener('submit', async function(e) {
                 e.preventDefault();
                 var ids = Array.from(form.querySelectorAll('[name=slot]:checked')).map(function(x) { return x.value; });
