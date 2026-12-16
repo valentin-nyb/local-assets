@@ -328,6 +328,7 @@
         .deck-state::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
         .deck-state.on { color:var(--la-ok); border-color:color-mix(in srgb, var(--la-ok) 45%, transparent); }
         .deck-state.on::before { animation:camBlink 1.4s ease-in-out infinite; }
+        .deck-state.on.still::before { animation:none; }
         #deck-grid.in-sessions:empty { display:block; }
         #deck-grid.in-sessions:empty { display:block; }
         #deck-grid.in-sessions:empty::before { content:"Each session's decks are shown with its cameras above."; display:block; padding:14px 0 0; font-size:13px; color:var(--la-dim); }
@@ -2757,7 +2758,8 @@
                 var sending = slots.filter(function(c) { var l = m.links[c.id]; return l && l.state === 'sending'; }).length;
                 return '<section class="deck-section rmac" data-mac="' + esc(m.id) + '">' +
                     '<div class="deck-head"><div class="min-w-0"><div class="deck-title"><h3 class="deck-h">' + esc(m.name) + '</h3>' +
-                    (m.online ? '<span class="deck-state' + (sending ? ' on' : '') + '">' + (sending ? sending + ' sending' : 'Online') + '</span>' : '<span class="deck-state">Offline</span>') + '</div>' +
+                    // Online green (its dot blinks while it sends), offline red
+                    (m.online ? '<span class="deck-state on' + (sending ? '' : ' still') + '">' + (sending ? sending + ' sending' : 'Online') + '</span>' : '<span class="deck-state bad">Offline</span>') + '</div>' +
                     '<p class="deck-sub">' + (m.online
                         ? 'The cameras and mixer plugged into this Mac, streamed by a™. Change a link here and the Mac picks it up within a few seconds.'
                         : 'a™ on this Mac was last seen ' + esc(ago(m.at)) + '. Changes made here reach it when a™ opens again.') + '</p></div></div>' +
