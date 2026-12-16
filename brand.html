@@ -1058,7 +1058,14 @@
                     // On the same row as the logo, the text keeps clear of it (as on the clips)
                     var lwClip = lhClip ? lhClip * img.naturalWidth / img.naturalHeight : 0;
                     var room = besides && lhClip ? Math.min(760, L.W - L.mx - L.mxR - lwClip - 32) : lhClip && tp !== p && tp[0] === p[0] ? Math.min(760, L.W - L.mx - L.mxR - lwClip - 48) : 760;
-                    if (txt.offsetWidth / k > room) txt.style.fontSize = (wmTextPx(L) * room / (txt.offsetWidth / k)) * k + 'px';
+                    // A long title (a B2B) shrinks on its own; the subtitle keeps its size (at most 80% of the title's), as on the clips
+                    var basePx = wmTextPx(L) * k;
+                    t2.style.fontSize = (basePx * WM_SUB_SCALE) + 'px';
+                    if (t1.offsetWidth / k > room) txt.style.fontSize = (basePx * room / (t1.offsetWidth / k)) + 'px';
+                    if (sub) {
+                        t2.style.fontSize = Math.min(basePx * WM_SUB_SCALE, parseFloat(txt.style.fontSize) * 0.8) + 'px';
+                        if (t2.offsetWidth / k > room) t2.style.fontSize = (parseFloat(t2.style.fontSize) * room / (t2.offsetWidth / k)) + 'px';
+                    }
                     txt.style.gap = (parseFloat(txt.style.fontSize) * WM_SUB_GAP * 0.5) + 'px';
                     var thClip = txt.offsetHeight / k;
                     // Same corner as the logo: next to it. Same row, other side: on the logo's edge margin (sizes never move it).
@@ -1198,9 +1205,14 @@
                     var room = besides ? Math.min(760 * tk, W - L.mx - L.mxR - lw - 32) : logo && tp !== p && tp[0] === p[0] ? Math.min(760 * tk, W - L.mx - L.mxR - lh * ar - 48) : 760 * tk;
                     var lines = [{ fam: family, v: tv, k: 1 }];
                     if (r[2]) lines.push({ fam: r[2], v: sb.value, k: WM_SUB_SCALE });
-                    var measure = function() { return lines.map(function(l) { g.font = (px * l.k) + 'px ' + l.fam; var m = g.measureText(l.v); return { m: m, w: m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent }; }); };
-                    var ms = measure(), tw = Math.max.apply(null, ms.map(function(x) { return x.w; }));
-                    if (tw > room) { px = px * room / tw; ms = measure(); tw = Math.max.apply(null, ms.map(function(x) { return x.w; })); }
+                    // A long title (a B2B) shrinks on its own; the subtitle keeps its size (at most 80% of the title's), as on the clips
+                    lines.forEach(function(l) { l.px = px * l.k; });
+                    var m1 = function(l) { g.font = l.px + 'px ' + l.fam; var m = g.measureText(l.v); return { m: m, w: m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent }; };
+                    var fit = function(l) { var w = m1(l).w; if (w > room) l.px = l.px * room / w; };
+                    fit(lines[0]);
+                    if (lines[1]) { lines[1].px = Math.min(lines[1].px, lines[0].px * 0.8); fit(lines[1]); }
+                    px = lines[0].px;
+                    var ms = lines.map(m1), tw = Math.max.apply(null, ms.map(function(x) { return x.w; }));
                     var gap = px * WM_SUB_GAP;
                     var th = ms.reduce(function(a, x) { return a + x.h; }, 0) + gap * (ms.length - 1) + pad * 2;
                     var shift = !logo ? 0 : tp === p ? lh + 24 : tp[0] === p[0] ? (lh - th) / 2 : 0;
@@ -1214,7 +1226,7 @@
                     var y = top + pad;
                     lines.forEach(function(l, i) {
                         var x = ms[i];
-                        g.font = (px * l.k) + 'px ' + l.fam;
+                        g.font = l.px + 'px ' + l.fam;
                         var left = besides ? x0 + pad : tp === 'cc' ? (W - x.w) / 2 : tp[1] === 'l' ? L.mx + pad : W - L.mxR - pad - x.w;
                         g.fillText(l.v, left + x.m.actualBoundingBoxLeft, y + x.m.actualBoundingBoxAscent);
                         y += x.h + gap;

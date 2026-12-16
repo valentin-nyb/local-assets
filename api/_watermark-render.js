@@ -57,7 +57,7 @@ async function logoLayer(wm, s = 1) {
 }
 
 // The title, and the subtitle under it in its own font (smaller), as one block lined up on the side
-// of its corner. Both shrink together when the block is wider than maxWidth.
+// of its corner. Each line shrinks on its own when wider than maxWidth.
 export const SUB_SCALE = 0.6, SUB_GAP = 0.2;
 async function textLayer(text, size, maxWidth, s = 1, align = 'l', L = null) {
   const lines = [{ font: opentype.parse(new Uint8Array(await download(text.font)).buffer), value: text.value, k: 1 }];
@@ -65,10 +65,15 @@ async function textLayer(text, size, maxWidth, s = 1, align = 'l', L = null) {
     try { lines.push({ font: opentype.parse(new Uint8Array(await download(text.sub.font)).buffer), value: text.sub.value, k: SUB_SCALE }); }
     catch (e) { console.error('[watermark-render] subtitle:', e.message); }
   }
-  let px = textPx(size, L) * s;
-  const measure = () => lines.map(l => l.font.getPath(l.value, 0, 0, px * l.k).getBoundingBox());
-  let bbs = measure(), width = Math.max(...bbs.map(b => b.x2 - b.x1));
-  if (width > maxWidth) { px = px * maxWidth / width; bbs = measure(); width = Math.max(...bbs.map(b => b.x2 - b.x1)); }
+  // A long title (a B2B) shrinks on its own: the subtitle keeps its size (never over 80% of the title's), so it stays readable
+  const base = textPx(size, L) * s;
+  lines.forEach(l => { l.px = base * l.k; });
+  const bbOf = l => l.font.getPath(l.value, 0, 0, l.px).getBoundingBox();
+  const fit = l => { const b = bbOf(l), w = b.x2 - b.x1; if (w > maxWidth) l.px = l.px * maxWidth / w; };
+  fit(lines[0]);
+  if (lines[1]) { lines[1].px = Math.min(lines[1].px, lines[0].px * 0.8); fit(lines[1]); }
+  const px = lines[0].px;
+  const bbs = lines.map(bbOf), width = Math.max(...bbs.map(b => b.x2 - b.x1));
   if (!(bbs[0].x2 > bbs[0].x1)) throw new Error('Text has no visible characters in this font');
   const pad = Math.round(12 * s), gap = px * SUB_GAP;
   let y = pad, paths = '';
@@ -76,7 +81,7 @@ async function textLayer(text, size, maxWidth, s = 1, align = 'l', L = null) {
     const b = bbs[i], lw = b.x2 - b.x1;
     if (!(lw > 0)) return;
     const x = (align === 'r' ? pad + width - lw : align === 'c' ? pad + (width - lw) / 2 : pad) - b.x1;
-    paths += `<path d="${l.font.getPath(l.value, x, y - b.y1, px * l.k).toPathData(2)}"/>`;
+    paths += `<path d="${l.font.getPath(l.value, x, y - b.y1, l.px).toPathData(2)}"/>`;
     y += (b.y2 - b.y1) + gap;
   });
   const w = Math.ceil(width) + pad * 2, h = Math.ceil(y - gap) + pad;
