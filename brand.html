@@ -1048,6 +1048,9 @@
                     var tp = _wm.text.position;
                     // Same corner as the logo: text sits next to it, further from the edge
                     var lhClip = url && img.complete && img.naturalWidth ? Math.min((WM_BOX[_wm.size] || WM_BOX.m)[1], (WM_BOX[_wm.size] || WM_BOX.m)[0] * img.naturalHeight / img.naturalWidth) : 0;
+                    // Measured at its real size: the size animates (.text transition), so read mid-way a long name (a B2B)
+                    // looked as if it fitted, wasn't shrunk, then grew past the edge
+                    txt.style.transition = 'none';
                     txt.style.fontSize = Math.round(wmTextPx(L) * k) + 'px';
                     txt.style.maxWidth = 'none';
                     // Its full width: a long name (a B2B) was measured as wide as the preview, so it shrank too little and was cut
@@ -1078,6 +1081,7 @@
                     txt.style.top = tp[0] === 't' ? Math.round((L.top + shift) * k) + 'px' : 'auto';
                     txt.style.bottom = tp[0] === 'b' ? Math.round((L.bottom + shift) * k) + 'px' : 'auto';
                     }
+                    requestAnimationFrame(function() { txt.style.transition = ''; });   // its fades again, once laid out
                 }
             }
             var sharpNote = document.getElementById('bk-wm-sharp');
