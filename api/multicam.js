@@ -185,6 +185,11 @@ export default async function handler(req, res) {
   if (!session?.muxAuth) return res.status(401).json({ error: 'Not signed in' });
   const slug = session.venueSlug;
   const body = req.method === 'POST' ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {})) : {};
+  // Camera Control's Priority buttons: only whether the account has auto edits, without listing every recording
+  if (req.method === 'GET' && req.query.allowed) {
+    try { return res.status(200).json({ allowed: await withRedis(r => canMulticam(r, slug)) }); }
+    catch (e) { return res.status(500).json({ error: e.message }); }
+  }
   // Camera Control: the sessions ready for an auto edit (two or more camera recordings of the same session)
   if (req.method === 'GET' && !req.query.artist) {
     try {

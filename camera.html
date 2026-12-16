@@ -614,8 +614,8 @@
         .cam-relay { display:flex; align-items:center; gap:10px; font:700 10px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--la-dim); margin-top:-8px; }
         .cam-relay.hidden { display:none; }
         .deck-section.hidden { display:none !important; }
-        .cam-deckfor { display:flex; align-items:center; gap:10px; margin:8px 0 0; font-family:'JetBrains Mono',monospace; font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--la-dim); }
-        .cam-deckfor select { flex:1; min-width:0; height:34px; padding:0 28px 0 10px; border-radius:10px; border:1px solid var(--la-line); background:var(--la-input); color:var(--la-text); font:500 13px 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:0; text-transform:none; }
+        .cam-deckfor { display:flex; align-items:center; gap:14px; margin:0 14px 12px; padding:0 12px; font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:.15em; text-transform:uppercase; color:var(--la-dim); }   /* lined up with On stage above it */
+        .cam-deckfor select { flex:0 1 auto; min-width:0; max-width:100%; height:30px; padding:0 28px 0 10px; border-radius:10px; border:1px solid var(--la-line); background:var(--la-input); color:var(--la-text); font:500 13px 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:0; text-transform:none; }
         /* Inside a session: one quiet line above its cameras, one above its decks (drawCameras) */
         .cam-grid > .cam-sess-sub { grid-column:1 / -1; display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; min-height:30px; }
         .cam-grid > .cam-sess-sub.decks { margin-top:10px; }
@@ -1023,6 +1023,16 @@
         }
 
         var _camsLoaded = false, _cams = [], _camKey = '', _calNow = null, _calSched = null, _mcAllowed = false, _multiSess = false;
+        // Priority shows straight away: last visit's answer first, then a quick check (not the full auto-edit list)
+        try { _mcAllowed = localStorage.getItem('la_mc_allowed') === '1'; } catch (e) {}
+        function applyMcAllowed(on) {
+            _mcAllowed = !!on;
+            try { localStorage.setItem('la_mc_allowed', _mcAllowed ? '1' : '0'); } catch (e) {}
+            var own = _cams.filter(function(c) { return !c.external && c.kind !== 'audio'; });
+            var pri = document.getElementById('rec-pri'); if (pri) pri.classList.toggle('hidden', !(_mcAllowed && own.length >= 2) || _multiSess);
+            document.querySelectorAll('.cam-group-pri').forEach(function(b) { b.classList.toggle('hidden', !_mcAllowed); });
+        }
+        laFetch('/api/multicam?allowed=1').then(function(r) { return r.ok ? r.json() : null; }).then(function(d) { if (d) applyMcAllowed(d.allowed); }).catch(function() {});
         // ── Venue calendar: who plays when ──
         function fmtTime(ms) { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); }
         function fmtDay(ms) { return new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' }); }
@@ -1224,7 +1234,7 @@
                 var nc = g.cams.filter(function(c) { return !isDeck(c); }).length, nd = g.cams.length - nc;
                 h.innerHTML = '<div class="ttl"><span class="lbl">SESSION</span><span class="val">' + (g.artist ? esc(g.artist) : 'No artist set') + '</span></div>' +
                     // Camera priority for this session's cameras only, on every session with a camera (with one, it says to add a second)
-                    (nc >= 1 ? '<button type="button" class="cam-btn ghost cam-group-pri"' + (_mcAllowed ? '' : ' hidden') + ' data-ids="' + esc(g.cams.filter(function(c) { return !isDeck(c); }).map(function(c) { return c.id; }).join(',')) + '">Priority</button>' : '');
+                    (nc >= 1 ? '<button type="button" class="cam-btn ghost cam-group-pri' + (_mcAllowed ? '' : ' hidden') + '" data-ids="' + esc(g.cams.filter(function(c) { return !isDeck(c); }).map(function(c) { return c.id; }).join(',')) + '">Priority</button>' : '');
                 h.querySelectorAll('.cam-group-pri').forEach(function(b) { b.addEventListener('click', function() { openCamPriority(b.dataset.ids.split(',')); }); });
                 grid.appendChild(h);
                 // One line: what it is, how many, its state (remote control / sound), and Add for this session
@@ -2172,11 +2182,8 @@
                 if (!r.ok) throw new Error(d.error || r.status);
                 // Camera priority sits in Record a session, for accounts with auto edits and two or more cameras;
                 // below it, one bar per session ready for an auto edit
-                var own = _cams.filter(function(c) { return !c.external && c.kind !== 'audio'; });
-                _mcAllowed = !!d.allowed;
                 // One Priority for all while every camera films the same session; one per session when they're split
-                var pri = document.getElementById('rec-pri'); if (pri) pri.classList.toggle('hidden', !(d.allowed && own.length >= 2) || _multiSess);
-                document.querySelectorAll('.cam-group-pri').forEach(function(b) { b.hidden = !_mcAllowed; });
+                applyMcAllowed(d.allowed);
                 // A finished edit leaves this list: it's the session's long form in Upload Asset from then on
                 var html = (d.sessions || []).filter(function(g) {
                     var j = g.job, busy = j && (j.status === 'queued' || j.status === 'running');
@@ -3249,7 +3256,7 @@
                     '<p class="cam-howto-t">How to connect your decks</p>' +
                     '<ol>' +
                     '<li><b>Take the sound from the mixer.</b> Use its <b>Rec Out</b> or <b>Booth Out</b>, or its USB port (most Pioneer, Allen &amp; Heath and Rane mixers work as a USB sound card).</li>' +
-                    '<li><b>Plug it into something that streams:</b> a computer with OBS (free), a phone with a USB audio adapter and Larix (audio only), or a streaming box like an ATEM Mini Pro.</li>' +
+                    '<li><b>Plug it into something that streams:</b> a computer with OBS (free), Pioneer DJM-REC, or a streaming box like an ATEM Mini Pro.</li>' +
                     '<li><b>Send it here.</b> After you add it, Stream setup gives the address and a QR code to scan with the phone.</li>' +
                     '</ol>' +
                     '<div class="cam-howto-get"><button type="button" class="cam-btn ghost" onclick="obsKeys(this)">OBS</button><span>For a Mac or PC at the decks: the Server and Stream key to paste into OBS (Settings → Stream → Custom).</span></div>' +
@@ -3433,11 +3440,9 @@
                         '</div><p class="cam-dialog-note">Pan, tilt, zoom and AI tracking from Camera Control are for OBSBOT cameras; everything else works the same.</p>' +
                         '<p class="cam-dialog-note">Keep the stream key private. Anyone with it can send video to this camera slot.</p>';
                 } else
+                // The decks: no phone QR code (a phone is no way to send them), straight to the mixer's options
                 document.getElementById('cam-dialog-body').innerHTML = keyBox +
-                    (other ? '<div class="cam-qr"><div id="cam-qr-code" class="cam-qr-code"></div><div><p class="cam-qr-title">Set up the phone in one tap</p>' +
-                        '<ol class="cam-qr-steps"><li>Install <b>Larix Broadcaster</b> (free) on the phone.</li><li>' + (onPhone ? 'Tap <b>Open in Larix</b> below.' : 'Point the phone\'s camera at this code and tap the link.') + '</li><li>Turn the phone sideways and press record.</li></ol>' +
-                        (onPhone ? '<a class="cam-btn primary" href="' + esc(larix) + '">Larix</a>' : '') + '</div></div>' : '') +
-                    '<p class="cam-dialog-text">' + (obs ? 'In OBS: Settings → Stream → Service <b>Custom</b>, paste the Stream URL and key above, then press <b>Start Streaming</b> before the first set. Or import the ready profile below. Use a different camera from any linked in a™ on the same Mac: one camera can\'t feed two apps.' : other ? 'Send the camera\'s video to these addresses. Then it records with the calendar, saves each set for the DJ and makes the clips, like any camera.' : 'Paste these into the camera\'s RTMP live-streaming settings, or into OBS (Settings → Stream → Custom) on the venue computer that receives this camera over NDI.') + '</p>' +
+                    '<p class="cam-dialog-text">' + (obs ?'In OBS: Settings → Stream → Service <b>Custom</b>, paste the Stream URL and key above, then press <b>Start Streaming</b> before the first set. Or import the ready profile below. Use a different camera from any linked in a™ on the same Mac: one camera can\'t feed two apps.' : audio ? 'Send the decks\' sound to these addresses. Then it records with the calendar and saves each set\'s sound for the DJ and the clips.' : other ? 'Send the camera\'s video to these addresses. Then it records with the calendar, saves each set for the DJ and makes the clips, like any camera.' : 'Paste these into the camera\'s RTMP live-streaming settings, or into OBS (Settings → Stream → Custom) on the venue computer that receives this camera over NDI.') + '</p>' +
                     // OBS (the venue Mac): a ready-made profile to import, with the address, key and settings
                     '<div class="cam-obs"><p class="cam-qr-title">' + (c.kind === 'audio' ? 'Stream the decks from a computer' : 'Stream from a computer (OBS)') + '</p>' +
                         '<ol class="cam-obs-steps">' +
@@ -3451,7 +3456,6 @@
                     (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '') + '</details>' +
                     (audio ? '<div class="cam-guides">' +
                         guide('DJM', 'Pioneer DJM-REC (iPhone or iPad)', ['Connect the mixer\'s <b>USB port on the back</b> to the phone or iPad with a data cable, until DJM-REC stops saying NO MIXER.', 'In DJM-REC: <b>Live</b> → settings. Paste the <b>Stream URL</b> and the <b>Stream key</b> from the top of this window into their own boxes (the URL ends with <b>/app</b>, without the key).', 'Sound format 48 kHz, then go live before the first set.']) +
-                        guide('Decks', 'A phone and a USB audio adapter', ['Connect the mixer\'s <b>Rec Out</b> or <b>Booth Out</b> to a USB audio adapter on the phone.', 'In <b>Larix</b>: Settings → Video → turn video <b>off</b> (Audio only), Audio → <b>48 kHz, 320 kbps</b>.', 'Scan the QR code above, then press record before the first set.']) +
                         guide('Mac', 'The venue Mac with OBS (free)', ['Connect the mixer to the Mac by USB (most Pioneer, Allen &amp; Heath and Rane mixers are a USB sound card) or through an audio interface.', 'In <b>OBS</b>: add an <b>Audio Input Capture</b> with the mixer\'s master, Settings → Audio → 48 kHz, Output → Audio bitrate <b>320</b>.', 'Settings → Stream → Custom: paste the <b>Server</b> and <b>Stream key</b>, then Start streaming.']) +
                         guide('Box', 'A streaming box (ATEM Mini Pro, YoloBox)', ['Connect the mixer\'s Rec Out to the box\'s audio input.', 'Set its streaming to <b>custom RTMP</b> with the <b>Full address</b>.', 'Start streaming before the first set.']) +
                       '</div><p class="cam-dialog-note">Each set\'s sound is saved as the session\'s HQ AUDIO: vertical clips, the multi-camera edit and SoundCloud use it.</p>' : other ? '<div class="cam-guides">' +
@@ -3513,7 +3517,7 @@
             var parts = splitB2B(artist).map(function(x) { return x.toUpperCase(); });
             if (parts.length < 2) return '';
             cur = String(cur || '').toUpperCase();
-            return '<option value=""' + (cur ? '' : ' selected') + '>Both · ' + esc(parts.join(' B2B ')) + ' (HQ audio)</option>' +
+            return '<option value=""' + (cur ? '' : ' selected') + '>Both · ' + esc(parts.join(' B2B ')) + '</option>' +
                 parts.map(function(p) { return '<option value="' + esc(p) + '"' + (p === cur ? ' selected' : '') + '>' + esc(p) + ' only</option>'; }).join('');
         }
         function deckForHtml(c) {
