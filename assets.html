@@ -61,6 +61,17 @@
         .mc-bar { height:6px; border-radius:99px; background:var(--la-chip); overflow:hidden; margin-top:8px; }
         .mc-bar i { display:block; height:100%; background:var(--la-accent); transition:width .4s ease; }
         .mc-note { font-size:12px; line-height:1.5; color:var(--la-sub); }
+        #cloud-list .vault-card.expanded .asset-tray { max-height:none; }   /* room for every RAW file */
+        .vault-raw { margin-top:24px; border-top:1px solid var(--la-line); padding-top:18px; }
+        .vault-raw-h { font:500 10px 'JetBrains Mono', monospace; letter-spacing:.16em; color:var(--la-sub); margin:0 0 10px; }
+        .vault-raw ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+        .vault-raw li { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 16px; border-radius:12px; background:var(--la-chip); }
+        .vault-raw li > div { min-width:0; display:flex; flex-direction:column; gap:4px; }
+        .vault-raw b { font:600 12px 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.04em; color:var(--la-text); }
+        .vault-raw li span { font:400 9px 'JetBrains Mono', monospace; letter-spacing:.08em; color:var(--la-dim); overflow-wrap:anywhere; }
+        .vault-raw-dl { flex-shrink:0; height:30px; padding:0 14px; border-radius:999px; border:1px solid var(--la-line); background:transparent; color:var(--la-text); font:500 12px 'Helvetica Neue', Helvetica, Arial, sans-serif; cursor:pointer; }
+        @media (hover:hover) { .vault-raw-dl:hover { border-color:var(--la-accent); } }
+        .vault-raw-wait { flex-shrink:0; font:400 11px 'Helvetica Neue', Helvetica, Arial, sans-serif; color:var(--la-sub); }
         .vault-artist { display:block; margin-top:4px; font:500 11px/1.2 'Helvetica Neue', Helvetica, Arial, sans-serif; font-style:normal; letter-spacing:.06em; color:var(--la-sub); }
         .vs-backdrop { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.7); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:16px; }
         .vs-panel { width:420px; max-width:100%; background:var(--la-raised); border:1px solid var(--la-line); border-radius:16px; padding:22px; display:flex; flex-direction:column; gap:14px; }
@@ -533,10 +544,12 @@
             if (!artist || artist === 'SESSION_ARCHIVE') continue;
             const date = (o && o.date) || new Date(Number(a.created_at) * 1000).toISOString().slice(0, 10);
             const key = artist + '|' + date;
-            if (!sessions.has(key)) sessions.set(key, { artist, date, master: null, cams: 0, edit: null, at: Number(a.created_at), start: Number(a.created_at) });
+            if (!sessions.has(key)) sessions.set(key, { artist, date, master: null, cams: 0, edit: null, raw: [], at: Number(a.created_at), start: Number(a.created_at) });
             const cam = String((o && o.camera) || 'MASTER').toUpperCase();
             const hasVideo = !(a.tracks && a.tracks.length) || a.tracks.some(t => t.type === 'video');
             const sess = sessions.get(key);
+            // RAW: each camera's and each decks' own recording, as filmed (not the edit, clips or thumbnails)
+            if (cam === 'AUDIO' || (!SUB.has(cam) && cam !== 'EDIT')) sess.raw.push({ a, o: o || {}, cam, video: cam !== 'AUDIO' && hasVideo });
             // The multi-camera edit is the session's long form once the client has accepted it (Camera Control)
             if (cam === 'EDIT' && hasVideo) { if (o && o.accepted === true) sess.edit = a; }
             else if (!SUB.has(cam) && hasVideo) { sess.cams++; if (!sess.master || Number(a.created_at) > Number(sess.master.created_at)) sess.master = a; }
@@ -544,7 +557,7 @@
             sess.start = Math.min(sess.start, Number(a.created_at));
         }
         // Newest session first: by its date, then by when it started (files added later, like renders, don't move it)
-        const assets = [...sessions.values()].sort((x, y) => y.date.localeCompare(x.date) || y.start - x.start).map(s => Object.assign({}, s.edit || s.master || { id: s.artist + s.date, status: 'no-master' }, { _artist: s.artist, _date: s.date, _cams: s.cams, _edit: !!s.edit }));
+        const assets = [...sessions.values()].sort((x, y) => y.date.localeCompare(x.date) || y.start - x.start).map(s => Object.assign({}, s.edit || s.master || { id: s.artist + s.date, status: 'no-master' }, { _artist: s.artist, _date: s.date, _cams: s.cams, _edit: !!s.edit, _raw: s.raw }));
         if (assets.length === 0) {
             list.innerHTML = `<p class="text-zinc-500 font-mono text-[10px] uppercase">VAULT EMPTY // NO ASSETS FOUND</p>`;
             return;
@@ -570,6 +583,31 @@
                 if (ap && ap !== 'SESSION_ARCHIVE') return { artist: ap, date: null, camera: null };
             }
             return null; // assets.html uses asset.id.slice(-6) as fallback inline
+        }
+
+        // RAW archive of the set: every camera and every decks recording on its own, labelled with the account, venue,
+        // artist, session, date, camera and time, and downloaded under that same name
+        const clean = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        const hhmm = iso => { const m = String(iso || '').match(/T(\d{2}):(\d{2})/); return m ? m[1] + ':' + m[2] : ''; };
+        const dur = s => { s = Math.round(Number(s) || 0); const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return s ? (h ? h + 'h ' + m + 'm' : m + 'm') : ''; };
+        function rawHtml(asset, saved) {
+            const raw = (asset._raw || []).slice().sort((x, y) => (x.cam === 'AUDIO') - (y.cam === 'AUDIO') || Number(x.a.created_at) - Number(y.a.created_at));
+            if (!raw.length) return '';
+            const mine = localStorage.getItem('la_venue_name') || '';
+            const rows = raw.map(r => {
+                const a = r.a, o = r.o, pid = a.playback_ids?.[0]?.id, account = String(a._venueName || mine).toUpperCase();   // a linked venue's recording: that venue's name
+                const file = ((a.static_renditions && a.static_renditions.files) || []).find(f => f.status === 'ready');
+                const what = r.cam === 'AUDIO' ? 'DECKS' + (o.part ? ' · ' + o.part + ' ONLY' : asset._artist.includes(' B2B ') ? ' · BOTH (HQ AUDIO)' : ' · HQ AUDIO') : 'CAMERA · ' + (r.cam === 'MASTER' ? 'MAIN' : r.cam);
+                const when = o.start ? hhmm(o.start) + (o.end ? '–' + hhmm(o.end) : '') + ' UTC' : '';
+                const meta = [account, saved.venue && clean(saved.venue) !== clean(account) ? saved.venue : '', asset._artist, saved.title, saved.date || asset._date, when, dur(a.duration)].filter(Boolean).map(x => esc(String(x).toUpperCase())).join(' // ');
+                // ACCOUNT_VENUE_ARTIST_DATE_SESSION_RAW_CAM-BOOTH_2200 (the extension comes with the file)
+                const name = [account, saved.venue && clean(saved.venue) !== clean(account) ? saved.venue : '', asset._artist, asset._date, saved.title, 'RAW', r.cam === 'AUDIO' ? 'DECKS' + (o.part ? '-' + o.part : '') : 'CAM-' + (r.cam === 'MASTER' ? 'MAIN' : r.cam), hhmm(o.start).replace(':', '')]
+                    .map(clean).filter(Boolean).join('_').slice(0, 110);
+                const btn = pid && file ? `<button type="button" class="vault-raw-dl" data-url="${esc('https://stream.mux.com/' + pid + '/' + file.name)}" data-name="${esc(name)}" onclick="event.stopPropagation(); downloadRaw(this)">Download</button>`
+                    : `<span class="vault-raw-wait">${a.status === 'ready' ? 'Preparing file' : 'Processing'}</span>`;
+                return `<li><div><b>${esc(what)}</b><span>${meta}</span></div>${btn}</li>`;
+            }).join('');
+            return `<div class="vault-raw"><p class="vault-raw-h">RAW · ${raw.filter(r => r.cam !== 'AUDIO').length} camera${raw.filter(r => r.cam !== 'AUDIO').length === 1 ? '' : 's'} · ${raw.filter(r => r.cam === 'AUDIO').length} decks</p><ul>${rows}</ul></div>`;
         }
 
         list.innerHTML = assets.map((asset, i) => {
@@ -605,6 +643,7 @@
                             onclick="event.stopPropagation(); showPreview('${pid}')">PLAY SESSION</button>` : ''}
                         <span class="px-4 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-[9px] font-black text-primary">4K LONG FORM</span>
                     </div>
+                    ${rawHtml(asset, saved)}
                 </div>
             </div>`;
         }).join('');
@@ -654,6 +693,12 @@
         });
     };
 
+    // A RAW file downloaded under its full label (the extension is added with the file)
+    window.downloadRaw = (btn) => {
+        const a = document.createElement('a');
+        a.href = laMux(btn.dataset.url, { dl: btn.dataset.name }); a.rel = 'noopener';
+        document.body.appendChild(a); a.click(); a.remove();
+    };
     window.toggleVaultFolder = (i) => document.getElementById('vault-' + i).classList.toggle('expanded');
 </script>
 <script>
