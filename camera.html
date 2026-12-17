@@ -749,6 +749,13 @@
         .cam-group-h .val { font:700 32px/1.1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:-.01em; color:var(--la-text); text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         @media (max-width:640px) { .cam-group-h .val { font-size:26px; } }
         .cam-group-h .cam-group-pri { margin-left:auto; height:34px; padding:0 16px; font-size:12px; }
+        /* The room the session plays in, under its name: typed straight in, saved when left */
+        .cam-group-h .room { display:flex; align-items:center; gap:10px; margin-top:4px; min-width:0; }
+        .cam-group-h .room .rv { font:700 13px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--la-sub); }
+        .cam-room { width:220px; max-width:100%; height:30px; padding:0 10px; margin-left:-10px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--la-sub); font:700 13px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.06em; text-transform:uppercase; outline:none; transition:border-color .15s, color .15s; }
+        .cam-room::placeholder { color:var(--la-dim); text-transform:none; letter-spacing:0; font-weight:400; }
+        .cam-room:hover { border-color:var(--la-line); }
+        .cam-room:focus { border-color:var(--la-sub); color:var(--la-text); }
         .ctl-full { border:1px solid var(--la-line); background:var(--la-surface); border-radius:20px; padding:24px; }
         .ctl-full.ctl-inline .ctl-grid { grid-template-columns:repeat(4, minmax(0,1fr)); }
         @media (max-width: 900px) { .ctl-full.ctl-inline .ctl-grid { grid-template-columns:repeat(2, minmax(0,1fr)); } .ctl-full { padding:16px; } }
@@ -1152,8 +1159,10 @@
                 camCount(live, camsOnly.length, false, rec);
 
                 // Only rebuild when something changed, so playing video isn't interrupted
-                var key = JSON.stringify(_cams.map(function(c) { return [c.id, c.status, c.name, c.ndiName, c.ip, c.artist, c.autoClips, c.recording, c.inSession, c.followCalendar, hereKey(c), c.forArtist]; }).concat([_calNow && _calNow.artist, _calSched]));
+                var key = JSON.stringify(_cams.map(function(c) { return [c.id, c.status, c.name, c.ndiName, c.ip, c.artist, c.autoClips, c.recording, c.inSession, c.followCalendar, hereKey(c), c.forArtist, c.room]; }).concat([_calNow && _calNow.artist, _calSched]));
                 if (key === _camKey) return;
+                // A room being typed isn't wiped by a redraw: it redraws on the next check, once left
+                if (document.activeElement && document.activeElement.classList.contains('cam-room')) return;
                 _camKey = key;
                 grid.innerHTML = '';
                 drawCameras(grid);
@@ -1236,7 +1245,11 @@
                 var h = document.createElement('div');
                 h.className = 'cam-group-h';
                 var nc = g.cams.filter(function(c) { return !isDeck(c); }).length, nd = g.cams.length - nc;
-                h.innerHTML = '<div class="ttl"><span class="lbl">SESSION</span><span class="val">' + (g.artist ? esc(g.artist) : 'No artist set') + '</span></div>' +
+                var gRoom = (g.cams.find(function(c) { return c.room; }) || {}).room || '';
+                h.innerHTML = '<div class="ttl"><span class="lbl">SESSION</span><span class="val">' + (g.artist ? esc(g.artist) : 'No artist set') + '</span>' +
+                    // The room this session plays in: typed here, saved on every camera and decks of the session
+                    '<span class="room"><span class="lbl">ROOM</span>' + (_adminAll ? '<span class="rv">' + esc(gRoom || '—') + '</span>'
+                        : '<input class="cam-room" data-ids="' + esc(g.cams.map(function(c) { return c.id; }).join(',')) + '" value="' + esc(gRoom) + '" maxlength="40" placeholder="Add room" autocomplete="off" aria-label="Room for ' + esc(g.artist || 'this session') + '">') + '</span></div>' +
                     // Camera priority for this session's cameras only, on every session with a camera (with one, it says to add a second)
                     (nc >= 1 ? '<button type="button" class="cam-btn ghost cam-group-pri' + (_mcAllowed ? '' : ' hidden') + '" data-ids="' + esc(g.cams.filter(function(c) { return !isDeck(c); }).map(function(c) { return c.id; }).join(',')) + '">Priority</button>' : '');
                 h.querySelectorAll('.cam-group-pri').forEach(function(b) { b.addEventListener('click', function() { openCamPriority(b.dataset.ids.split(',')); }); });
@@ -1917,7 +1930,7 @@
                     '<button type="button" class="cam-onstage" data-act="stage">' +
                     // The calendar's current set wins over the name typed on the card
                     '<span style="min-width:0"><span class="lbl">ON STAGE</span><span class="val' + (_calNow || c.artist ? '' : ' empty') + '">' + esc(_calNow ? _calNow.artist : (c.artist || 'Set the artist')) + '</span></span>' +
-                    '<span class="go">' + (c.kind === 'audio' ? (c.forArtist ? 'Saved as ' + esc(c.forArtist) + '\u2019s audio' : 'Saved as HQ audio') : _calNow ? 'From calendar' : c.autoClips === false ? 'Recording only' : 'Recording + clips') + '</span></button>' +
+                    '<span class="go">' + (c.kind === 'audio' ? (c.forArtist ? 'Saved as ' + esc(c.forArtist) + '\u2019s audio' : 'Saved as HQ audio') : c.room ? 'Room · ' + esc(c.room) : _calNow ? 'From calendar' : c.autoClips === false ? 'Recording only' : 'Recording + clips') + '</span></button>' +
                     deckForHtml(c) +
                     (_calSched && c.followCalendar !== false ? '<div class="cam-sched' + (_calSched.open && isLive && !c.ended ? ' on' : '') + '"><span>' + (_calSched.open && c.ended ? esc(_calSched.currentArtist || 'This set') + ' was stopped early · nothing is recorded until the next set' : _calSched.open ? (isLive ?'Recording ' : 'Waiting for the camera · ') + esc(_calSched.currentArtist || 'this set') + ' · stops ' + fmtTime(_calSched.closesAt) : _calSched.opensAt ? 'Starts ' + fmtDay(_calSched.opensAt) + ' ' + fmtTime(_calSched.opensAt) + (_calSched.nextArtist ? ' · ' + esc(_calSched.nextArtist) : '') : 'No sets coming up in the calendar') + '</span>' + '<span class="lbl">' + (_calSched.open ? 'Calendar' : 'Records then') + '</span>' + '</div>' : '') +
                     (c.recording === false && c.status !== 'missing' ? '<div class="cam-recoff"><span>Recording is off for this camera</span><button type="button" data-act="rec">On</button></div>' : '') +
@@ -3532,6 +3545,17 @@
             var o = deckForOptions(_calNow ? _calNow.artist : c.artist, c.forArtist);
             return o ? '<label class="cam-deckfor">Decks of<select data-deckfor="' + esc(c.id) + '">' + o + '</select></label>' : '';
         }
+        // The session's room: saved when the field is left (or Enter), on all of that session's cameras and decks
+        document.addEventListener('keydown', function(e) { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('cam-room')) e.target.blur(); });
+        document.addEventListener('change', async function(e) {
+            var inp = e.target.classList && e.target.classList.contains('cam-room') ? e.target : null;
+            if (!inp) return;
+            var room = inp.value.replace(/\s+/g, ' ').trim();
+            inp.disabled = true;
+            try { await camApi({ action: 'room', ids: inp.dataset.ids.split(','), room: room }); laToast(room ? 'Room saved' : 'Room removed'); _camKey = ''; await loadCameras(); }
+            catch (err) { laAlert('Could not save the room: ' + err.message); }
+            inp.disabled = false;
+        });
         document.addEventListener('change', async function(e) {
             var sel = e.target.closest && e.target.closest('[data-deckfor]');
             if (!sel) return;
@@ -3706,6 +3730,7 @@
                 // Without a calendar, the session's details are given here so it arrives complete
                 (_calSched ? '<p class="cam-dialog-note" style="margin:0">During calendar sets, the calendar\'s name, venue and date are used. These are for streams outside them.</p>' : '') + (
                     '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Friday Night Session" autocomplete="off" value="' + esc(c.stageTitle) + '"></label>' +
+                    '<label>Room<input name="room" maxlength="40" placeholder="e.g. Main Room, Terrace" autocomplete="off" value="' + esc(c.room) + '"></label>' +
                     '<div class="cam-two">' + pickHtml('venue', 'Venue', c.stageVenue || '') +
                     '<label>Date<input name="date" type="date" value="' + esc(c.stageDate || new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10)) + '"></label></div>' + pickNewHtml('venue')) +
                 '<label class="cam-check"><input type="checkbox" name="autoClips"' + (c.autoClips === false ? '' : ' checked') + '><span>Make vertical clips automatically<small>Vertical clips for social media from each set, once the recording is saved.</small></span></label>' +
@@ -3724,7 +3749,8 @@
                 savePickedNew(form);
                 var who = artistWithB2B(form).toUpperCase();
                 camApi({ action: 'onStage', id: c.id, artist: who, autoClips: form.autoClips.checked,
-                    title: form.elements.title ? form.elements.title.value.trim() : '', venue: venue, date: form.date ? form.date.value : '' })
+                    title: form.elements.title ? form.elements.title.value.trim() : '', venue: venue, date: form.date ? form.date.value : '',
+                    room: form.elements.room ? form.elements.room.value.replace(/\s+/g, ' ').trim() : undefined })
                     .then(function() { _camKey = ''; closeCamDialog(); laToast(who ? who + (/ B2B /.test(who) ? ' are' : ' is') + ' on stage' : 'Saved'); return loadCameras(); })
                     .catch(function(err) { document.getElementById('stage-error').textContent = err.message; btn.disabled = false; btn.textContent = 'Save'; });
             });

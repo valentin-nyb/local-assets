@@ -56,6 +56,7 @@ const VIEW_TTL_SEC = 4 * 60;
 // Which venue a Mux live stream belongs to, so the Mux webhook can find the camera when a recording ends
 const STREAM_MAP = 'camera_streams';
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
+const cleanRoom = v => clean(v, 40).replace(/[<>]/g, '').replace(/\s+/g, ' ');
 // Camera addresses are only used as http://<ip>/ links on the venue network.
 const validHost = v => !v || /^[a-zA-Z0-9.-]{1,63}(:\d{1,5})?$/.test(v);
 
@@ -347,6 +348,20 @@ export default async function handler(req, res) {
       });
     }
 
+    // Which room a session plays in: set on every camera (and decks) of that session at once
+    if (body.action === 'room') {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).slice(0, 40), room = cleanRoom(body.room);
+      if (!ids.length) return res.status(400).json({ error: 'No cameras given' });
+      return await withRedis(async redis => {
+        const cams = await readCameras(redis, slug);
+        const hit = cams.filter(c => ids.includes(c.id));
+        if (!hit.length) return res.status(404).json({ error: 'Camera not found' });
+        hit.forEach(c => { if (room) c.room = room; else delete c.room; });
+        await redis.set(key(slug), JSON.stringify(cams));
+        return res.status(200).json({ room });
+      });
+    }
+
     if (body.action === 'onStage') {
       // Who is playing in front of this camera. Changing it during a broadcast marks the moment,
       // and the recording is split there when it ends (one session per artist).
@@ -362,6 +377,8 @@ export default async function handler(req, res) {
         cam.stageTitle = clean(body.title, 80).replace(/[<>]/g, '');
         cam.stageVenue = clean(body.venue, 60).replace(/[<>]/g, '');
         cam.stageDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? String(body.date) : '';
+        // The room the artist plays in (a venue with several rooms), shown on the card and the session's heading
+        if (typeof body.room === 'string') { const room = cleanRoom(body.room); if (room) cam.room = room; else delete cam.room; }
         await redis.set(key(slug), JSON.stringify(cams));
         if (artist.toUpperCase() !== before.toUpperCase()) {
           const mk = `cam_markers:${cam.streamId}`;

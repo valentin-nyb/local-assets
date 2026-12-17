@@ -718,7 +718,9 @@
             var t = _wm.text, s = t.sub, cur = s.source === 'session' ? 'auto' : s.pick ? 'ses:' + s.pick : 'custom';
             var artistName = wmIsB2B() ? t.value : _member ? _member.name : t.pick ? ((_owners.filter(function(o) { return o.key === t.pick; })[0] || {}).name || '') : '';
             var norm = function(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
-            var keys = Object.keys(_sessionTitles).filter(function(k) { return !artistName || norm(k.split('|')[0]) === norm(artistName); })
+            // Only sessions that still have their recordings (a deleted session's name stays saved, but isn't offered)
+            var live = {}; _sessions.forEach(function(x) { live[norm(x.artist) + '|' + x.date] = 1; });
+            var keys = Object.keys(_sessionTitles).filter(function(k) { var p = k.split('|'); return (live[norm(p[0]) + '|' + p[1]] || cur === 'ses:' + k) && (!artistName || norm(p[0]) === norm(artistName)); })
                 .sort(function(a, b) { return b.split('|')[1].localeCompare(a.split('|')[1]); });
             return '<select data-wm="subpick" aria-label="Watermark subtitle">' +
                 '<option value="none">No session name</option>' +
@@ -1498,7 +1500,29 @@
             _wm = JSON.parse(_wmSavedRaw);
             renderWatermark(); wmSyncButtons();
         } };
+        // The artist (or B2B) and session chosen for the preview aren't saved (every clip shows its own), so they're
+        // remembered in this browser: coming back, the preview is still on "A B2B B" instead of "Artist name"
+        function wmPreviewKey() { return 'la_wm_preview:' + (session().venueSlug || ''); }
+        function wmRememberPreview() {
+            if (!_wm || !_wm.text) return;
+            try { localStorage.setItem(wmPreviewKey(), JSON.stringify({ pick: _wm.text.pick || '', sub: (_wm.text.sub && _wm.text.sub.pick) || '' })); } catch (_) {}
+        }
+        function wmRestorePreview() {
+            var t = _wm && _wm.text, p = null;
+            if (!t) return;
+            try { p = JSON.parse(localStorage.getItem(wmPreviewKey()) || 'null'); } catch (_) {}
+            if (!p || !p.pick) return;
+            if (t.source === 'artist' && !t.pick) {
+                var keys = p.pick.split('+'), known = function(k) { return _owners.some(function(o) { return o.key === k; }); };
+                if (!keys.every(known) || (_member && keys.indexOf(_member.owner) < 0)) return;
+                t.source = 'custom'; t.pick = p.pick;
+                t.value = keys.length > 1 ? wmB2BValue(keys) : ((_owners.filter(function(o) { return o.key === p.pick; })[0] || {}).name || '').toUpperCase();
+            }
+            // The session too, once the session names are in (they come a little later)
+            if (t.pick === p.pick && p.sub && t.sub && t.sub.source === 'session' && _sessionTitles[p.sub] && String(p.sub.split('|')[0]).toUpperCase() === t.value) { delete t.sub.source; t.sub.pick = p.sub; t.sub.value = _sessionTitles[p.sub]; }
+        }
         function saveWatermark(now) {
+            wmRememberPreview();
             if (_member) return Promise.resolve();   // the venue's or label's watermark: only they change it
             wmSyncButtons();
             if (now) return wmPost().catch(function() {});
@@ -1613,10 +1637,13 @@
                 }
                 err.classList.add('hidden');
                 _brandReadyDone();
+                // The B2B or artist last previewed here (only the preview, never saved), once the artists are known
+                var restore = function() { wmRestorePreview(); _wmSavedRaw = JSON.stringify(_wm); };
+                restore();
                 render();
                 // Once the session names are in (or after 1.5 s): a late answer draws it again only if names changed
-                if (_titlesIn) renderWatermark();
-                else Promise.race([titlesP, new Promise(function(r) { setTimeout(r, 1500); })]).then(function() { _titlesIn = true; renderWatermark(); });
+                if (_titlesIn) { restore(); renderWatermark(); }
+                else Promise.race([titlesP, new Promise(function(r) { setTimeout(r, 1500); })]).then(function() { _titlesIn = true; restore(); renderWatermark(); });
             } catch (e) {
                 _brandReadyDone();
                 err.textContent = 'Could not load the brand kit — ' + e.message;
@@ -1675,7 +1702,8 @@
                     '<div class="min-w-0"><p class="bk-owner-name">' + esc(o.name) +
                         // The @username sits with the name it belongs to: the account's on its own folder, an invited artist's on theirs
                         (_member && _member.viewing && _member.owner === o.key ? (_username ? ' <span class="bk-owner-handle is-theirs">@' + esc(_username) + '</span>' : '')
-                        : (_member ? _member.owner === o.key : o.org) ? ' <button type="button" class="bk-owner-handle' + (_username ? '' : ' is-empty') + '" onclick="openUsername()" title="' + (_username ? 'Change your @username' : 'Pick a @username') + '">' + (_username ? '@' + esc(_username) + ' <span class="bk-owner-handle-go">· Change @username</span>' : 'Pick a @username') + '</button>'
+                        // Their own @username shows here; it's changed on the Profile page only
+                        : (_member ? _member.owner === o.key : o.org) ? (_username ? ' <span class="bk-owner-handle is-theirs">@' + esc(_username) + '</span>' : ' <a href="/profile" class="bk-owner-handle is-empty" title="Pick a @username on your Profile">Pick a @username</a>')
                             // An artist's or label's own @username, once they've signed up or accepted (theirs to change)
                             : ownerHandle(o.key) ? ' <span class="bk-owner-handle is-theirs">@' + esc(ownerHandle(o.key)) + '</span>' : '') + '</p><p class="bk-owner-meta"><span class="bk-kind-' + (/label/i.test(o.kind) ? 'label' : /artist/i.test(o.kind) ? 'artist' : 'venue') + '">' + esc(o.kind) + '</span> · ' + files.length + ' file' + (files.length !== 1 ? 's' : '') + (_shared[o.key] ? ' · <span title="Their Brand Kit, and anything they added for you. To open and download.">shared with you</span>'
                             : !_member && _kits[o.key] ? ' · <span title="Their own Brand Kit (theirs to change) and the files you add here for them, which only they see.">their own kit + yours for them</span>' : '') +
