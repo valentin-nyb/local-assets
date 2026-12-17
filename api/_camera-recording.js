@@ -55,17 +55,40 @@ const minute = ms => new Date(ms).toISOString().slice(0, 16) + 'Z';
 const tag = (artist, date, set, camera = 'MASTER', multi = false, at = null) => JSON.stringify({
   ...(set ? { artist, date, camera, start: minute(set.from), end: minute(set.to), ...(multi ? { multi: true } : {}) } : { artist, date, camera }),
   ...(at ? { at: Math.round(at) } : {}) });
+const up = v => String(v || '').trim().toUpperCase();
+// The cameras and decks filming the same session as this one: the same room when a room is set (two rooms at
+// once are two sessions), else the calendar's sets (calendar) or the artist set in On stage
+export function sessionPeers(cams, cam, calendar = false) {
+  return cams.filter(c => {
+    if (c === cam) return true;
+    if (up(cam.room) || up(c.room)) return up(cam.room) === up(c.room);
+    return calendar ? c.followCalendar !== false && cam.followCalendar !== false : up(c.artist) === up(cam.artist);
+  });
+}
+// A camera's own label on its recordings (not the main one, which is MASTER). Never one of the words the
+// platform uses for other parts of a session, and never the same as another camera's, or the edit would
+// keep only one of the two angles: then the camera's number is added (CAM 02, as on the Camera page)
+const RESERVED = ['MASTER', 'AUDIO', 'SOCIAL', 'SOCIALRAW', 'THUMB', 'EDIT'];
+const baseLabel = c => up(c.name).replace(/\s*\/\/\s*/g, ' - ').replace(/[^A-Z0-9 \-]/g, '').trim().slice(0, 30);
+export function cameraLabel(cams, cam) {
+  const vids = cams.filter(c => c.kind !== 'audio'), b = baseLabel(cam);
+  const no = 'CAM ' + String(Math.max(0, vids.indexOf(cam)) + 1).padStart(2, '0');
+  if (!b || RESERVED.includes(b)) return no;
+  return vids.some(c => c !== cam && baseLabel(c) === b) ? b + ' - ' + no : b;
+}
 export const fullWaitKey = id => `cam_full_wait:${id}`;   // set: the cut sets an uncut recording waits for
 export const fullOfKey = id => `cam_full_of:${id}`;       // a cut set → the uncut recording it came from
 export const pendingKey = slug =>`mc_pending:${slug}`;   // hash "ARTIST|DATE" → { end }: sets waiting for every camera's recording
 // A recording of a session came in (a camera, the decks, or an angle filmed on an iPad or phone): the session's
 // auto edit starts once nothing more has arrived for a while (api/camera-schedule.js). end: the latest moment
-// something arrived or the set ended, so a later angle pushes the start back.
-export async function notePending(redis, slug, artist, date, end = Date.now()) {
+// something arrived or the set ended, so a later angle pushes the start back. cams: how many of the account's
+// cameras film this session (its room), so the edit waits for those and not another room's
+export async function notePending(redis, slug, artist, date, end = Date.now(), cams = 0) {
   const k = `${String(artist || '').toUpperCase().trim()}|${date}`;
   if (!artist || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return;
   let prev = null; try { prev = JSON.parse(await redis.hGet(pendingKey(slug), k) || 'null'); } catch {}
-  await redis.hSet(pendingKey(slug), k, JSON.stringify({ end: Math.max(end, prev?.end || 0), at: prev?.at || Date.now() }));
+  const n = Math.max(Number(cams) || 0, Number(prev?.cams) || 0);
+  await redis.hSet(pendingKey(slug), k, JSON.stringify({ end: Math.max(end, prev?.end || 0), at: prev?.at || Date.now(), ...(n ? { cams: n } : {}) }));
 }
 
 // Splits the recording at each artist change. Times are seconds from the start of the recording.
@@ -137,11 +160,6 @@ export async function processCameraRecording(event) {
     // artist (part), while the decks of both (no part) stay the session's HQ AUDIO for the edit and the clips
     const part = isAudio && cam.forArtist ? String(cam.forArtist).toUpperCase().trim().slice(0, 60) : '';
     const tagOf = (...a) => { const t = tag(...a); if (!part) return t; const o = JSON.parse(t); o.part = part; return JSON.stringify(o); };
-    const recording = cams.filter(c => c.streamId && c.kind !== 'audio');
-    // The main camera (chosen in Camera Control, else CAM 01) records the 4K long form ("MASTER")
-    const mainCam = recording.find(c => c.main) || recording[0];
-    const camLabel = isAudio ? 'AUDIO' : mainCam?.streamId === streamId ? 'MASTER' : camName.replace(/\s*\/\/\s*/g, ' - ').replace(/[^A-Z0-9 \-]/g, '').trim().slice(0, 30) || 'CAMERA';
-    const multi = !isAudio && recording.length >= 2;
     const startMs = Number(asset.created_at) * 1000;
     // The moment the first frame came in (Mux's recording times), more exact than when the asset was made
     const filmedMs = Date.parse(asset.recording_times?.[0]?.started_at || '') || startMs;
@@ -184,6 +202,15 @@ export async function processCameraRecording(event) {
     const fallbackArtist = String(cfg?.name || 'Untitled set').replace(/\s+TEAM$/i, '');
     const sets = calSets.length ? calSets : buildSets(cam.artist || '', markers, startMs, duration)
       .map(s => ({ ...s, artist: (s.artist || fallbackArtist).toUpperCase().trim() }));
+
+    // Only the cameras and decks of this session (this room) count: each room has its own main camera, and a
+    // room filmed by one camera gets its clips straight away even when another room has several
+    const peers = sessionPeers(cams, cam, calSets.length > 0);
+    const recording = peers.filter(c => c.streamId && c.kind !== 'audio');
+    // The main camera (chosen in Camera Control, else the session's first) records the 4K long form ("MASTER")
+    const mainCam = recording.find(c => c.main) || recording[0];
+    const camLabel = isAudio ? 'AUDIO' : mainCam?.streamId === streamId ? 'MASTER' : cameraLabel(cams, cam);
+    const multi = !isAudio && recording.length >= 2;
 
     let sessions;
     if (!calSets.length && sets.length === 1) {
@@ -230,7 +257,7 @@ export async function processCameraRecording(event) {
     // No Decks slot: the main camera's sound is the decks' (a mic or transmitter on the mixer, into the camera),
     // so a single set's recording also gives its HQ AUDIO. Sets cut by the calendar get theirs when Mux has
     // each one ready (api/mux-webhook.js).
-    if (!isAudio && camLabel === 'MASTER' && !calSets.length && sets.length === 1 && !cams.some(c => c.kind === 'audio' && c.streamId)
+    if (!isAudio && camLabel === 'MASTER' && !calSets.length && sets.length === 1 && !peers.some(c => c.kind === 'audio' && c.streamId)
         && (asset.tracks || []).some(t => t.type === 'audio')) {
       await muxReq(auth, '/video/v1/assets', { method: 'POST', body: JSON.stringify({
         input: [{ url: `mux://assets/${assetId}` }], playback_policy: playbackPolicy(), video_quality: 'basic',
@@ -267,8 +294,8 @@ export async function processCameraRecording(event) {
     // multi-camera edit (api/camera-schedule.js starts it); its clips come from the edit. With one camera,
     // each set's clip makes its own vertical clips when Mux has it ready (api/mux-webhook.js).
     // Sessions made with Create a session too, and the decks' sound: each recording that comes in counts
-    if (calSets.length) { for (const s of calSets) await notePending(redis, slug, s.artist, setDate(s), Math.max(s.to, Date.now())); }
-    else for (const s of sets) await notePending(redis, slug, s.artist, date);
+    if (calSets.length) { for (const s of calSets) await notePending(redis, slug, s.artist, setDate(s), Math.max(s.to, Date.now()), recording.length); }
+    else for (const s of sets) await notePending(redis, slug, s.artist, date, Date.now(), recording.length);
     } catch (e) {
       if (!started) { await redis.del(`camrec:${assetId}`).catch(() => {}); e.retry = true; }
       throw e;

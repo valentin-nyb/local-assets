@@ -3,7 +3,7 @@ import { redisClient } from './_redis.js';
 import { getWebSessionAuth, memberSees, platformAdmins, labelUploads } from './_venues.js';
 import { nameResolver } from './_names.js';
 import { venueAuth, startAudioOnly, listAllAssets } from './_verticals.js';
-import { UNSAVED_KEY } from './_camera-recording.js';
+import { UNSAVED_KEY, cameraLabel } from './_camera-recording.js';
 import { moveThumbnails } from './_thumbnails.js';
 import { thumbsChangedNow } from './_asset-cache.js';
 
@@ -82,7 +82,8 @@ export default async function handler(req, res) {
       const pick = mine.find(a => a.id === id);
       if (!pick) return res.status(404).json({ error: 'That camera isn\u2019t in this session' });
       const cams = await withRedis(r => r.get(`cameras:${slug}`)).then(v => { try { return JSON.parse(v || '[]'); } catch { return []; } });
-      const nameOf = a => (cams.find(c => c.streamId && c.streamId === a.live_stream_id)?.name || 'CAMERA').toUpperCase().replace(/\s*\/\/\s*/g, ' - ').replace(/[^A-Z0-9 \-]/g, '').trim().slice(0, 30) || 'CAMERA';
+      // The camera's own label, as its recordings get it (api/_camera-recording.js); a cut set has no stream of its own
+      const nameOf = a => { const c = cams.find(x => x.streamId && x.streamId === a.live_stream_id); return c ? cameraLabel(cams, c) : String(pt(a).camera || '').toUpperCase() !== 'MASTER' && pt(a).camera || 'CAMERA'; };
       const patch = (a, camera) => fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(a.id)}`, { method: 'PATCH', headers: { Authorization: auth, 'Content-Type': 'application/json' },
         body: JSON.stringify({ passthrough: JSON.stringify({ ...pt(a), camera }) }), signal: AbortSignal.timeout(15000) }).then(r => { if (!r.ok) throw new Error('Cloud Storage ' + r.status); });
       for (const a of mine) if (a !== pick && String(pt(a).camera || 'MASTER').toUpperCase() === 'MASTER') await patch(a, nameOf(a));

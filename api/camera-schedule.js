@@ -133,7 +133,8 @@ async function editsOf(redis, slug, auth, now, changes) {
       const [artist, date] = key.split('|');
       const src = sessionSources(assets, artist, date);
       const waiting = assets.some(a => a.status === 'preparing' && String(a.passthrough || '').includes(`"artist":"${artist}"`));
-      if ((src.cams.length < expected || waiting) && now < p.end + 60 * 60e3) continue;   // more recordings still on their way
+      // The cameras of this session's room (sessions in two rooms at once don't wait for each other's cameras)
+      if ((src.cams.length < (Number(p.cams) || expected) || waiting) && now < p.end + 60 * 60e3) continue;   // more recordings still on their way
       if (src.edit?.accepted) { await redis.hDel(pendingKey(slug), key); continue; }   // confirmed by the client: left as it is
       // An edit is being made: waits for it, then makes it again with what came in meanwhile
       const jobId = await redis.get(`mc_session:${slug}:${artist}|${date}`);
