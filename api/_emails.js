@@ -138,8 +138,15 @@ export const mailFrom = (box, name = 'local / assets™') => `${name} <info@${SE
 export async function sendFromInbox(resend, { to, subject, html, text }) {
   const key = (process.env.LA_RESEND_API_KEY || process.env.RESEND_API_KEY || '').trim();
   const box = 'https://api.resend.com/inboxes/' + encodeURIComponent((process.env.LA_INBOX || 'info@' + SEND_DOMAIN).trim());
+  // Resend takes a few requests a second for the whole account: many sign-ups or invites at once got "429" and
+  // their emails were lost. A 429 means nothing was done, so it waits (as Resend asks, a little spread) and asks again.
   const call = async (path, method, body) => {
-    const r = await fetch(box + path, { method, headers: { Authorization: 'Bearer ' + key, 'User-Agent': 'local-assets', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+    let r;
+    for (let tries = 0; ; tries++) {
+      r = await fetch(box + path, { method, headers: { Authorization: 'Bearer ' + key, 'User-Agent': 'local-assets', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+      if (r.status !== 429 || tries >= 5) break;
+      await rateWait(r.headers.get('retry-after'));
+    }
     const d = r.status === 204 ? {} : await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(d.message || ('inbox answered ' + r.status)), { status: r.status });
     return d;
@@ -155,9 +162,17 @@ export async function sendFromInbox(resend, { to, subject, html, text }) {
     if (draft && !e.status) { console.error('[emails] inbox send gave no answer', to, e.message); return { error: e }; }
     if (draft) await call('/drafts/' + draft.id, 'DELETE').catch(() => {});
     console.error('[emails] inbox could not send, sending directly', to, mailError(e));
-    return resend.emails.send({ from: mailFrom(), replyTo: 'info@' + SEND_DOMAIN, to, subject, html, text }).catch(er => ({ error: er }));
+    // Sent directly, also waiting out "too many requests" (nothing was sent then, so asking again never sends twice)
+    for (let tries = 0; ; tries++) {
+      const out = await resend.emails.send({ from: mailFrom(), replyTo: 'info@' + SEND_DOMAIN, to, subject, html, text }).catch(er => ({ error: er }));
+      const limited = out?.error && (out.error.statusCode === 429 || /rate_limit|too many requests/i.test(out.error.name + ' ' + out.error.message));
+      if (!limited || tries >= 5) return out;
+      await rateWait();
+    }
   }
 }
+// Waits as Resend asks (retry-after, in seconds), capped at 3 s, plus up to 1 s at random so a burst spreads out
+const rateWait = after => new Promise(ok => setTimeout(ok, Math.min(3000, (Number(after) || 0.6) * 1000) + Math.random() * 1000));
 const plainText = v => String(v).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&trade;/g, '™').replace(/&[a-z]+;|&#\d+;/g, ' ');
 
 // Welcome email after a sign-up. plan: { name, line } where line says what was paid and what's next.
