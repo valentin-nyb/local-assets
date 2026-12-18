@@ -1320,7 +1320,8 @@ document.addEventListener("DOMContentLoaded", () => {
     function paint(cams) {
         var a = place(); if (!a || !Array.isArray(cams)) return;
         var vid = cams.filter(function(c) { return c.kind !== 'audio'; });
-        var rec = vid.filter(function(c) { return c.status === 'active' && c.recording; }).length, live = vid.filter(function(c) { return c.status === 'active'; }).length;
+        // Filmed on an iPad or phone (Film here) counts as live, and as on air while it records there
+        var rec = vid.filter(function(c) { return c.here ? c.here.state === 'recording' : c.status === 'active' && c.recording; }).length, live = vid.filter(function(c) { return c.status === 'active' || !!c.here; }).length;
         var st = !vid.length ? { n: 0, state: 'nosig', label: 'No signal', count: '0 cam' }
             : { n: vid.length, state: rec ? 'live' : live ? 'on' : 'stby', label: rec ? 'On air' : live ? 'Live' : 'Standby', count: (rec || live) + '/' + vid.length + ' cam' };
         show(a, st);

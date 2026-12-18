@@ -1143,6 +1143,8 @@
                 if (data.admin) { renderAdminCameras(data.venues || []); return; }
                 _relay = data.relay || null; paintRelay(); paintDjLink();
                 _cams = data.cameras || []; _camsLoaded = true;
+                // A device's "here" is only sent while it's fresh (20 s): timed by this screen's clock from now, never the server's
+                _cams.forEach(function(c) { if (c.here) c.here.at = Date.now(); });
                 _cams.forEach(function(c) { if (c.kind === 'audio') feedDeckWave(c); });
                 var _recs = _cams.filter(function(c) { return c.manual; }).map(function(c) { return c.manual; });
                 _waveT0 = _recs.length ? Math.min.apply(null, _recs) : 0;
@@ -1158,8 +1160,8 @@
                 document.getElementById('cam-head-actions').style.display = '';
                 if (!_cams.length && !fillIntroExample.done) { fillIntroExample.done = true; fillIntroExample(); }
                 var camsOnly = _cams.filter(function(c) { return c.kind !== 'audio'; });
-                var live = camsOnly.filter(function(c) { return c.status === 'active'; }).length;
-                var rec = camsOnly.filter(function(c) { return c.status === 'active' && c.inSession; }).length;
+                var live = camsOnly.filter(isOn).length;
+                var rec = camsOnly.filter(isRec).length;
                 camCount(live, camsOnly.length, false, rec);
 
                 // Only rebuild when something changed, so playing video isn't interrupted
@@ -1202,10 +1204,11 @@
                 (x.cameras || []).forEach(function(c) { _camVenue[c.id] = x.slug; all.push(Object.assign({}, c, { _venue: x.slug, _venueName: x.name })); });
             });
             _relay = null; paintRelay(); paintDjLink();
-            _cams = all; _camsLoaded = !venues.some(function(x) { return x.error; });   // an account that couldn't be read never unlinks its cameras
+            _cams = all; _camsLoaded = !venues.some(function(x) { return x.error; });
+            _cams.forEach(function(c) { if (c.here) c.here.at = Date.now(); });   // an account that couldn't be read never unlinks its cameras
             setTimeout(renderMac); paintRecBar();
-            var live = _cams.filter(function(c) { return c.status === 'active'; }).length;
-            var rec = _cams.filter(function(c) { return c.status === 'active' && c.inSession; }).length;
+            var live = _cams.filter(isOn).length;
+            var rec = _cams.filter(isRec).length;
             camCount(live, _cams.length, venues.some(function(x) { return x.error; }), rec);
             var key = 'all' + JSON.stringify(venues.map(function(x) { return x.error || ''; }).concat(_cams.map(function(c) { return [c._venue, c.id, c.status, c.name, c.ndiName, c.ip, c.artist, c.autoClips, c.recording, hereKey(c)]; })));
             if (key === _camKey) return;
@@ -1214,14 +1217,19 @@
             if (!_cams.filter(function(c) { return c.kind !== 'audio'; }).length) grid.innerHTML = '<p class="deck-sub" style="grid-column:1/-1">No client has connected a camera yet.</p>';
             drawCameras(grid);
         }
+        // Connected: streaming, or recording on an iPad / phone itself (Record here, Film here), heard in the last 30 s
+        function hereOf(c) { return c && c.here && Date.now() - c.here.at < 30e3 ? c.here : null; }
+        function isOn(c) { return c.status === 'active' || !!hereOf(c); }
+        // Really being recorded now: on an iPad or phone, its own recording; a stream, live in a session with recording on
+        function isRec(c) { var h = hereOf(c); return h ? h.state === 'recording' : c.status === 'active' && !!c.inSession && c.recording !== false; }
         // Cameras in the grid, the decks in their own section below
         function drawCameras(grid) {
             var deck = document.getElementById('deck-grid');
             if (deck) deck.innerHTML = '';
-            var n = 0, decks = _cams.filter(function(c) { return c.kind === 'audio'; }), on = decks.filter(function(c) { return c.status === 'active'; });
+            var n = 0, decks = _cams.filter(function(c) { return c.kind === 'audio'; }), on = decks.filter(isOn);
             var st = document.getElementById('deck-state');
             if (st) {
-                var want = decks.some(function(c) { return c.status !== 'active' && camWait(c).cls !== 'standby'; });
+                var want = decks.some(function(c) { return !isOn(c) && camWait(c).cls !== 'standby'; });
                 st.className = 'deck-state' + (on.length ? ' on' : want ? ' bad' : ' wait');
                 st.textContent = !decks.length ? '' : on.length ? 'Live' + (decks.length > 1 ? ' · ' + on.length + ' of ' + decks.length : '') : want ? 'Not connected' : 'Standby';
                 st.title = on.length ? 'Sound is coming in from the mixer' : 'Start streaming from the mixer setup (see Stream setup)';
@@ -1268,18 +1276,18 @@
                     if (b) b.addEventListener('click', function() { _pickSess = g.artist.toUpperCase(); openCamForm(null, kind); _pickSess = ''; });
                     grid.appendChild(d);
                 };
-                var gd = g.cams.filter(isDeck), gOn = gd.filter(function(c) { return c.status === 'active'; }).length;
+                var gd = g.cams.filter(isDeck), gOn = gd.filter(isOn).length;
                 // Remote control's state goes with the session whose cameras it moves
                 var ptz = !_adminAll && g.cams.some(function(c) { return !c.external && (!c.kind || c.kind === 'obsbot'); });
                 // The cameras' own state, as the decks': Live green, Not connected red (something waits for them), Standby amber
-                var gc = g.cams.filter(function(c) { return !isDeck(c); }), gcOn = gc.filter(function(c) { return c.status === 'active'; }).length;
-                var gcWant = gc.some(function(c) { return c.status !== 'active' && camWait(c).cls !== 'standby'; });
+                var gc = g.cams.filter(function(c) { return !isDeck(c); }), gcOn = gc.filter(isOn).length;
+                var gcWant = gc.some(function(c) { return !isOn(c) && camWait(c).cls !== 'standby'; });
                 var camState = '<span class="cam-relay" data-on="' + (gcOn ? '1' : gcWant ? 'bad' : 'wait') + '"><span class="cam-relay-dot"></span>' + (gcOn ? 'Live' + (gc.length > 1 ? ' · ' + gcOn + ' of ' + gc.length : '') : gcWant ? 'Not connected' : 'Standby') + '</span>';
                 if (nc) sub('CAMERAS', nc, 'camera', camState + (ptz ? '<span class="cam-relay cam-relay-g"><span class="cam-relay-dot"></span><span class="cam-relay-t"></span></span>' : ''));
                 g.cams.filter(function(c) { return !isDeck(c); }).forEach(function(c) { grid.appendChild(card(c)); });
                 // The session's sound on its own line below its cameras, under its own heading
                 // Live: green. Not live while a session, the calendar or a™ is waiting for it: red. Otherwise standby: amber
-                var gWant = gd.some(function(c) { return c.status !== 'active' && camWait(c).cls !== 'standby'; });
+                var gWant = gd.some(function(c) { return !isOn(c) && camWait(c).cls !== 'standby'; });
                 if (gd.length) sub('DECKS AUDIO', gd.length, 'audio',
                     '<span class="cam-relay" data-on="' + (gOn ? '1' : gWant ? 'bad' : 'wait') + '"><span class="cam-relay-dot"></span>' + (gOn ? 'Live' + (gd.length > 1 ? ' · ' + gOn + ' of ' + gd.length : '') : gWant ? 'Not connected' : 'Standby') + '</span>');
                 gd.forEach(function(c) { grid.appendChild(card(c)); });
@@ -1904,14 +1912,19 @@
             card.className = 'cam-card';
             var isLive = c.status === 'active' && c.playbackId;
             // Decks or a camera on an iPad or phone (la-deckrec.js, la-camrec.js) that's there now: live on the card, recording or ready
-            var here = c.here && Date.now() - c.here.at < 30e3 ? c.here : null;
-            var pill = here ? '<span class="cam-pill on">' + (here.state === 'recording' ? 'REC · ' : 'LIVE · ') + esc((here.device || 'device').toUpperCase()) + '</span>' : isLive ? '<span class="cam-pill on">' + (c.inSession ? 'LIVE · REC' : 'LIVE · NOT REC') + '</span>'
+            var here = hereOf(c), on = !!isLive || !!here, rec = isRec(c);
+            var pill = here ? '<span class="cam-pill on">' + (here.state === 'recording' ? 'REC · ' : 'LIVE · ') + esc((here.device || 'device').toUpperCase()) + '</span>' : isLive ? '<span class="cam-pill on">' + (c.inSession && c.recording !== false ? 'LIVE · REC' : 'LIVE · NOT REC') + '</span>'
                 : c.status === 'missing' ? '<span class="cam-pill warn">STREAM MISSING</span>'
                 : '<span class="cam-pill">OFFLINE</span>';
             // Not in a session (only sessions are kept) and not being recorded by the calendar: Record now starts one
             // for this card alone (the decks on their own too), under its On stage artist, until Stop
-            var canRec = !c.external && !c.inSession && !_adminAll && c.recording !== false && c.status !== 'missing' && !(_calSched && _calSched.open && c.followCalendar !== false && !c.ended);
+            var canRec = !c.external && !c.inSession && !(here && here.state === 'recording') && !_adminAll && c.recording !== false && c.status !== 'missing' && !(_calSched && _calSched.open && c.followCalendar !== false && !c.ended);
             var recNow = '<button type="button" class="rec-now" data-act="recnow">Record now</button>';
+            // The calendar row's right side: what's really happening (recording green; in a session but nothing coming in: amber)
+            var schedSide = canRec ? recNow
+                : rec && !(_calSched && _calSched.open) ? '<span class="lbl" style="color:var(--la-ok);font-weight:700">Recording</span>'
+                : c.inSession && !(_calSched && _calSched.open) ? '<span class="lbl" style="color:var(--la-warn);font-weight:700">' + (on ? 'Not recording yet' : 'Waiting for signal') + '</span>'
+                : '<span class="lbl">' + (_calSched && _calSched.open ? 'Calendar' : 'Records then') + '</span>';
             var chips = c._venueName ?'<span class="cam-chip acct">' + esc(c._venueName) + '</span>' : '';
             if (c.model && c.kind !== 'audio') chips += '<span class="cam-chip">' + esc(c.kind === 'obsbot' || c.model === 'OBSBOT Tail 2' ? 'PTZ NDI' : c.model) + '</span>';   // a PTZ camera is named by what it is
             if (c.ndiName) chips += '<span class="cam-chip ndi" title="NDI source name">NDI · ' + esc(c.ndiName) + '</span>';
@@ -1940,9 +1953,9 @@
                     '<span style="min-width:0"><span class="lbl">ON STAGE</span><span class="val' + (_calNow || c.artist ? '' : ' empty') + '">' + esc(_calNow ? _calNow.artist : (c.artist || 'Set the artist')) + '</span></span>' +
                     '<span class="go">' + (c.kind === 'audio' ? (c.room ? 'Room · ' + esc(c.room) : c.forArtist ?'Saved as ' + esc(c.forArtist) + '\u2019s audio' : 'Saved as HQ audio') : c.room ? 'Room · ' + esc(c.room) : _calNow ? 'From calendar' : c.autoClips === false ? 'Recording only' : 'Recording + clips') + '</span></button>' +
                     deckForHtml(c) +
-                    (_calSched && c.followCalendar !== false ? '<div class="cam-sched' + (_calSched.open && isLive && !c.ended ? ' on' : '') + '"><span>' + (_calSched.open && c.ended ? esc(_calSched.currentArtist || 'This set') + ' was stopped early · nothing is recorded until the next set' : _calSched.open ? (isLive ?'Recording ' : 'Waiting for the camera · ') + esc(_calSched.currentArtist || 'this set') + ' · stops ' + fmtTime(_calSched.closesAt) : _calSched.opensAt ? 'Starts ' + fmtDay(_calSched.opensAt) + ' ' + fmtTime(_calSched.opensAt) + (_calSched.nextArtist ? ' · ' + esc(_calSched.nextArtist) : '') : 'No sets coming up in the calendar') + '</span>' + (canRec ? recNow : '<span class="lbl">' + (_calSched.open ? 'Calendar' : c.inSession ? 'Recording' : 'Records then') + '</span>') + '</div>' : '') +
+                    (_calSched && c.followCalendar !== false ? '<div class="cam-sched' + (_calSched.open && rec && !c.ended ? ' on' : '') + '"><span>' + (_calSched.open && c.ended ? esc(_calSched.currentArtist || 'This set') + ' was stopped early · nothing is recorded until the next set' : _calSched.open ? (rec ? 'Recording ' : on ? 'Live, not recording yet · ' : 'Waiting for the ' + (c.kind === 'audio' ? 'decks' : 'camera') + ' · ') + esc(_calSched.currentArtist || 'this set') + ' · stops ' + fmtTime(_calSched.closesAt) : _calSched.opensAt ? 'Starts ' + fmtDay(_calSched.opensAt) + ' ' + fmtTime(_calSched.opensAt) + (_calSched.nextArtist ? ' · ' + esc(_calSched.nextArtist) : '') : 'No sets coming up in the calendar') + '</span>' + schedSide + '</div>' : '') +
                     // No calendar row on this card: Record now gets a row of its own
-                    (canRec && !(_calSched && c.followCalendar !== false) ? '<div class="cam-sched"><span>' + (isLive ? 'Live, not recording' : 'Not recording') + '</span>' + recNow + '</div>' : '') +
+                    (canRec && !(_calSched && c.followCalendar !== false) ? '<div class="cam-sched"><span>' + (on ? 'Live, not recording' : 'Not recording') + '</span>' + recNow + '</div>' : '') +
                     (c.recording === false && c.status !== 'missing' ? '<div class="cam-recoff"><span>Recording is off for this camera</span><button type="button" data-act="rec">On</button></div>' : '') +
                     // What reaches the recording itself (api/_stream-health.js), not what's drawn here
                     (function(h) {
@@ -2148,9 +2161,9 @@
                 '<p class="ls-sub">' + (ev.venue ? '<span class="v">' + esc(ev.venue) + '</span> · ' : '') + (start ? fmtDay(start) : '') + '</p></div><span class="ls-rec">REC</span></div>' +
                 (start && end ? '<div class="ls-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div><div class="ls-times"><span>' + fmtTime(start) + '</span><span>' + (left != null ? 'Stops in ' + (left >= 60 ? Math.floor(left / 60) + ' h ' : '') + (left % 60) + ' min' : '') + '</span><span>' + fmtTime(end) + '</span></div>' : '') +
                 '<div class="ls-sec"><p class="ls-h">Recording</p>' + (slots.length ? slots.map(function(c) {
-                    var live = c.status === 'active', m = linked[c.id];
+                    var live = isOn(c), m = linked[c.id];
                     return '<div class="ls-row"><span>' + esc(c.name) + ' <small>' + (c.kind === 'audio' ? 'Decks · HQ audio' : 'Camera') + (m ? ' · this Mac' : '') + '</small></span>' +
-                        '<span class="' + (live ? 'ls-ok' : 'ls-warn') + '">' + (live ? (c.recording === false || !c.inSession ? 'Live, not recording' : 'Live · recording') : 'No signal') + '</span></div>';
+                        '<span class="' + (live ? 'ls-ok' : 'ls-warn') + '">' + (live ? (isRec(c) ? 'Live · recording' : 'Live, not recording') : 'No signal') + '</span></div>';
                 }).join('') : '<p class="ls-empty">No camera follows the calendar.</p>') + '</div>' +
                 '<div class="ls-sec"><p class="ls-h">After the set</p>' +
                 '<div class="ls-row"><span>Saved to Distribution History</span><small>' + esc(artist) + (start ? ' · ' + fmtDay(start) : '') + '</small></div>' +

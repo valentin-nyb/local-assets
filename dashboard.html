@@ -3057,10 +3057,14 @@
             // The decks (an audio stream, from OBS or the a™ app) aren't a camera: counted apart, never the picture
             var all = _health.cameras || [];
             var streams = all.filter(function(s) { return s.kind !== 'audio'; });
-            var decksLive = all.some(function(s) { return s.kind === 'audio' && s.status === 'active'; });
+            // Decks: streaming, or recorded on an iPad or phone right now (Record here)
+            var deckOn = function(s) { return s.kind === 'audio' && (s.status === 'active' || !!s.here); };
+            var decksLive = all.some(deckOn);
+            // Really recorded: on an iPad or phone, its own recording; a stream, in a session
+            var recs = function(x) { return x.here ? x.here.state === 'recording' : x.status === 'active' && x.recording !== false; };
             // Live: streaming, or filmed on an iPad or phone right now (Film here: its picture comes straight from it)
             var live = streams.filter(function(s) { return s.status === 'active' || (s.here && s.kind !== 'audio'); });
-            if (!live.length && decksLive) live = all.filter(function(s) { return s.kind === 'audio' && s.status === 'active'; });
+            if (!live.length && decksLive) live = all.filter(deckOn);
             if (camEl) {
                 camEl.textContent = _health.cameras == null ? '—' : streams.length ? live.length + '/' + streams.length + ' LIVE' : 'NONE';
                 // In colour only while a camera is live; white like the other figure otherwise
@@ -3095,9 +3099,9 @@
                 var nCam = live.filter(function(x) { return x.kind !== 'audio'; }).length;
                 sub.textContent = nCam > 1 || (nCam && decksLive)
                     ? (nCam > 1 ? nCam + ' cameras' : '1 camera') + (decksLive ? ' + decks' : '') + ' streaming'
-                    : !nCam && decksLive ? 'Decks streaming' : '';
+                    : !nCam && decksLive ? (s.here && s.status !== 'active' ? 'Decks on the ' + (s.here.device || 'device') : 'Decks streaming') : '';
                 // Live isn't recording: outside a session (a calendar set, or Create a session) nothing is kept
-                if (!live.some(function(x) { return x.recording !== false; })) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + 'Not recording';
+                if (!live.some(recs)) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + 'Not recording';
                 setHeroTitle(s.name || getVenueName());
                 l1.textContent = 'Live for';
                 var since = s.liveSince ? s.liveSince * 1000 : null;
@@ -3108,7 +3112,7 @@
                 // (the banner is drawn again every few seconds: once the picture plays, the bars stay away)
                 var pw = document.getElementById('live-feed-player-wrap');
                 setImg(''); heroBars(!(pw && pw.style.opacity === '1' && _heroLoop && _heroLoop.el && _heroLoop.el.isConnected));
-                if (s.status !== 'active' && s.here) { setImg(''); playHeroRtc(s.camId); }
+                if (s.status !== 'active' && s.here && s.kind !== 'audio') { setImg(''); playHeroRtc(s.camId); }
                 else if (s.playbackId) playHeroLive(s.playbackId); else stopHeroLoop();
                 heroLoaded();   // a camera live: its colour bars show until the picture is in
                 return;
@@ -3686,7 +3690,7 @@
                 if (cams == null) setHealthRow('cam', 'off', '—', '', 'Checking');
                 else if (!cams.length) setHealthRow('cam', 'off', 'No signal', '', 'No cameras added');   // as the camera box says
                 else {
-                    const on = cams.filter(c => c.status === 'active');
+                    const on = cams.filter(c => c.status === 'active' || !!c.here);
                     // The header's camera box (nav-component.js), from this same reading
                     if (window.LA_CAM_OSD) window.LA_CAM_OSD(cams);
                     setHealthRow('cam', on.length ? 'ok' : 'standby', on.length ? 'Live' : 'Standby', '',
