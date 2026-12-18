@@ -1992,18 +1992,8 @@
                     if (act === 'remove') removeCamera(c, b);
                     if (act === 'stage') openOnStage(c);
                     if (act === 'rec') enableRecording(c, b);
-                    if (act === 'recnow') {
-                        // Who's playing first: the recording is saved under the On stage artist
-                        if (!String(c.artist || '').trim()) { laToast('Set the artist on stage, then press Record'); openOnStage(c); return; }
-                        b.disabled = true; b.textContent = 'Starting…';
-                        camApi({ action: 'recordNow', ids: [c.id], artist: c.artist, title: c.stageTitle || '', venue: c.stageVenue || '', label: c.stageLabel || '', date: c.stageDate || '', autoClips: c.autoClips !== false })
-                            .then(function(rn) {
-                                if (window.laApp && window.laApp.mac && window.laApp.mac.kick) window.laApp.mac.kick();
-                                laToast(rn && rn.warning ? 'Recording. ' + rn.warning : 'Recording ' + c.name + '. Press Stop and save when the set ends.');
-                                _camKey = ''; loadCameras();
-                            })
-                            .catch(function(e) { b.disabled = false; b.textContent = 'Record now'; laAlert('Could not start recording: ' + e.message, { tone: 'error' }); });
-                    }
+                    // Record now: choose which cameras and decks to record, this card and its room ticked
+                    if (act === 'recnow') openSession(c);
                     if (act === 'preview') {
                         b.disabled = true; b.textContent = 'Opening…';
                         camApi({ action: 'preview', id: c.id }).then(function() { b.textContent = 'Open for 10 min'; laToast('Start streaming from the camera: the picture appears here in a few seconds'); setTimeout(function() { _camKey = ''; loadCameras(); }, 8000); })
@@ -2073,7 +2063,9 @@
 
         // ── Create a session: record the chosen camera(s) and the decks now, until Stop and save ──
         // The recordings are saved to Distribution History as one session (same artist and date).
-        function openSession() {
+        // pre: the card whose Record now was pressed — its On stage details filled in, it and its room ticked
+        function openSession(pre) {
+            pre = pre && pre.id ? pre : null;
             var slots = _cams.filter(function(c) { return !c.external; });
             if (!slots.length) { openCamForm(); return; }
             var linked = window.laApp && window.laApp.mac ? macLinked() : {};
@@ -2082,23 +2074,36 @@
             var calOpen = !!(_calSched && _calSched.open);
             var calTaken = function(c) { return calOpen && c.followCalendar !== false && !c.ended; };
             var today = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+            // From a card's Record now: that card and the cards of its room (or, with no room, its artist) ticked
+            var preRoom = pre ? String(pre.room || '').trim().toUpperCase() : '', preArtist = pre ? String(pre.artist || '').trim().toUpperCase() : '';
+            var sameAsPre = function(c) {
+                if (c.id === pre.id) return true;
+                var r = String(c.room || '').trim().toUpperCase();
+                if (preRoom || r) return r === preRoom;
+                return !!preArtist && String(c.artist || '').trim().toUpperCase() === preArtist;
+            };
+            var preArt = pre && !calOpen ? String(pre.artist || '').trim() : '';
+            var startArt = preArt || (!calOpen && _calNow ? _calNow.artist : '');
             // A new session starts empty: Choose an artist, no B2B, no name, venue or label (never the last session's),
-            // only the calendar's artist when its set is on now
-            openCamDialog('Create a session',
+            // only the calendar's artist when its set is on now (from a card: that card's On stage details)
+            openCamDialog(pre ? 'Record now' : 'Create a session',
                 '<form id="ses-form" class="cam-form">' +
-                keepPick(pickHtml('artist', 'Artist', !calOpen && _calNow ? _calNow.artist : ''), !calOpen && !!_calNow) + pickNewHtml('artist') + b2bHtml() +
+                keepPick(pickHtml('artist', 'Artist', startArt), !preArt && !calOpen && !!_calNow) + pickNewHtml('artist') + b2bHtml() +
                 (calOpen ? '<p class="cam-dialog-note" style="margin:0 0 4px">The calendar is recording ' + esc(_calSched.currentArtist || 'a set') + ' now: this session needs another artist and its own cameras.</p>' : '') +
-                '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Sunset set" autocomplete="off" value=""></label>' +
-                '<div class="cam-two">' + pickHtml('venue', 'Venue', '') +
-                '<label>Date<input name="date" type="date" value="' + today + '"></label></div>' + pickNewHtml('venue') +
-                pickHtml('label', 'Record label', '') + pickNewHtml('label') +
+                '<label>Session name<input name="title" maxlength="80" placeholder="e.g. Sunset set" autocomplete="off" value="' + esc(pre ? pre.stageTitle || '' : '') + '"></label>' +
+                '<div class="cam-two">' + pickHtml('venue', 'Venue', pre ? pre.stageVenue || '' : '') +
+                '<label>Date<input name="date" type="date" value="' + esc(pre && pre.stageDate || today) + '"></label></div>' + pickNewHtml('venue') +
+                pickHtml('label', 'Record label', pre ? pre.stageLabel || '' : '') + pickNewHtml('label') +
                 '<div class="ses-slots"><span class="bk-wm-label" style="font-size:12px;color:var(--la-sub)">Record</span>' + slots.map(function(c) {
                     // Recording the calendar set now: taken (another session needs its own cameras and decks)
                     var taken = calTaken(c);
-                    var on = !taken && (anyLinked ? !!linked[c.id] : true);
-                    return '<label class="cam-check"' + (taken ? ' style="opacity:.5"' : '') + '><input type="checkbox" name="slot" value="' + esc(c.id) + '"' + (on ? ' checked' : '') + (taken ? ' disabled' : '') + '><span>' + esc(c.name) + '<small>' + (taken ? 'Recording the calendar set (' + esc(_calSched.currentArtist || 'this set') + ')' : slotKind(c) + (linked[c.id] ? ' · from this Mac' : '')) + '</small></span></label>';
+                    // From a card: one already recording isn't offered (it's in its own session)
+                    var busy = !taken && !!pre && !!c.inSession;
+                    var on = !taken && !busy && (pre ? sameAsPre(c) : anyLinked ? !!linked[c.id] : true);
+                    var off = taken || busy;
+                    return '<label class="cam-check"' + (off ? ' style="opacity:.5"' : '') + '><input type="checkbox" name="slot" value="' + esc(c.id) + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + '><span>' + esc(c.name) + '<small>' + (taken ? 'Recording the calendar set (' + esc(_calSched.currentArtist || 'this set') + ')' : busy ? 'Recording now' : slotKind(c) + (c.room ? ' · ' + esc(c.room) : '') + (linked[c.id] ? ' · from this Mac' : '')) + '</small></span></label>';
                 }).join('') + '</div>' +
-                '<label class="cam-check"><input type="checkbox" name="autoClips"' + (first.autoClips === false ? '' : ' checked') + '><span>Make vertical clips automatically<small>Once the recording is saved.</small></span></label>' +
+                '<label class="cam-check"><input type="checkbox" name="autoClips"' + ((pre || first).autoClips === false ? '' : ' checked') + '><span>Make vertical clips automatically<small>Once the recording is saved.</small></span></label>' +
                 '<p class="cam-dialog-note" style="margin:0">' + (anyLinked ? 'a™ starts sending from this Mac straight away.' : 'Start streaming from each camera and the mixer, then press Stop and save when the set ends.') + '</p>' +
                 '<p id="ses-error" class="cam-form-error"></p>' +
                 '<div class="cam-form-actions"><button type="button" class="cam-btn ghost" onclick="closeCamDialog()">Cancel</button>' +
@@ -2106,7 +2111,7 @@
                 '</form>');
             var form = document.getElementById('ses-form');
             setupPicks(form);
-            setupB2B(form, !calOpen && _calNow ? _calNow.artist : '');
+            setupB2B(form, startArt);
             form.addEventListener('submit', async function(e) {
                 e.preventDefault();
                 var ids = Array.from(form.querySelectorAll('[name=slot]:checked')).map(function(x) { return x.value; });
