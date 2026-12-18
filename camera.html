@@ -44,8 +44,8 @@
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=124"></script>
-    <script src="la-deckrec.js?v=14"></script>
-    <script src="la-camrec.js?v=8"></script>
+    <script src="la-deckrec.js?v=15"></script>
+    <script src="la-camrec.js?v=9"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -771,6 +771,10 @@
         .cam-sched { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:8px 12px 12px; padding:9px 12px; border-radius:10px; background:var(--la-chip); font:700 10px/1.3 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--la-sub); }
         .cam-sched .lbl { color:var(--la-dim); font-weight:500; flex-shrink:0; }
         .cam-sched.on { color:var(--la-ok); }
+        /* Record now: starts a recording of this card alone (the decks on their own too), until Stop */
+        .cam-sched .rec-now { flex-shrink:0; margin:-5px -6px -5px 0; height:28px; padding:0 12px; border:0; border-radius:8px; background:#ff3b30; color:#fff; font:700 10px/1 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
+        .cam-sched .rec-now:hover { background:#ff554b; }
+        .cam-sched .rec-now:disabled { opacity:.6; cursor:default; }
         .cam-preview { flex-shrink:0; height:26px; padding:0 12px; border-radius:999px; border:1px solid color-mix(in srgb, var(--la-text) 26%, transparent); background:transparent; color:var(--la-text); font:500 11px 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing:0; text-transform:none; cursor:pointer; }
         .cam-preview:hover:not(:disabled) { background:var(--la-text); color:var(--la-bg); }
         .cam-check { display:flex !important; flex-direction:row !important; align-items:flex-start; gap:10px; cursor:pointer; }
@@ -1901,10 +1905,14 @@
             var isLive = c.status === 'active' && c.playbackId;
             // Decks or a camera on an iPad or phone (la-deckrec.js, la-camrec.js) that's there now: live on the card, recording or ready
             var here = c.here && Date.now() - c.here.at < 30e3 ? c.here : null;
-            var pill = here ? '<span class="cam-pill on">' + (here.state === 'recording' ? 'REC · ' : 'LIVE · ') + esc((here.device || 'device').toUpperCase()) + '</span>' : isLive ? '<span class="cam-pill on">' + (c.inSession ? 'LIVE · REC' : 'LIVE') + '</span>'
+            var pill = here ? '<span class="cam-pill on">' + (here.state === 'recording' ? 'REC · ' : 'LIVE · ') + esc((here.device || 'device').toUpperCase()) + '</span>' : isLive ? '<span class="cam-pill on">' + (c.inSession ? 'LIVE · REC' : 'LIVE · NOT REC') + '</span>'
                 : c.status === 'missing' ? '<span class="cam-pill warn">STREAM MISSING</span>'
                 : '<span class="cam-pill">OFFLINE</span>';
-            var chips = c._venueName ? '<span class="cam-chip acct">' + esc(c._venueName) + '</span>' : '';
+            // Not in a session (only sessions are kept) and not being recorded by the calendar: Record now starts one
+            // for this card alone (the decks on their own too), under its On stage artist, until Stop
+            var canRec = !c.external && !c.inSession && !_adminAll && c.recording !== false && c.status !== 'missing' && !(_calSched && _calSched.open && c.followCalendar !== false && !c.ended);
+            var recNow = '<button type="button" class="rec-now" data-act="recnow">Record now</button>';
+            var chips = c._venueName ?'<span class="cam-chip acct">' + esc(c._venueName) + '</span>' : '';
             if (c.model && c.kind !== 'audio') chips += '<span class="cam-chip">' + esc(c.kind === 'obsbot' || c.model === 'OBSBOT Tail 2' ? 'PTZ NDI' : c.model) + '</span>';   // a PTZ camera is named by what it is
             if (c.ndiName) chips += '<span class="cam-chip ndi" title="NDI source name">NDI · ' + esc(c.ndiName) + '</span>';
             if (here && here.input) chips += '<span class="cam-chip ndi" title="The ' + (c.kind === 'audio' ? 'decks input' : 'camera') + ' on the ' + esc(here.device || 'device') + '">' + esc(here.device || '') + ' · ' + esc(here.input) + '</span>';
@@ -1932,7 +1940,9 @@
                     '<span style="min-width:0"><span class="lbl">ON STAGE</span><span class="val' + (_calNow || c.artist ? '' : ' empty') + '">' + esc(_calNow ? _calNow.artist : (c.artist || 'Set the artist')) + '</span></span>' +
                     '<span class="go">' + (c.kind === 'audio' ? (c.room ? 'Room · ' + esc(c.room) : c.forArtist ?'Saved as ' + esc(c.forArtist) + '\u2019s audio' : 'Saved as HQ audio') : c.room ? 'Room · ' + esc(c.room) : _calNow ? 'From calendar' : c.autoClips === false ? 'Recording only' : 'Recording + clips') + '</span></button>' +
                     deckForHtml(c) +
-                    (_calSched && c.followCalendar !== false ? '<div class="cam-sched' + (_calSched.open && isLive && !c.ended ? ' on' : '') + '"><span>' + (_calSched.open && c.ended ? esc(_calSched.currentArtist || 'This set') + ' was stopped early · nothing is recorded until the next set' : _calSched.open ? (isLive ?'Recording ' : 'Waiting for the camera · ') + esc(_calSched.currentArtist || 'this set') + ' · stops ' + fmtTime(_calSched.closesAt) : _calSched.opensAt ? 'Starts ' + fmtDay(_calSched.opensAt) + ' ' + fmtTime(_calSched.opensAt) + (_calSched.nextArtist ? ' · ' + esc(_calSched.nextArtist) : '') : 'No sets coming up in the calendar') + '</span>' + '<span class="lbl">' + (_calSched.open ? 'Calendar' : 'Records then') + '</span>' + '</div>' : '') +
+                    (_calSched && c.followCalendar !== false ? '<div class="cam-sched' + (_calSched.open && isLive && !c.ended ? ' on' : '') + '"><span>' + (_calSched.open && c.ended ? esc(_calSched.currentArtist || 'This set') + ' was stopped early · nothing is recorded until the next set' : _calSched.open ? (isLive ?'Recording ' : 'Waiting for the camera · ') + esc(_calSched.currentArtist || 'this set') + ' · stops ' + fmtTime(_calSched.closesAt) : _calSched.opensAt ? 'Starts ' + fmtDay(_calSched.opensAt) + ' ' + fmtTime(_calSched.opensAt) + (_calSched.nextArtist ? ' · ' + esc(_calSched.nextArtist) : '') : 'No sets coming up in the calendar') + '</span>' + (canRec ? recNow : '<span class="lbl">' + (_calSched.open ? 'Calendar' : c.inSession ? 'Recording' : 'Records then') + '</span>') + '</div>' : '') +
+                    // No calendar row on this card: Record now gets a row of its own
+                    (canRec && !(_calSched && c.followCalendar !== false) ? '<div class="cam-sched"><span>' + (isLive ? 'Live, not recording' : 'Not recording') + '</span>' + recNow + '</div>' : '') +
                     (c.recording === false && c.status !== 'missing' ? '<div class="cam-recoff"><span>Recording is off for this camera</span><button type="button" data-act="rec">On</button></div>' : '') +
                     // What reaches the recording itself (api/_stream-health.js), not what's drawn here
                     (function(h) {
@@ -1982,6 +1992,18 @@
                     if (act === 'remove') removeCamera(c, b);
                     if (act === 'stage') openOnStage(c);
                     if (act === 'rec') enableRecording(c, b);
+                    if (act === 'recnow') {
+                        // Who's playing first: the recording is saved under the On stage artist
+                        if (!String(c.artist || '').trim()) { laToast('Set the artist on stage, then press Record'); openOnStage(c); return; }
+                        b.disabled = true; b.textContent = 'Starting…';
+                        camApi({ action: 'recordNow', ids: [c.id], artist: c.artist, title: c.stageTitle || '', venue: c.stageVenue || '', label: c.stageLabel || '', date: c.stageDate || '', autoClips: c.autoClips !== false })
+                            .then(function(rn) {
+                                if (window.laApp && window.laApp.mac && window.laApp.mac.kick) window.laApp.mac.kick();
+                                laToast(rn && rn.warning ? 'Recording. ' + rn.warning : 'Recording ' + c.name + '. Press Stop and save when the set ends.');
+                                _camKey = ''; loadCameras();
+                            })
+                            .catch(function(e) { b.disabled = false; b.textContent = 'Record now'; laAlert('Could not start recording: ' + e.message, { tone: 'error' }); });
+                    }
                     if (act === 'preview') {
                         b.disabled = true; b.textContent = 'Opening…';
                         camApi({ action: 'preview', id: c.id }).then(function() { b.textContent = 'Open for 10 min'; laToast('Start streaming from the camera: the picture appears here in a few seconds'); setTimeout(function() { _camKey = ''; loadCameras(); }, 8000); })

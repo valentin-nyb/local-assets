@@ -125,10 +125,26 @@
         return Promise.resolve();
     }
     // The camera's name in the session, like the venue's other cameras: the main one is MASTER
+    // As the server labels a camera's recordings (api/_camera-recording.js): MASTER for the main camera of its
+    // session's room (the one chosen, else the room's first), else its own name, never a word used for other
+    // parts of a session, and with its number (CAM 02) when another camera has the same name
     function camLabel() {
-        var s = st.slot || {}, cams = (window._camsForRec || []).filter(function(c) { return c.kind !== 'audio'; });
-        if (s.main || (cams.length <= 1)) return 'MASTER';
-        return String(s.name || 'CAMERA').toUpperCase().replace(/\s*\/\/\s*/g, ' - ').replace(/[^A-Z0-9 \-]/g, '').trim().slice(0, 30) || 'CAMERA';
+        var s = st.slot || {}, up = function(v) { return String(v || '').trim().toUpperCase(); };
+        var vids = (window._camsForRec || []).filter(function(c) { return c.kind !== 'audio'; });
+        var me = vids.find(function(c) { return c.id === s.id; }) || s, cal = !!st.cal;
+        var peers = vids.filter(function(c) {
+            if (c === me) return true;
+            if (!c.streamId) return false;
+            if (up(me.room) || up(c.room)) return up(me.room) === up(c.room);
+            return cal ? c.followCalendar !== false && me.followCalendar !== false : up(c.artist) === up(me.artist);
+        });
+        if (vids.indexOf(me) < 0) peers.push(me);
+        var main = peers.find(function(c) { return c.main; }) || peers[0];
+        if (main === me) return 'MASTER';
+        var base = function(c) { return up(c.name).replace(/\s*\/\/\s*/g, ' - ').replace(/[^A-Z0-9 \-]/g, '').trim().slice(0, 30); };
+        var b = base(me), no = 'CAM ' + String(Math.max(0, vids.indexOf(me)) + 1).padStart(2, '0');
+        if (!b || ['MASTER', 'AUDIO', 'SOCIAL', 'SOCIALRAW', 'THUMB', 'EDIT'].indexOf(b) >= 0) return no;
+        return vids.some(function(c) { return c !== me && base(c) === b; }) ? b + ' - ' + no : b;
     }
 
     // ── Up to Cloud Storage as this camera's angle of the session (in 32 MB parts, so a dropped part is resent) ──

@@ -378,7 +378,11 @@ export default async function handler(req, res) {
         cam.stageVenue = clean(body.venue, 60).replace(/[<>]/g, '');
         cam.stageDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? String(body.date) : '';
         // The room the artist plays in (a venue with several rooms), shown on the card and the session's heading
-        if (typeof body.room === 'string') { const room = cleanRoom(body.room); if (room) cam.room = room; else delete cam.room; }
+        // A session is in one room: every camera and the decks of this artist take it, not only this card
+        if (typeof body.room === 'string') {
+          const room = cleanRoom(body.room), same = c => c === cam || (artist && String(c.artist || '').toUpperCase() === artist.toUpperCase());
+          cams.filter(same).forEach(c => { if (room) c.room = room; else delete c.room; });
+        }
         await redis.set(key(slug), JSON.stringify(cams));
         if (artist.toUpperCase() !== before.toUpperCase()) {
           const mk = `cam_markers:${cam.streamId}`;

@@ -209,13 +209,48 @@
     }
 
     // ── Up to Cloud Storage as the session's HQ audio ──
+    // Over 4 GB (a set of about 6 h 12 min at 48 kHz, half that at 96 kHz) a WAV can't hold its own size: the file
+    // is then RF64, the same WAV with 64-bit sizes, so a long set never comes out cut or unreadable
     function wavHeader(frames, rate) {
-        var b = new DataView(new ArrayBuffer(44)), bytes = frames * 4;
-        var s = function(o, t) { for (var i = 0; i < t.length; i++) b.setUint8(o + i, t.charCodeAt(i)); };
-        s(0, 'RIFF'); b.setUint32(4, 36 + bytes, true); s(8, 'WAVE'); s(12, 'fmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true);
-        b.setUint16(22, 2, true); b.setUint32(24, rate, true); b.setUint32(28, rate * 4, true); b.setUint16(32, 4, true); b.setUint16(34, 16, true);
-        s(36, 'data'); b.setUint32(40, bytes, true);
+        var bytes = frames * 4, big = 36 + bytes > 0xFFFFFFFF;
+        var b = new DataView(new ArrayBuffer(big ? 80 : 44)), o = 0;
+        var s = function(t) { for (var i = 0; i < t.length; i++) b.setUint8(o++, t.charCodeAt(i)); };
+        var u16 = function(n) { b.setUint16(o, n, true); o += 2; }, u32 = function(n) { b.setUint32(o, n, true); o += 4; };
+        var u64 = function(n) { u32(n % 4294967296); u32(Math.floor(n / 4294967296)); };
+        s(big ? 'RF64' : 'RIFF'); u32(big ? 0xFFFFFFFF : 36 + bytes); s('WAVE');
+        if (big) { s('ds64'); u32(28); u64(72 + bytes); u64(bytes); u64(frames); u32(0); }
+        s('fmt '); u32(16); u16(1); u16(2); u32(rate); u32(rate * 4); u16(4); u16(16);
+        s('data'); u32(big ? 0xFFFFFFFF : bytes);
         return b.buffer;
+    }
+    // Sent in parts of 32 MB (a 6-hour set is about 4 GB), as Film here does (la-camrec.js): a dropped connection
+    // or a closed page carries on into the same link from the last part that arrived, never from 0
+    var PART = 32 * 1024 * 1024;
+    function rangeEnd(x) { var m = /bytes=0-(\d+)/.exec(x.getResponseHeader('Range') || ''); return m ? Number(m[1]) + 1 : 0; }
+    function putPart(url, file, from, total, s) {
+        var to = Math.min(from + PART, total);
+        return new Promise(function(ok, bad) {
+            var x = new XMLHttpRequest(); x.open('PUT', url);
+            x.setRequestHeader('Content-Range', 'bytes ' + from + '-' + (to - 1) + '/' + total);
+            x.upload.onprogress = function(e) { if (e.lengthComputable) { var p = Math.round((from + e.loaded) / total * 100); if (p !== s.progress) { s.progress = p; render(); } } };
+            // 308: carry on from what the storage really has (its Range), which can be less than what was sent
+            x.onload = function() {
+                if (x.status >= 200 && x.status < 300) return ok(total);
+                if (x.status === 308) { var got = rangeEnd(x); return got > from ? ok(Math.min(got, to)) : bad(new Error('the part didn’t arrive')); }
+                bad(new Error('upload failed (' + x.status + ')'));
+            };
+            x.onerror = function() { bad(new Error('the connection dropped')); };
+            x.send(file.slice(from, to));
+        });
+    }
+    function finish(url, total) {
+        return new Promise(function(ok, bad) {
+            var x = new XMLHttpRequest(); x.open('PUT', url);
+            x.setRequestHeader('Content-Range', 'bytes */' + total);
+            x.onload = function() { x.status >= 200 && x.status < 300 ? ok() : bad(new Error('upload failed (' + x.status + ')')); };
+            x.onerror = function() { bad(new Error('the connection dropped')); };
+            x.send();
+        });
     }
     function uploadAll() {
         if (st.uploading) return Promise.resolve();
@@ -227,21 +262,33 @@
     }
     function uploadOne(s) {
         if (!s.artist) { s.state = 'failed'; s.error = 'No artist for this recording'; return putSet(s).then(render); }
-        s.state = 'uploading'; s.progress = 0; render();
+        s.state = 'uploading'; s.progress = s.progress || 0; render();
         return chunksOf(s.id).then(function(chunks) {
             chunks.sort(function(a, b) { return a.at - b.at; });
             var frames = chunks.reduce(function(n, c) { return n + c.blob.size / 4; }, 0);
             if (!frames) return dropSet(s.id);
-            var file = new Blob([wavHeader(frames, s.rate)].concat(chunks.map(function(c) { return c.blob; })), { type: 'audio/wav' });
-            return laFetch('/api/get-upload-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ artist: s.artist, date: s.date, camera: 'AUDIO', at: s.startedAt }) })
-                .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { if (!r.ok || !d.url) throw new Error(d.error || 'could not start the upload (' + r.status + ')'); return d; }); })
-                .then(function(d) { return new Promise(function(ok, bad) {
-                    var x = new XMLHttpRequest(); x.open('PUT', d.url);
-                    x.upload.onprogress = function(e) { if (e.lengthComputable) { s.progress = Math.round(e.loaded / e.total * 100); render(); } };
-                    x.onload = function() { x.status >= 200 && x.status < 300 ? ok() : bad(new Error('upload failed (' + x.status + ')')); };
-                    x.onerror = function() { bad(new Error('the connection dropped')); };
-                    x.send(file);
-                }); })
+            var file = new Blob([wavHeader(frames, s.rate)].concat(chunks.map(function(c) { return c.blob; })), { type: 'audio/wav' }), total = file.size;
+            // The same file into the link it was going up to (valid a day): carries on from what arrived
+            var resume = s.upUrl && s.upSize === total && s.upAt && Date.now() - s.upAt < 20 * 3600e3 ? Promise.resolve({ url: s.upUrl, from: s.sent || 0 }) : null;
+            var fresh = function() {
+                return laFetch('/api/get-upload-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ artist: s.artist, date: s.date, camera: 'AUDIO', at: s.startedAt }) })
+                    .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { if (!r.ok || !d.url) throw new Error(d.error || 'could not start the upload (' + r.status + ')'); return d; }); })
+                    .then(function(d) { s.upUrl = d.url; s.upSize = total; s.upAt = Date.now(); s.sent = 0; return putSet(s).then(function() { return { url: d.url, from: 0 }; }); });
+            };
+            return (resume || fresh())
+                .then(function(d) {
+                    var tries = 0, first = !!resume;
+                    var go = function(from) {
+                        if (from >= total) return finish(d.url, total);
+                        return putPart(d.url, file, from, total, s).then(function(to) { first = false; tries = 0; s.sent = to; return putSet(s).then(function() { return go(to); }); }, function(e) {
+                            // The saved link no longer takes parts (expired, or already finished): a new one
+                            if (first) { first = false; return fresh().then(function(n) { d = n; return go(0); }); }
+                            if (++tries > 5) throw e;
+                            return new Promise(function(r) { setTimeout(r, 3000 * tries); }).then(function() { return go(from); });
+                        });
+                    };
+                    return go(d.from || 0);
+                })
                 .then(function() {
                     // Parts this device couldn't keep: uploaded as it is, and its copy stays here, marked
                     if (s.lossy) { s.state = 'kept'; s.error = 'Uploaded, but part of this recording couldn\u2019t be kept on this device (storage full). Its copy stays here.'; return putSet(s); }
