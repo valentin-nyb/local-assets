@@ -395,4 +395,17 @@
 
   // Every remaining alert() on the site shows the styled dialog instead of the browser's.
   window.alert = function (m) { window.laAlert(m); };
+
+  // Selecting text with the mouse and letting go outside the box: the browser calls that a click on the dark
+  // backdrop behind it, and every dialog closed. A real click outside starts and ends on the backdrop itself; one
+  // that began inside the box and ended on the full-screen layer behind it is dropped, before any page's own
+  // handler sees it. Only a fixed layer (a backdrop): a press on a button's text ending on the button still clicks.
+  var _downAt = null;
+  document.addEventListener('mousedown', function (e) { _downAt = e.target; }, true);
+  document.addEventListener('click', function (e) {
+    var from = _downAt, t = e.target; _downAt = null;
+    if (!from || !t || from === t || !t.contains || !t.contains(from)) return;
+    var fixed = false; try { fixed = getComputedStyle(t).position === 'fixed'; } catch (_) {}
+    if (fixed) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
 })();
