@@ -38,11 +38,19 @@ export async function listLiveStreams(muxAuth, { includeDisabled = false, redis 
 async function fetchLiveStreams(muxAuth) {
   // Mux now and then takes over 10 s to answer: asked once more before the page is told it failed
   const ask = ms => fetch('https://api.mux.com/video/v1/live-streams?limit=100', { headers: { Authorization: muxAuth }, signal: AbortSignal.timeout(ms) });
-  const res = await ask(10000).catch(e => {
+  let res = await ask(10000).catch(e => {
     if (!/abort|timeout|fetch failed/i.test(e.name + ' ' + e.message)) throw e;
     console.warn('[live] Cloud Storage slow listing live streams, asking again');
     return ask(15000);
   });
+  // Its gateway now and then answers 502/503/504 (or 429, too many asks) for a moment: asked twice more, a moment
+  // apart, before the page is told it failed (one such moment once reached the team as an error)
+  for (const wait of [700, 2000]) {
+    if (res.ok || !(res.status === 429 || res.status >= 500)) break;
+    console.warn('[live] Cloud Storage answered ' + res.status + ' listing live streams, asking again');
+    await new Promise(r => setTimeout(r, wait));
+    res = await ask(10000).catch(() => res);
+  }
   if (!res.ok) throw new Error('Cloud Storage live streams ' + res.status);
   const { data = [] } = await res.json();
 
