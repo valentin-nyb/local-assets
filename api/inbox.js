@@ -11,6 +11,7 @@ import { mailError } from './_emails.js';
 //   POST { action: 'discard', draft }        a draft is thrown away
 //   POST { action: 'editDraft', draft, text } a draft's words changed before sending
 //   POST { action: 'reply', thread, email, text }   a reply written here
+//   POST { action: 'compose', to, subject, text, key }   a new email written here
 //   POST { action: 'move', thread, folder }  to inbox, archive, spam or trash
 //   POST { action: 'read', thread, read }    marked read or unread
 
@@ -141,6 +142,26 @@ export default async function handler(req, res) {
       if (b.action === 'reply' && thread && id(b.email)) {
         const text = String(b.text || '').trim(); if (!text) return res.status(400).json({ error: 'Write the reply first.' });
         return res.json({ sent: (await rs('/threads/' + thread + '/emails/' + id(b.email) + '/reply', { method: 'POST', body: { text, html: toHtml(text) }, idem: b.key && id(b.key) ? 'reply-' + b.key : undefined })).id });
+      }
+      // A new email written here (not a reply): made as a draft in the inbox and sent, so it shows in Sent and
+      // the answer lands in the same conversation. Refused by Resend: the draft goes, nothing was sent.
+      if (b.action === 'compose') {
+        const to = String(b.to || '').split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+        const subject = String(b.subject || '').trim().slice(0, 200), text = String(b.text || '').trim();
+        if (!to.length) return res.status(400).json({ error: 'Who is it to?' });
+        if (to.length > 10) return res.status(400).json({ error: 'Ten addresses at most.' });
+        const bad = to.find(a => !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(a));
+        if (bad) return res.status(400).json({ error: bad + ' isn\'t an email address.' });
+        if (!subject) return res.status(400).json({ error: 'Add a subject.' });
+        if (!text) return res.status(400).json({ error: 'Write the email first.' });
+        const key = id(b.key);
+        const draft = await rs('/drafts', { method: 'POST', body: { to, subject, text, html: toHtml(text) }, idem: key ? 'compose-draft-' + key : undefined });
+        try {
+          return res.json({ sent: (await rs('/drafts/' + draft.id + '/send', { method: 'POST', idem: 'send-' + draft.id })).id });
+        } catch (e) {
+          if (e.status) await rs('/drafts/' + draft.id, { method: 'DELETE' }).catch(() => {});
+          throw e;
+        }
       }
       if (b.action === 'autoReply' && thread) return res.json({ draft: await autoReply(thread) });
       if (b.action === 'move' && thread && FOLDERS.includes(b.folder) && b.folder !== 'sent') { await rs('/threads/' + thread, { method: 'PATCH', body: { folder: b.folder } }); return res.json({ ok: true }); }

@@ -55,6 +55,12 @@
         .ib-tab[aria-selected="true"] { border-color:var(--la-accent); color:var(--la-text); }
         .ib-tab b { color:var(--la-accent); margin-left:6px; }
         .ib-tab b:empty { display:none; }   /* no count: the label stays centred */
+        .ib-new { margin-left:auto; height:34px; }
+        .ib-compose { border:1px solid var(--la-line); background:var(--la-surface); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+        .ib-compose label { font:600 9.5px/1 'JetBrains Mono', monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--la-dim); }
+        .ib-compose input, .ib-compose textarea { width:100%; border-radius:12px; border:1px solid var(--la-line); background:var(--la-input); color:var(--la-text); padding:12px 14px; font:14px/1.6 inherit; font-family:inherit; outline:none; }
+        .ib-compose textarea { min-height:200px; resize:vertical; }
+        .ib-compose input:focus, .ib-compose textarea:focus { border-color:var(--la-accent); }
         .ib-wrap { display:grid; grid-template-columns:minmax(280px, 380px) minmax(0, 1fr); gap:16px; align-items:start; }
         @media (max-width: 900px) { .ib-wrap { grid-template-columns:minmax(0, 1fr); } .ib-wrap.open .ib-list { display:none; } .ib-wrap:not(.open) .ib-view { display:none; } }
         .ib-list { border:1px solid var(--la-line); background:var(--la-surface); border-radius:16px; overflow:hidden; }
@@ -126,6 +132,7 @@
                     <button type="button" class="ib-tab" role="tab" data-f="sent" aria-selected="false">Sent</button>
                     <button type="button" class="ib-tab" role="tab" data-f="spam" aria-selected="false">Spam</button>
                     <button type="button" class="ib-tab" role="tab" data-f="trash" aria-selected="false">Trash</button>
+                    <button type="button" class="cam-btn primary ib-new" id="ib-new">New email</button>
                 </div>
                 <div class="ib-wrap" id="ib-wrap">
                     <div class="ib-list" id="ib-list"><la-spin topic="inbox" inset></la-spin></div>
@@ -206,9 +213,23 @@
         document.getElementById('ib-tabs').addEventListener('click', function(e) {
             var b = e.target.closest('.ib-tab'); if (!b) return;
             folder = b.getAttribute('data-f');
-            Array.prototype.forEach.call(this.children, function(x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+            Array.prototype.forEach.call(this.querySelectorAll('.ib-tab'), function(x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
             closeThread(); loadList();
         });
+
+        // A new email (not a reply): To, Subject and the words; sent from info@ so it shows in Sent
+        function paintCompose() {
+            openId = 'new'; wrapEl.classList.add('open'); paintList();
+            viewEl.innerHTML = '<div class="ib-bar"><h3>New email</h3><button type="button" class="cam-btn ghost ib-back" data-a="back">Back</button></div>'
+                + '<div class="ib-compose" data-key="' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '">'
+                + '<label for="ib-to">To</label><input id="ib-to" type="text" inputmode="email" autocomplete="off" placeholder="name@example.com, another@example.com">'
+                + '<label for="ib-subj">Subject</label><input id="ib-subj" type="text" maxlength="200" autocomplete="off" placeholder="e.g. Your set on Saturday">'
+                + '<label for="ib-text">Message</label><textarea id="ib-text" placeholder="Write your email"></textarea><span class="ib-err"></span>'
+                + '<div class="ib-acts"><button type="button" class="cam-btn ghost" data-a="cancel">Cancel</button><button type="button" class="cam-btn primary" data-a="compose">Send</button></div></div>';
+            if (window.innerWidth <= 900) document.getElementById('ib-scroll').scrollTop = 0;
+            document.getElementById('ib-to').focus();
+        }
+        document.getElementById('ib-new').addEventListener('click', paintCompose);
 
         function closeThread() { openId = null; wrapEl.classList.remove('open'); viewEl.innerHTML = '<div class="ib-empty">Pick a conversation to read it.</div>'; paintList(); }
 
@@ -333,7 +354,18 @@
         viewEl.addEventListener('click', function(e) {
             var b = e.target.closest('[data-a]'); if (!b) return;
             var a = b.getAttribute('data-a'), tid = openId;
-            if (a === 'back') { closeThread(); return; }
+            if (a === 'back' || a === 'cancel') { closeThread(); return; }
+            if (a === 'compose') {
+                var cb = b.closest('.ib-compose'), cerr = cb.querySelector('.ib-err'), cbtns = cb.querySelectorAll('button');
+                var to = document.getElementById('ib-to').value.trim(), subj = document.getElementById('ib-subj').value.trim(), body = document.getElementById('ib-text').value.trim();
+                cerr.textContent = !to ? 'Who is it to?' : !subj ? 'Add a subject.' : !body ? 'Write the email first.' : '';
+                if (cerr.textContent) return;
+                Array.prototype.forEach.call(cbtns, function(x) { x.disabled = true; }); b.textContent = 'Sending…';
+                post({ action: 'compose', to: to, subject: subj, text: body, key: cb.getAttribute('data-key') }).then(function() {
+                    var sent = document.querySelector('.ib-tab[data-f="sent"]'); if (sent) sent.click(); else { closeThread(); refresh(); }
+                }).catch(function(x) { Array.prototype.forEach.call(cbtns, function(y) { y.disabled = false; }); b.textContent = 'Send'; cerr.textContent = x.message; });
+                return;
+            }
             if (a === 'move') {
                 b.disabled = true;
                 post({ action: 'move', thread: tid, folder: b.getAttribute('data-f') }).then(function() { threads = threads.filter(function(x) { return x.id !== tid; }); closeThread(); loadCount(); })
