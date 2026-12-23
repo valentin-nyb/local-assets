@@ -5,7 +5,7 @@ import { calendarKey, fetchEvents, withEventArtists } from './_calendar.js';
 import { pendingKey, sweepUnsaved } from './_camera-recording.js';
 import { sessionSources, startMulticam } from './multicam.js';
 import { listAllAssets } from './_verticals.js';
-import { inSession, openSession, closeSession, isManaged, managedKey } from './_cam-sessions.js';
+import { inSession, openSession, closeSession, isManaged, managedKey, splitKey, broadcastStart, splitBroadcast } from './_cam-sessions.js';
 import { viscaFor, privateHost } from './_visca.js';
 import { cmdsKey, seenKey } from './camera-relay.js';
 import { fillWaiting } from './_mux-pool.js';
@@ -50,12 +50,26 @@ export function scheduleWindow(events, now = Date.now()) {
   return { open: !!on, current: on || null, closesAt: on ? on.end + AFTER_MS : null, opensAt: next ? next.start - BEFORE_MS : null, next: next || null };
 }
 
+// Mux ends a live broadcast after 12 hours, wherever that falls: on a long night of back-to-back sets (one
+// session, so one broadcast) it cut an artist's set in two, and the edit kept only the longer part. Once a
+// broadcast has run SPLIT_AFTER_MS, it is ended at the next set change instead (the cameras reconnect into a
+// new recording within seconds), so every set stays whole in one recording. Returns that set's start, or null.
+const SPLIT_AFTER_MS = 6 * 3600e3;
+export function splitBoundary(events, now, broadcastFrom) {
+  if (!broadcastFrom || now - broadcastFrom < SPLIT_AFTER_MS) return null;
+  // A set starting within the next minute (this runs every minute): the camera is cut exactly then. One that
+  // started in the last few minutes and wasn't cut (the run before stopped first) is cut straight away
+  const starts = events.filter(e => !e.allDay).map(e => e.start).filter(t => t > broadcastFrom && t > now - 180e3 && t - now <= 65e3).sort((a, b) => a - b);
+  return starts[0] || null;
+}
+
 // One client's cameras: opened and closed for its sessions and Camera Control, woken and put to sleep
 async function camerasOf(redis, slug, auth, cams, now, changes) {
   const url = await redis.get(calendarKey(slug));
-  let win = null;
+  let win = null, events = [];
+  const splits = [];   // cameras whose long broadcast is ended at the next set change
   if (url) {
-    try { win = scheduleWindow(await withEventArtists(redis, slug, await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3, redis, { reuseMs: CAL_REUSE_MS })), now); }
+    try { events = await withEventArtists(redis, slug, await fetchEvents(url, now - 24 * 3600e3, now + 24 * 3600e3, redis, { reuseMs: CAL_REUSE_MS })); win = scheduleWindow(events, now); }
     catch (e) { console.error('[camera-schedule] calendar', slug, e.message); return; }   // unreadable calendar: change nothing
   }
   // Someone has Camera Control open (api/cameras.js "viewing", renewed every minute)
@@ -87,6 +101,12 @@ async function camerasOf(redis, slug, auth, cams, now, changes) {
         ? (Number(await redis.get(`cam_manual:${cam.streamId}`)) || (win?.current ? win.current.start - BEFORE_MS : now)) : 0;
       if (session && !was) { await openSession(redis, auth, cam.streamId, since); changes.push(`${slug}/${cam.name}: session started${win?.current ? ' (' + win.current.artist + ')' : ''}`); }
       else if (!session && was) { await closeSession(redis, auth, cam.streamId); changes.push(`${slug}/${cam.name}: session ended`); }
+      // A calendar session running for hours: ended at the next set change, before Mux's 12 hours end it mid-set.
+      // Taken by one run only (the next minute's may start while this one waits); noted as done once it is
+      else if (session && was && follow && !manual) {
+        const at = splitBoundary(events, now, await broadcastStart(redis, cam.streamId));
+        if (at && await redis.set(`cam_split_wait:${cam.streamId}`, String(at), { NX: true, EX: 100 })) splits.push({ cam, at });
+      }
       // From now on, what this camera streams outside sessions isn't kept
       await redis.set(managedKey(cam.streamId), '1');
       // In a session: is its picture (or the decks' sound) really reaching the recording? (api/_stream-health.js)
@@ -116,6 +136,13 @@ async function camerasOf(redis, slug, auth, cams, now, changes) {
       } catch (e) { console.error('[camera-schedule] power', slug, cam.name, e.message); }
     }
   }
+  // Every camera of that set change cut at the same moment, the moment the set starts
+  for (const at of new Set(splits.map(s => s.at))) listening.push((async () => {
+    await new Promise(ok => setTimeout(ok, Math.max(0, at - Date.now())));
+    const these = splits.filter(s => s.at === at);
+    await Promise.all(these.map(async s => { await splitBroadcast(auth, s.cam.streamId); await redis.set(splitKey(s.cam.streamId), String(at), { EX: 2 * 86400 }); }));
+    changes.push(`${slug}: long broadcast ended at a set change (${these.map(s => s.cam.name).join(', ')})`);
+  })().catch(e => console.error('[camera-schedule] split', slug, e.message)));
   await Promise.all(listening);
 }
 

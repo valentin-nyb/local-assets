@@ -16,6 +16,16 @@ async function cut(auth, streamId) {
   }).catch(() => {});
 }
 
+// A long night of back-to-back sets is one session, so one broadcast: Mux ends a broadcast after 12 hours,
+// wherever that falls, often mid-set. Before then it is ended at a set change (api/camera-schedule.js), and
+// when that was done is kept here: the broadcast in progress started at the later of this and the session's start.
+export const splitKey = streamId => `cam_split:${streamId}`;
+export async function broadcastStart(redis, streamId) {
+  const [open, split] = await redis.mGet([openKey(streamId), splitKey(streamId)]);
+  return Math.max(Number(open) || 0, Number(split) || 0);
+}
+export async function splitBroadcast(auth, streamId) { await cut(auth, streamId); }
+
 export async function inSession(redis, streamId) {
   return !!(await redis.exists(openKey(streamId)));
 }

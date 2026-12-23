@@ -192,11 +192,13 @@ export async function processCameraRecording(event) {
       artist: ev.artist,
       start: Math.max(0, (ev.start - startMs) / 1000),
       end: Math.min(duration, (ev.end - startMs) / 1000),
-      from: Math.max(ev.start, startMs), to: Math.min(ev.end, endMs),
+      from: Math.max(ev.start, startMs), to: Math.min(ev.end, endMs), began: ev.start,
     })).filter(x => x.end - x.start >= MIN_RECORDING_SEC);
-    // The date set in "On stage" (no calendar), else the day it was recorded; a calendar set: the day it began
+    // The date set in "On stage" (no calendar), else the day it was recorded; a calendar set: the day it began,
+    // also for a part of it recorded after midnight in another recording (the camera dropped out, or a long night
+    // cut in two), so both parts stay one session
     const date = calSets.length ? londonDate(startMs) : cam.stageDate || londonDate(startMs);
-    const setDate = s => (s.from ? londonDate(s.from) : date);
+    const setDate = s => (s.began ? londonDate(s.began) : s.from ? londonDate(s.from) : date);
 
     // No artist set: the session goes under the account's name (an artist account's own name), never the camera's
     const fallbackArtist = String(cfg?.name || 'Untitled set').replace(/\s+TEAM$/i, '');

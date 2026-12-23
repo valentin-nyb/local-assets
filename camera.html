@@ -94,6 +94,22 @@
         @keyframes camBlink { 50% { opacity:.25; } }
         .cam-meta { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; }
         .cam-label { font-family:'JetBrains Mono',monospace; font-size:10px; text-transform:uppercase; letter-spacing:.15em; color:var(--la-text-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .cam-meta-r { display:inline-flex; align-items:center; gap:8px; flex-shrink:0; }
+        /* Open in window: one camera or decks alone in a window of its own, to share on a call or put side by side */
+        .cam-pop { display:inline-grid; place-items:center; width:26px; height:26px; padding:0; border-radius:999px; border:1px solid var(--la-line); background:none; color:var(--la-sub); cursor:pointer; flex-shrink:0; }
+        .cam-pop iconify-icon { font-size:14px; }
+        @media (hover:hover) { .cam-pop:hover { color:var(--la-text); border-color:var(--la-dim); } }
+        .mac-name { display:flex; align-items:center; gap:10px; }
+        .mac-name > span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+        /* The window it opens in (camera.html?solo=id): only that card's picture or sound, filling the window */
+        html.cam-solo, html.cam-solo body { overflow:hidden !important; background:#000 !important; }
+        html.cam-solo .cam-card { position:fixed; inset:0; z-index:9000; border:0; border-radius:0; background:#000; }
+        html.cam-solo .cam-card > :not(.cam-stage):not(.cam-meta) { display:none !important; }
+        html.cam-solo .cam-card .cam-stage { position:absolute; inset:0; aspect-ratio:auto; }
+        html.cam-solo .cam-card .cam-meta { position:absolute; left:12px; top:12px; z-index:3; padding:6px 12px; border-radius:999px; background:rgba(0,0,0,.6); gap:10px; }
+        html.cam-solo .cam-card .cam-label { color:#fff; }
+        html.cam-solo .cam-pop { display:none; }
+        .cam-solo-none { position:fixed; inset:0; z-index:9001; display:grid; place-items:center; padding:24px; background:#000; color:#a1a1aa; font:500 14px/1.5 'Helvetica Neue', Helvetica, Arial, sans-serif; text-align:center; }
         .cam-pill { font-family:'JetBrains Mono',monospace; font-size:9px; letter-spacing:.15em; padding:4px 10px; border-radius:999px; border:1px solid var(--la-line); color:var(--la-dim); flex-shrink:0; }
         .cam-pill.on { color:#fff; background:#ef4444; border-color:var(--la-bad); }
         .cam-empty { border:1px dashed var(--la-line); border-radius:16px; padding:48px 24px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:8px; }
@@ -1038,6 +1054,9 @@
         }
 
         var _camsLoaded = false, _cams = [], _camKey = '', _calNow = null, _calSched = null, _mcAllowed = false, _multiSess = false;
+        // Opened with Open in window (camera.html?solo=id): this window shows that one camera or decks, filling it
+        var _solo = ''; try { _solo = new URLSearchParams(location.search).get('solo') || ''; } catch (_) {}
+        if (_solo) document.documentElement.classList.add('cam-solo');
         // Priority shows straight away: last visit's answer first, then a quick check (not the full auto-edit list)
         try { _mcAllowed = localStorage.getItem('la_mc_allowed') === '1'; } catch (e) {}
         function applyMcAllowed(on) {
@@ -1143,6 +1162,14 @@
                 if (data.admin) { renderAdminCameras(data.venues || []); return; }
                 _relay = data.relay || null; paintRelay(); paintDjLink();
                 _cams = data.cameras || []; _camsLoaded = true;
+                // Its own window (Open in window): only that camera or decks
+                if (_solo) {
+                    _cams = _cams.filter(function(c) { return c.id === _solo; });
+                    var none = document.getElementById('cam-solo-none');
+                    if (!_cams.length && !none) { none = document.createElement('div'); none.id = 'cam-solo-none'; none.className = 'cam-solo-none'; none.textContent = 'This camera or decks isn’t on this account any more. Close this window and open it again from Camera Control.'; document.body.appendChild(none); }
+                    else if (_cams.length && none) none.remove();
+                    if (_cams.length) document.title = _cams[0].name + ' · local / assets™';
+                }
                 // A device's "here" is only sent while it's fresh (20 s): timed by this screen's clock from now, never the server's
                 _cams.forEach(function(c) { if (c.here) c.here.at = Date.now(); });
                 _cams.forEach(function(c) { if (c.kind === 'audio') feedDeckWave(c); });
@@ -1907,6 +1934,19 @@
                 } catch (_) {}
             });
         }, 1500);
+        // Open in window: this camera or decks alone in a window of its own (camera.html?solo=id), to share on a
+        // call or put side by side with others; the same device opened again comes back to its window
+        function popBtn(c) {
+            if (_adminAll || _solo) return '';
+            return '<button type="button" class="cam-pop" data-act="pop" title="Open in its own window" aria-label="Open ' + esc(c.name) + ' in its own window"><iconify-icon icon="solar:square-top-down-linear"></iconify-icon></button>';
+        }
+        function popOut(c) {
+            var deck = c.kind === 'audio', w = deck ? 640 : 960, h = deck ? 240 : 540;
+            var win = window.open('/camera.html?solo=' + encodeURIComponent(c.id), 'la-device-' + c.id, 'popup,width=' + w + ',height=' + h);
+            if (win) { try { win.focus(); } catch (_) {} }
+            else window.laAlert('Your browser blocked the new window. Allow pop-ups for this site, then try again.');
+        }
+
         function cameraCard(c, i) {
             var card = document.createElement('div');
             card.className = 'cam-card';
@@ -1945,7 +1985,7 @@
             }
             card.innerHTML =
                 '<div class="cam-stage"></div>' +
-                '<div class="cam-meta"><span class="cam-label">' + (c.kind === 'audio' ? '' : 'CAM ' + String(i + 1).padStart(2, '0') + ' // ') + esc(c.name) + '</span>' + pill + '</div>' +
+                '<div class="cam-meta"><span class="cam-label">' + (c.kind === 'audio' ? '' : 'CAM ' + String(i + 1).padStart(2, '0') + ' // ') + esc(c.name) + '</span><span class="cam-meta-r">' + pill + popBtn(c) + '</span></div>' +
                 (chips ? '<div class="cam-chips">' + chips + '</div>' : '') +
                 (c.external ? '' :
                     '<button type="button" class="cam-onstage" data-act="stage">' +
@@ -2007,6 +2047,7 @@
                     if (act === 'rec') enableRecording(c, b);
                     // Record now: choose which cameras and decks to record, this card and its room ticked
                     if (act === 'recnow') openSession(c);
+                    if (act === 'pop') popOut(c);
                     if (act === 'preview') {
                         b.disabled = true; b.textContent = 'Opening…';
                         camApi({ action: 'preview', id: c.id }).then(function() { b.textContent = 'Open for 10 min'; laToast('Start streaming from the camera: the picture appears here in a few seconds'); setTimeout(function() { _camKey = ''; loadCameras(); }, 8000); })
@@ -2526,7 +2567,7 @@
                 var away = !l && c.here && Date.now() - c.here.at < 30e3 ? c.here : null;
                 var awayText = away ? 'On the ' + (away.device || 'device') + (away.input ? ' \u00b7 ' + away.input : '') : '';
                 return '<div class="mac-row' + (deck ? ' deck' : '') + '" data-slot="' + esc(c.id) + '" data-kind="' + (deck ? 'audio' : 'camera') + '" data-name="' + esc(c.name) + '">' +
-                    '<div class="mac-name">' + esc(c.name) + '<small>' + slotKind(c) + '</small></div>' +
+                    '<div class="mac-name"><span>' + esc(c.name) + '<small>' + slotKind(c) + '</small></span>' + popBtn(c).replace('data-act="pop"', 'data-pop="' + esc(c.id) + '"') + '</div>' +
                     '<label>Session · artist<select data-sess>' + macSessOptions(c) + '</select></label>' +
                     (deck
                         ? '<label>Mixer or audio input<select data-mac="audio">' + macOptions(d.audio, cur.audio, away ? awayText : 'Not from this Mac') + '</select>' +
@@ -2691,6 +2732,11 @@
                 var sender = setInterval(send, 3000);
             } catch (_) {}
         }
+        // Open in window from a This Mac row (or another Mac's): the same as from the device's card
+        document.addEventListener('click', function(e) {
+            var b = e.target.closest && e.target.closest('[data-pop]'); if (!b) return;
+            var c = _cams.find(function(x) { return x.id === b.getAttribute('data-pop'); }); if (c) popOut(c);
+        });
         document.getElementById('mac-rows').addEventListener('change', async function(e) {
             var row = e.target.closest('.mac-row');
             if (!row) return;
@@ -2826,7 +2872,7 @@
                         var chip = !m.online ? (l ? '<span class="mac-chip off">Linked · Mac offline</span>' : '<span class="mac-chip off">Not linked</span>')
                             : pend ? '<span class="mac-chip">Sending to the Mac…</span>' : macChip(l);
                         return '<div class="mac-row' + (deck ? ' deck' : '') + '" data-slot="' + esc(c.id) + '" data-kind="' + (deck ? 'audio' : 'camera') + '">' +
-                            '<div class="mac-name">' + esc(c.name) + '<small>' + slotKind(c) + '</small></div>' +
+                            '<div class="mac-name"><span>' + esc(c.name) + '<small>' + slotKind(c) + '</small></span>' + popBtn(c).replace('data-act="pop"', 'data-pop="' + esc(c.id) + '"') + '</div>' +
                             (deck
                                 ? '<label>Mixer or audio input<select data-mac="audio">' + macOptions(d.audio, cur.audio, 'Not from this Mac') + '</select></label>'
                                 : '<label>Camera<select data-mac="video">' + macOptions(d.video, cur.video, 'Not from this Mac') + '</select></label>' +
