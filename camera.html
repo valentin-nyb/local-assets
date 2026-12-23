@@ -1936,8 +1936,13 @@
         }, 1500);
         // Open in window: this camera or decks alone in a window of its own (camera.html?solo=id), to share on a
         // call or put side by side with others; the same device opened again comes back to its window
+        // On the website only: not in the a™ apps (Mac: Electron; iPhone and iPad: Capacitor), where it isn't a browser window
+        function inApp() {
+            return !!(window.laApp && window.laApp.mac) || /Electron/.test(navigator.userAgent || '')
+                || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+        }
         function popBtn(c) {
-            if (_adminAll || _solo) return '';
+            if (_adminAll || _solo || inApp()) return '';
             return '<button type="button" class="cam-pop" data-act="pop" title="Open in its own window" aria-label="Open ' + esc(c.name) + ' in its own window"><iconify-icon icon="solar:square-top-down-linear"></iconify-icon></button>';
         }
         function popOut(c) {
