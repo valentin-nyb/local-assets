@@ -17,7 +17,7 @@
     var GUIDE = [
         ['In', 'The mixer’s booth out, by RCA (red to R, white to L)'],
         ['Out', 'USB to an iPad, iPhone or Mac (on an iPad, through a USB hub)'],
-        ['Pick', 'a™ audio interface, in Calendar → Decks audio'],
+        ['Pick', 'USB Audio CODEC, in Calendar → Decks audio'],
         ['Level', 'Booth level peaking around −6 dB, never in the red'],
         ['Power', 'None needed: the USB powers it']
     ];
