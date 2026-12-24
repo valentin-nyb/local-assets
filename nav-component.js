@@ -333,11 +333,6 @@ document.addEventListener("DOMContentLoaded", () => {
         var _accToken = function() { try { return JSON.parse(localStorage.getItem('la_admin') || '{}').webToken || ''; } catch (_) { return ''; } };
         // Your own colour: a HEX code (#RRGGBB), with black or white text on it, whichever reads better
         var isHex = function(a) { return /^#[0-9a-f]{6}$/i.test(a || ''); };
-        // Words on the accent: black or white, whichever reads; an orange always takes white
-        var inkOf = function(h) { var n = parseInt(h.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
-            var mx = Math.max(r, g, b), mn = Math.min(r, g, b), hue = mx === mn ? -1 : mx === r ? (60 * ((g - b) / (mx - mn)) + 360) % 360 : -1;
-            if (hue >= 15 && hue <= 45 && mx - mn > 90) return '#ffffff';
-            return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#000000' : '#ffffff'; };
         // Light theme: a colour too pale to read on white (neon, yellow, pastel) is darkened, same hue, until it does (3:1)
         var onWhite = function(h) {
             var rgb = [1, 3, 5].map(function(i) { return parseInt(h.substr(i, 2), 16); });
@@ -349,7 +344,7 @@ document.addEventListener("DOMContentLoaded", () => {
             a = a || '';
             var root = document.documentElement;
             if (a) root.setAttribute('data-accent', a); else root.removeAttribute('data-accent');
-            if (isHex(a)) { var shown = root.classList.contains('dark') ? a : onWhite(a); root.style.setProperty('--la-accent', shown); root.style.setProperty('--la-accent-ink', inkOf(shown)); }
+            if (isHex(a)) { var shown = root.classList.contains('dark') ? a : onWhite(a); root.style.setProperty('--la-accent', shown); root.style.setProperty('--la-accent-ink', root.classList.contains('dark') ? '#000000' : '#ffffff'); }
             else { root.style.removeProperty('--la-accent'); root.style.removeProperty('--la-accent-ink'); }
             document.querySelectorAll('.la-accent-dots button[data-accent]').forEach(function(b) { b.setAttribute('aria-checked', b.getAttribute('data-accent') === laAccentDot(a) ? 'true' : 'false'); });
             document.querySelectorAll('.la-accent-dots button[data-accent-own]').forEach(function(b) { b.setAttribute('aria-checked', isHex(a) ? 'true' : 'false'); if (isHex(a)) b.style.setProperty('--dot', a); });

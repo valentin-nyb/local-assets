@@ -14,7 +14,7 @@
         ['More', '£' + PRICE + ' each']
     ];
     var css = '' +
-        ':root{--atm-text:#fafafa;--atm-sub:#a1a1aa;--atm-line:#27272a;--atm-bg:#0a0a0a;--atm-accent:#39FF14}html:not(.dark){--atm-text:#09090b;--atm-sub:#52525b;--atm-line:#e4e4e7;--atm-bg:#fff;--atm-accent:#FF7A00}' +
+        ':root{--atm-text:#fafafa;--atm-sub:#a1a1aa;--atm-line:#27272a;--atm-bg:#0a0a0a;--atm-accent:#39FF14;--atm-on:#000}html:not(.dark){--atm-on:#fff;--atm-text:#09090b;--atm-sub:#52525b;--atm-line:#e4e4e7;--atm-bg:#fff;--atm-accent:#FF7A00}' +
         '.atm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center;color:var(--la-text,var(--atm-text))}' +
         '@media (max-width:760px){.atm{grid-template-columns:1fr;gap:20px}}' +
         '.atm-scene{position:relative;height:320px;perspective:900px;display:flex;align-items:center;justify-content:center;border:1px solid var(--la-line,var(--atm-line));border-radius:16px;background:radial-gradient(ellipse at 50% 70%,color-mix(in srgb,var(--la-accent,var(--atm-accent)) 10%,transparent),transparent 65%);overflow:hidden}' +
@@ -46,6 +46,7 @@
         '.atm-shadow{position:absolute;left:50%;bottom:44px;width:240px;height:30px;margin-left:-120px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);filter:blur(4px)}' +
         '.atm-k{font:500 10px/1 "JetBrains Mono",monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--la-accent,var(--atm-accent));margin:0}' +
         '.atm-t{font:800 26px/1.1 "Helvetica Neue",Helvetica,Arial,sans-serif;text-transform:none;margin:8px 0 8px}' +
+        '.atm-a{display:inline-block;width:.78em;height:.87em;vertical-align:-.08em;background:currentColor;-webkit-mask:url(/logos/a-white-large.png) center/contain no-repeat;mask:url(/logos/a-white-large.png) center/contain no-repeat}.atm-sup{font-size:.45em;vertical-align:1.1em;margin-left:1px}' +
         '.atm-p{color:var(--la-sub,var(--atm-sub));font-size:14px;line-height:1.55;margin:0 0 16px}' +
         '.atm-dl{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:0 0 20px;font-size:14px}' +
         '.atm-dl dt{font:500 10px/1.9 "JetBrains Mono",monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--la-sub,var(--atm-sub))}' +
@@ -54,7 +55,7 @@
         '.atm-qty{display:inline-flex;align-items:center;border:1px solid var(--la-line,var(--atm-line));border-radius:10px;height:40px}' +
         '.atm-qty button{all:unset;cursor:pointer;width:36px;height:40px;display:inline-flex;align-items:center;justify-content:center;font-size:18px}' +
         '.atm-qty span{min-width:24px;text-align:center;font-weight:600}' +
-        '.atm-go{display:inline-flex;align-items:center;height:40px;padding:0 18px;border-radius:10px;background:var(--la-accent,var(--atm-accent));color:#fff;font-weight:600;font-size:14px;text-decoration:none}' +
+        '.atm-go{display:inline-flex;align-items:center;height:40px;padding:0 18px;border-radius:10px;background:var(--la-accent,var(--atm-accent));color:var(--atm-on);font-weight:600;font-size:14px;text-decoration:none}' +
         '.atm-note{width:100%;margin:4px 0 0;font-size:12px;color:var(--la-sub,var(--atm-sub))}' +
         '.atm-wrap{position:fixed;inset:0;z-index:9500;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.7);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}' +
         '.atm-wrap.open{display:flex}' +
@@ -89,7 +90,7 @@
             '</div>' +
             '<div>' +
                 '<p class="atm-k">Made by local / assets™</p>' +
-                '<h3 class="atm-t">a™ audio interface</h3>' +
+                '<h3 class="atm-t"><span class="atm-a" role="img" aria-label="a"></span><sup class="atm-sup">™</sup> audio interface</h3>' +
                 '<p class="atm-p">The mixer’s sound, straight into local / assets™. Plug the booth out into the a™ and the a™ into an iPad, iPhone or Mac: every set’s decks are recorded as its HQ audio, and its clips and long form get the real mix.</p>' +
                 '<dl class="atm-dl">' + dl + '</dl>' +
                 '<div class="atm-buy"><div class="atm-qty"><button type="button" aria-label="Fewer" data-atm-q="-1">−</button><span data-atm-n>1</span><button type="button" aria-label="More" data-atm-q="1">+</button></div>' +
@@ -111,36 +112,31 @@
     // a™ logo and local-assets.com pressed into the plate, four feet, two screws, the four RCA sockets (white, red) on
     // the long side and the cable's ribbed sleeve at one end. It turns by itself and can be dragged. If WebGL or the
     // library can't load, the CSS box above stays.
-    var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-    function plateCanvas(logo, bump) {
-        // The plate seen from above: x = the long side (canvas right = the end away from the cable), canvas top = the side away from the sockets
-        var W = 1400, H = 980, c = document.createElement('canvas'); c.width = W; c.height = H;
-        var g = c.getContext('2d'), mark = bump ? '#000' : 'rgba(150,38,0,.6)';
-        g.fillStyle = bump ? '#fff' : 'rgba(0,0,0,0)'; g.fillRect(0, 0, W, H);
-        // Feet: recessed circles with the print's rings
-        [[150, 150], [W - 150, 150], [150, H - 150], [W - 150, H - 150]].forEach(function(p) {
-            for (var r = 82; r > 0; r -= 7) { g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fillStyle = bump ? (r % 14 ? '#333' : '#555') : (r % 14 ? 'rgba(160,40,0,.45)' : 'rgba(160,40,0,.32)'); g.fill(); }
-        });
-        // local-assets.com along the side away from the sockets
-        g.save(); g.translate(W / 2 + 20, 250); g.rotate(Math.PI); g.fillStyle = mark; g.font = '500 84px "Helvetica Neue", Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('local-assets.com', 0, 0); g.restore();
-        // The a™ logo, upright toward the far end
-        if (logo) {
-            var lw = 300, lh = lw * logo.height / logo.width, o = document.createElement('canvas'); o.width = lw; o.height = lh;
-            var og = o.getContext('2d'); og.drawImage(logo, 0, 0, lw, lh); og.globalCompositeOperation = 'source-in'; og.fillStyle = mark; og.fillRect(0, 0, lw, lh);
-            g.save(); g.translate(W / 2 + 40, H / 2 + 120); g.rotate(Math.PI / 2); g.drawImage(o, -lw / 2, -lh / 2); g.restore();
-            g.save(); g.translate(W / 2 + 230, H / 2 + 330); g.rotate(Math.PI / 2); g.fillStyle = mark; g.font = '700 48px Helvetica, Arial, sans-serif'; g.fillText('™', 0, 0); g.restore();
-        }
-        return c;
-    }
+    var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js', MODEL_URL = '/models/atm-case.dat?v=2';
     function upgrade(scene) {
         if (!scene || scene.dataset.gl) return; scene.dataset.gl = '1';
         try { var t = document.createElement('canvas'); if (!(t.getContext('webgl2') || t.getContext('webgl'))) return; } catch (e) { return; }
-        var logo = new Image(); logo.src = '/logos/a-white-large.png';
-        var logoReady = new Promise(function(ok) { logo.onload = function() { ok(logo); }; logo.onerror = function() { ok(null); }; });
-        Promise.all([import(THREE_URL), logoReady]).then(function(r) { build(scene, r[0], r[1]); }).catch(function() {});
+        if (!window.DecompressionStream || !window.fetch) return;
+        // The case itself: the tray and lid from the CAD (uca222-shell), packed by scripts/atm-case-model.mjs
+        var model = fetch(MODEL_URL).then(function(r) { if (!r.ok) throw 0; return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); });
+        Promise.all([import(THREE_URL), model]).then(function(r) { build(scene, r[0], r[1]); }).catch(function() {});
     }
-    function build(scene, THREE, logo) {
-        var L = 100, D = 70, Hh = 13, GAP = 0.7, R = 4;   // mm: length, depth, each half's height, the seam, corner radius
+    // The packed model: 'ATM1', part count, then per part its vertex and index counts, int16 positions (1/500 mm, centred),
+    // int8 normals and uint32 indices
+    function parts(THREE, buf) {
+        var dv = new DataView(buf), n = dv.getUint32(4, true), o = 8, out = [];
+        for (var k = 0; k < n; k++) {
+            var nv = dv.getUint32(o, true), ni = dv.getUint32(o + 4, true); o += 8;
+            var p16 = new Int16Array(buf, o, nv * 3); o += nv * 6;
+            var nor = new Int8Array(buf, o, nv * 3); o += nv * 3; o += (4 - (nv * 9) % 4) % 4;
+            var idx = new Uint32Array(buf, o, ni); o += ni * 4;
+            var pos = new Float32Array(nv * 3); for (var i = 0; i < pos.length; i++) pos[i] = p16[i] / 500;
+            var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+            out.push(g);
+        }
+        return out;
+    }
+    function build(scene, THREE, buf) {
         var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
@@ -157,54 +153,51 @@
         world.environment = pm.fromScene(room, 0.03).texture;
         var cam = new THREE.PerspectiveCamera(26, 1, 1, 2000); cam.position.set(140, 128, 186); cam.lookAt(0, 8, 0);
         var sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(-40, 150, 110); sun.castShadow = true;
-        sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 400 }); sun.shadow.radius = 6;
-        world.add(sun, new THREE.AmbientLight(0xffffff, 0.15));
+        sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 400 }); sun.shadow.radius = 6; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.4;
+        world.add(sun, new THREE.HemisphereLight(0xffffff, 0x553322, 0.9));
         var ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.ShadowMaterial({ opacity: 0.45 }));
         ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true; world.add(ground);
         var dev = new THREE.Group(); world.add(dev);
-        // The case: two rounded halves (PLA, satin orange) with a dark seam between
+        // The CAD's own frame (mm): x from the cable end, y from the front to the RCA side, z up; centred on the case. Shown
+        // turned over, as in the render: the a™ and local-assets.com pressed into the bottom face up, the sockets toward you
+        var C = [44, 30.2, 11.5], cad = new THREE.Group(), K = 1.13;
+        cad.rotation.x = Math.PI / 2; cad.scale.setScalar(K); cad.position.y = 11.5 * K; dev.add(cad);
+        function at(m, x, y, z) { m.position.set(x - C[0], y - C[1], z - C[2]); cad.add(m); return m; }
         var pla = new THREE.MeshStandardMaterial({ color: 0xff5a0c, roughness: 0.62, metalness: 0 });
-        function half(y) {
-            var s = new THREE.Shape(), w = L / 2 - 1, d = D / 2 - 1, r = R;
-            s.moveTo(-w + r, -d); s.lineTo(w - r, -d); s.quadraticCurveTo(w, -d, w, -d + r); s.lineTo(w, d - r); s.quadraticCurveTo(w, d, w - r, d);
-            s.lineTo(-w + r, d); s.quadraticCurveTo(-w, d, -w, d - r); s.lineTo(-w, -d + r); s.quadraticCurveTo(-w, -d, -w + r, -d);
-            var g = new THREE.ExtrudeGeometry(s, { depth: Hh - 2, bevelEnabled: true, bevelThickness: 1, bevelSize: 1, bevelSegments: 5, curveSegments: 16 });
-            g.rotateX(-Math.PI / 2); g.translate(0, y + 1, 0);
-            var m = new THREE.Mesh(g, pla); m.castShadow = true; m.receiveShadow = true; dev.add(m);
-        }
-        half(0); half(Hh + GAP);
-        var seam = new THREE.Mesh(new THREE.BoxGeometry(L - 3, GAP + 0.2, D - 3), new THREE.MeshStandardMaterial({ color: 0x2a0c00, roughness: 0.9 }));
-        seam.position.y = Hh + GAP / 2; dev.add(seam);
-        var top = 2 * Hh + GAP;
-        // The plate's markings: colour and a bump map from the same drawing, so they look pressed in
-        var map = new THREE.CanvasTexture(plateCanvas(logo, false)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-        var bmp = new THREE.CanvasTexture(plateCanvas(logo, true));
-        var plate = new THREE.Mesh(new THREE.PlaneGeometry(L - 6, D - 6), new THREE.MeshStandardMaterial({ map: map, bumpMap: bmp, bumpScale: 0.6, transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }));
-        plate.rotation.x = -Math.PI / 2; plate.position.y = top + 0.02; plate.receiveShadow = true; dev.add(plate);
-        // Two black screws on the middle line, near each end
-        var screwM = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.35, metalness: 0.8 });
-        [-1, 1].forEach(function(k) {
-            var sc = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.8, 24), screwM); sc.position.set(k * (L / 2 - 9), top + 0.2, 0); dev.add(sc);
-            var slot = new THREE.Mesh(new THREE.BoxGeometry(3, 0.3, 0.6), new THREE.MeshStandardMaterial({ color: 0x000000 })); slot.position.set(k * (L / 2 - 9), top + 0.65, 0); dev.add(slot);
+        // The parts: the tray, its pressed-in a™ and local-assets.com (the print's rough, darker texture there), the lid
+        var rough = new THREE.MeshStandardMaterial({ color: 0xe8500a, roughness: 0.95, metalness: 0 });
+        parts(THREE, buf).forEach(function(g, k) { var m = new THREE.Mesh(g, k === 1 ? rough : pla); m.castShadow = true; m.receiveShadow = true; cad.add(m); });
+        // The four feet in their recesses: flat round pads, 10.2 mm across, a little proud, with the print's rough top
+        [[9, 9], [79, 9], [9, 51.4], [79, 51.4]].forEach(function(f) {
+            var foot = new THREE.Mesh(new THREE.CylinderGeometry(5.1, 5.1, 1.4, 48), rough);
+            foot.rotation.x = Math.PI / 2; foot.castShadow = true; at(foot, f[0], f[1], 0.3);
         });
-        // Four RCA sockets on the long side, at the seam: gold barrel, coloured insulator, the hole
-        var gold = new THREE.MeshStandardMaterial({ color: 0xe8c063, roughness: 0.22, metalness: 1 });
-        [['w', -4], ['r', 10], ['w', 24], ['r', 38]].forEach(function(j) {
-            var grp = new THREE.Group(); grp.position.set(j[1], Hh + GAP / 2, D / 2); dev.add(grp);
-            var barrel = new THREE.Mesh(new THREE.CylinderGeometry(4.1, 4.1, 9, 40, 1, true), gold); barrel.rotation.x = Math.PI / 2; barrel.position.z = 4.5; barrel.castShadow = true; grp.add(barrel);
-            var collar = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 2.2, 40), gold); collar.rotation.x = Math.PI / 2; collar.position.z = 1.1; grp.add(collar);
-            var ins = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 1, 40), new THREE.MeshStandardMaterial({ color: j[0] === 'r' ? 0xd81e1e : 0xf2f2f2, roughness: 0.45 }));
-            ins.rotation.x = Math.PI / 2; ins.position.z = 8.6; grp.add(ins);
-            var hole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 1.2, 24), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 }));
-            hole.rotation.x = Math.PI / 2; hole.position.z = 8.75; grp.add(hole);
+        // Behringer's two screws, their heads on the bottom over the board's holes
+        // (silver Phillips pan heads)
+        var screwM = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.3, metalness: 1 }), slotM = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 });
+        [13.7, 79.7].forEach(function(x) {
+            var sc = new THREE.Mesh(new THREE.SphereGeometry(2.6, 32, 8, 0, Math.PI * 2, 0, Math.PI / 2), screwM); sc.scale.y = 0.4; sc.rotation.x = -Math.PI / 2; at(sc, x, 30.9, 0);
+            at(new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.5, 0.5), slotM), x, 30.9, -0.95);
+            at(new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.8, 0.5), slotM), x, 30.9, -0.95);
         });
-        // The cable out of the near end: a ribbed black sleeve, then the cable
+        // The four RCA sockets in their U-holes, almost flush with the wall (white, red, white, red from the cable end):
+        // the unit's red housing inside the hole, a thin gold rim, the coloured insulator and the hole
+        var gold = new THREE.MeshStandardMaterial({ color: 0xe8c063, roughness: 0.25, metalness: 1 });
+        var housing = new THREE.MeshStandardMaterial({ color: 0xc8320c, roughness: 0.5 });
+        [['w', 32.85], ['r', 48.36], ['w', 62.66], ['r', 77.74]].forEach(function(j) {
+            var grp = new THREE.Group(); at(grp, j[1], 60.4, 13.8);
+            var hs = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 4, 40), housing); hs.position.y = -2.4; grp.add(hs);
+            var rim = new THREE.Mesh(new THREE.TorusGeometry(3.55, 0.6, 16, 48), gold); rim.rotation.x = Math.PI / 2; rim.position.y = -0.1; grp.add(rim);
+            var ins = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.8, 40), new THREE.MeshStandardMaterial({ color: j[0] === 'r' ? 0xd81e1e : 0xf2f2f2, roughness: 0.45 })); ins.position.y = -0.4; grp.add(ins);
+            var hole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1, 24), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 })); hole.position.y = -0.3; grp.add(hole);
+        });
+        // The USB cable out of its slot in the cable end: a ribbed black sleeve, then the cable down to the table
         var rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.7 });
-        var cab = new THREE.Group(); cab.position.set(-L / 2, Hh + GAP / 2, 0); dev.add(cab);
-        for (var i = 0; i < 9; i++) { var rib = new THREE.Mesh(new THREE.TorusGeometry(3.2 - i * 0.12, 0.9, 12, 32), rubber); rib.rotation.y = Math.PI / 2; rib.position.x = -2 - i * 2.2; rib.castShadow = true; cab.add(rib); }
-        var core = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3, 22, 24), rubber); core.rotation.z = Math.PI / 2; core.position.x = -11; cab.add(core);
-        var curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-22, 0, 0), new THREE.Vector3(-40, -3, 4), new THREE.Vector3(-58, -Hh - GAP / 2 + 1.6, 16), new THREE.Vector3(-90, -Hh - GAP / 2 + 1.6, 40)]);
-        var wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 1.6, 16), rubber); wire.castShadow = true; cab.add(wire);
+        var cab = new THREE.Group(); at(cab, 0, 19.1, 6.95);
+        for (var i = 0; i < 9; i++) { var rib = new THREE.Mesh(new THREE.TorusGeometry(2.3 - i * 0.08, 0.7, 12, 32), rubber); rib.rotation.y = Math.PI / 2; rib.position.x = -1.2 - i * 1.7; rib.castShadow = true; cab.add(rib); }
+        var core = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 17, 24), rubber); core.rotation.z = Math.PI / 2; core.position.x = -8; cab.add(core);
+        var curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-16, 0, 0), new THREE.Vector3(-28, -2, 3), new THREE.Vector3(-42, -10, 14.6), new THREE.Vector3(-80, -34, 14.6)]);
+        var wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 1.5, 16), rubber); wire.castShadow = true; cab.add(wire);
         // Centre it, then size, turn and draw
         dev.position.set(0, 0, 0);
         scene.appendChild(cv); scene.classList.add('gl');
