@@ -38,6 +38,13 @@ function pack(part, flip) {
 }
 const T = read(tray, v => v);
 const L = read(lid, v => [v[0], 60.4 - v[1], 23 - v[2]]);   // un-flip the lid (exported top-down for printing)
+// The site shows the case turned over (the bottom's a\u2122 up), which left the raised local / assets on the front
+// upside down: that face (a plain rectangle, so it lands on itself) is turned half a turn to read the right way
+for (let i = 0; i < L.n; i++) {
+  let front = true;
+  for (let v = 0; v < 3; v++) if (L.p[i*9+v*3+1] + C[1] > 0.001) front = false;
+  if (front) for (let v = 0; v < 3; v++) { const o = i*9+v*3; L.p[o] = (88 - (L.p[o] + C[0])) - C[0]; L.p[o+2] = (32.1 - (L.p[o+2] + C[2])) - C[2]; }
+}
 // The tray's pressed-in a™ and local-assets.com (0.5 mm deep in the bottom) as a part of their own, so it can take
 // the print's rougher, darker texture: every triangle lying within that 0.5 mm, except the bottom face itself
 function split(part) {

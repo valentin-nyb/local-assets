@@ -40,12 +40,12 @@
     <script src="/la-dialogs.js?v=13"></script>
     <script src="/la-media.js?v=5"></script>
     <script src="/la-djframe.js?v=4"></script>
-    <script src="/la-atm.js?v=5" defer></script>
+    <script src="/la-atm.js?v=6" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=126"></script>
-    <script src="la-deckrec.js?v=16"></script>
+    <script src="la-deckrec.js?v=17"></script>
     <script src="la-camrec.js?v=9"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -864,7 +864,7 @@
                     <!-- Which cameras the auto edit shows most: for accounts with auto edits and two or more cameras -->
                     <button type="button" class="cam-btn ghost hidden" id="rec-pri" onclick="openCamPriority()">Priority</button>
                     <button type="button" class="cam-btn primary rec-stop rec-endset" onclick="stopCalendarSet(this)">Stop</button>
-                    <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Session</button>
+                    <button type="button" class="cam-btn primary rec-start" onclick="openSession()">Record</button>
                     <button type="button" class="cam-btn primary rec-stop" id="rec-stop">Stop</button>
                 </div>
 
@@ -1982,7 +1982,7 @@
             var chips = c._venueName ?'<span class="cam-chip acct">' + esc(c._venueName) + '</span>' : '';
             if (c.model && c.kind !== 'audio') chips += '<span class="cam-chip">' + esc(c.kind === 'obsbot' || c.model === 'OBSBOT Tail 2' ? 'PTZ NDI' : c.model) + '</span>';   // a PTZ camera is named by what it is
             if (c.ndiName) chips += '<span class="cam-chip ndi" title="NDI source name">NDI · ' + esc(c.ndiName) + '</span>';
-            if (here && here.input) chips += '<span class="cam-chip ndi" title="The ' + (c.kind === 'audio' ? 'decks input' : 'camera') + ' on the ' + esc(here.device || 'device') + '">' + esc(here.device || '') + ' · ' + esc(here.input) + '</span>';
+            if (here && here.input) chips += '<span class="cam-chip ndi" title="The ' + (c.kind === 'audio' ? 'decks input' : 'camera') + ' on the ' + esc(here.device || 'device') + '">' + esc(here.device || '') + ' · ' + esc((window.laDevName || String)(here.input)) + '</span>';
             if (c.ip) chips += '<span class="cam-chip">' + esc(c.ip) + '</span>';
             var actions = '';
             if (!c.external && (!c.kind || c.kind === 'obsbot')) actions += '<button type="button" class="cam-link cam-ctl" data-act="control">Control</button>';
@@ -2467,7 +2467,7 @@
             var list = names.slice();
             if (current && list.indexOf(current) < 0) list.push(current);
             return '<option value="">' + esc(none) + '</option>' + list.map(function(n) {
-                return '<option value="' + esc(n) + '"' + (n === current ? ' selected' : '') + '>' + esc(n) + (names.indexOf(n) < 0 ? ' (not plugged in)' : '') + '</option>';
+                return '<option value="' + esc(n) + '"' + (n === current ? ' selected' : '') + '>' + esc((window.laDevName || String)(n)) + (names.indexOf(n) < 0 ? ' (not plugged in)' : '') + '</option>';
             }).join('');
         }
         var _macBusy = {}, _mac = null;

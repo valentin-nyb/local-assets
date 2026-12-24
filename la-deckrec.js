@@ -41,6 +41,9 @@
     // ── Sound in ──
     var londonDay = function(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(ms)); };
     var clock = function(ms) { return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); };
+    // The a\u2122 audio interface reports itself to the computer as "USB Audio CODEC" (its chip's own name, which
+    // can't be changed on the device): shown under its name everywhere in local / assets\u2122
+    var devName = window.laDevName = function(n) { return /^\s*USB Audio CODEC\b/i.test(String(n || '')) ? 'a\u2122 audio interface' : n; };
     function inputs() {
         // Device names are only listed once sound may be used
         return navigator.mediaDevices.getUserMedia({ audio: true }).then(function(s) { s.getTracks().forEach(function(t) { t.stop(); }); })
@@ -61,7 +64,7 @@
             if (seq !== openSeq) { stream.getTracks().forEach(function(t) { t.stop(); }); return; }
             closeInput();
             st.stream = stream; st.deviceId = deviceId;
-            var tr = stream.getAudioTracks()[0]; st.label = tr ? tr.label : '';
+            var tr = stream.getAudioTracks()[0]; st.label = tr ? devName(tr.label) : '';
             var AC = window.AudioContext || window.webkitAudioContext;
             // At the device's own rate, chosen by the system: asking for a rate of our own (48 kHz, or the input's
             // reported one) left iPadOS converting badly or not running the sound at all
@@ -394,7 +397,7 @@
             var btns = body.querySelector('[data-dr-btns]');
             if (btns) btns.innerHTML = !st.stream ? '' : st.seg ? '<button type="button" class="cam-btn" data-dr="stop">Stop</button>'
                 : '<button type="button" class="cam-btn primary" data-dr="' + (st.follow ? 'unfollow' : 'follow') + '">' + (st.follow ? 'Off' : 'On') + '</button>' +
-                  (typeof window.openSession === 'function' ? '<button type="button" class="cam-btn" data-dr="session">Session</button>' : '');
+                  (typeof window.openSession === 'function' ? '<button type="button" class="cam-btn" data-dr="session">Record</button>' : '');
             var list = body.querySelector('[data-dr-list]');
             if (list) list.innerHTML = waiting.length ? waiting.map(function(s) {
                 var what = s.state === 'uploading' ? 'Uploading ' + (s.progress || 0) + '%' : s.state === 'kept' ? '<span class="dr-err">' + esc(s.error || '') + '</span>' : s.state === 'failed' ? '<span class="dr-err">Not uploaded: ' + esc(s.error || '') + '</span>' : s.state === 'recording' ? 'Stopped before the end (kept here)' : 'Waiting to upload';
@@ -443,7 +446,7 @@
                 var cur = st.deviceId && list.find(function(d) { return d.deviceId === st.deviceId; });
                 var pick = cur && (!builtIn.test(cur.label) || st.ownChosen) ? cur : ext[0] || null;
                 sel.innerHTML = (pick ? '' : '<option value="" selected>Choose the decks</option>') +
-                    ext.map(function(d, i) { return '<option value="' + esc(d.deviceId) + '"' + (d === pick ? ' selected' : '') + '>' + esc(d.label || 'Input ' + (i + 1)) + '</option>'; }).join('') +
+                    ext.map(function(d, i) { return '<option value="' + esc(d.deviceId) + '"' + (d === pick ? ' selected' : '') + '>' + esc(devName(d.label) || 'Input ' + (i + 1)) + '</option>'; }).join('') +
                     own.map(function(d) { return '<option value="' + esc(d.deviceId) + '"' + (d === pick ? ' selected' : '') + '>' + esc((d.label || 'Microphone') + ' \u2014 this device\u2019s microphone, not the decks') + '</option>'; }).join('');
                 warn.innerHTML = ext.length ? '' : '<div class="dr-item" style="display:block;margin-top:10px;line-height:1.55"><b class="dr-err">This device doesn\u2019t see the decks yet: only its own microphone.</b><br>' +
                     'Connect the mixer as a sound input, then press Look again:<br>\u2022 <b>USB:</b> the mixer\u2019s USB, if it works as a USB sound card without a driver on this device, or the a™ audio interface with the mixer\u2019s <b>Rec Out</b> or <b>Booth Out</b> in its line inputs (through a powered USB-C hub if it needs power).<br>' +

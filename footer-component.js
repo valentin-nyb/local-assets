@@ -29,6 +29,17 @@
     #la-footer .lf-status { display:inline-flex; align-items:center; gap:10px; }
     #la-footer .lf-dot { width:6px; height:6px; border-radius:50%; background:#39FF14; box-shadow:0 0 8px #39FF14; animation:lf-pulse 2s cubic-bezier(.4,0,.6,1) infinite; }
     #la-footer .lf-status b { font-weight:500; color:#39FF14; }
+    /* Light theme: a light footer, black words, the orange accent (as the rest of the light pages) */
+    html:not(.dark) #la-footer { background:#ffffff; border-top-color:#e4e4e7; color:#09090b; }
+    html:not(.dark) #la-footer .lf-logo span { background-image:linear-gradient(90deg, #FF7A00 0 50%, #09090b 50% 100%); }
+    html:not(.dark) #la-footer .lf-tag { color:#52525b; }
+    html:not(.dark) #la-footer .lf-btn { background:transparent; border-color:rgba(9,9,11,.25); color:#09090b; }
+    html:not(.dark) #la-footer .lf-btn:hover { background:#FF7A00; border-color:#FF7A00; color:#fff; }
+    html:not(.dark) #la-footer .lf-col a { color:#27272a; }
+    html:not(.dark) #la-footer .lf-col a:hover { color:#FF7A00; }
+    html:not(.dark) #la-footer .lf-bottom { border-top-color:#e4e4e7; color:#71717a; }
+    html:not(.dark) #la-footer .lf-dot { background:#FF7A00; box-shadow:0 0 8px #FF7A00; }
+    html:not(.dark) #la-footer .lf-status b { color:#FF7A00; }
     @keyframes lf-pulse { 0%,100% { opacity:1; } 50% { opacity:.3; } }
     @media (prefers-reduced-motion: reduce) { #la-footer .lf-logo span { transition:none; } #la-footer .lf-dot { animation:none; } }
     @media (max-width: 900px) { #la-footer .lf-top { grid-template-columns:repeat(3, minmax(0, 1fr)); } #la-footer .lf-brand { grid-column:1 / -1; } }

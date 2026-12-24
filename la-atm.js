@@ -20,7 +20,7 @@
         '.atm-scene{position:relative;height:320px;perspective:900px;display:flex;align-items:center;justify-content:center;border:1px solid var(--la-line,var(--atm-line));border-radius:16px;background:radial-gradient(ellipse at 50% 70%,color-mix(in srgb,var(--la-accent,var(--atm-accent)) 10%,transparent),transparent 65%);overflow:hidden}' +
         '.atm-box{--w:250px;--h:60px;--d:168px;position:relative;width:var(--w);height:var(--h);transform-style:preserve-3d;animation:atm-spin 16s linear infinite}' +
         '.atm-scene:hover .atm-box{animation-play-state:paused}' +
-        '.atm-gl{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}.atm-gl:active{cursor:grabbing}.atm-scene.gl .atm-box,.atm-scene.gl .atm-shadow{display:none}' +
+        '.atm-gl{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}.atm-gl:active{cursor:grabbing}.atm-scene.gl .atm-box,.atm-scene.gl .atm-shadow{display:none}.atm-scene.wait .atm-box,.atm-scene.wait .atm-shadow{visibility:hidden}.atm-gl{animation:atm-in .5s ease}@keyframes atm-in{from{opacity:0}}@media (prefers-reduced-motion:reduce){.atm-gl{animation:none}}' +
         '@keyframes atm-spin{from{transform:rotateX(-30deg) rotateY(0)}to{transform:rotateX(-30deg) rotateY(360deg)}}' +
         '@media (prefers-reduced-motion:reduce){.atm-box{animation:none;transform:rotateX(-30deg) rotateY(-35deg)}}' +
         '.atm-f{position:absolute;box-sizing:border-box;background:linear-gradient(180deg,#f06512 0 47%,#9a3304 47% 53%,#e2560a 53%);display:flex;align-items:center;justify-content:center;backface-visibility:hidden}' +
@@ -74,7 +74,7 @@
     function html() {
         var dl = FACTS.map(function(f) { return '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('');
         return '<div class="atm">' +
-            '<div class="atm-scene" aria-label="The a™ audio interface, turning">' +
+            '<div class="atm-scene wait" aria-label="The a™ audio interface, turning">' +
                 '<div class="atm-shadow"></div>' +
                 '<div class="atm-box">' +
                     // The long side: the four RCA sockets (gold)
@@ -126,14 +126,17 @@
     // a™ logo and local-assets.com pressed into the plate, four feet, two screws, the four RCA sockets (white, red) on
     // the long side and the cable's ribbed sleeve at one end. It turns by itself and can be dragged. If WebGL or the
     // library can't load, the CSS box above stays.
-    var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js', MODEL_URL = '/models/atm-case.dat?v=2';
+    var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js', MODEL_URL = '/models/atm-case.dat?v=3';
     function upgrade(scene) {
         if (!scene || scene.dataset.gl) return; scene.dataset.gl = '1';
-        try { var t = document.createElement('canvas'); if (!(t.getContext('webgl2') || t.getContext('webgl'))) return; } catch (e) { return; }
-        if (!window.DecompressionStream || !window.fetch) return;
+        // The drawn box stays hidden while the 3D model loads (it showed for a moment on every reload); it comes
+        // back only when the model can't be shown
+        var fallback = function() { scene.classList.remove('wait'); };
+        try { var t = document.createElement('canvas'); if (!(t.getContext('webgl2') || t.getContext('webgl'))) return fallback(); } catch (e) { return fallback(); }
+        if (!window.DecompressionStream || !window.fetch) return fallback();
         // The case itself: the tray and lid from the CAD (uca222-shell), packed by scripts/atm-case-model.mjs
         var model = fetch(MODEL_URL).then(function(r) { if (!r.ok) throw 0; return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); });
-        Promise.all([import(THREE_URL), model]).then(function(r) { build(scene, r[0], r[1]); }).catch(function() {});
+        Promise.all([import(THREE_URL), model]).then(function(r) { build(scene, r[0], r[1]); }).catch(fallback);
     }
     // The packed model: 'ATM1', part count, then per part its vertex and index counts, int16 positions (1/500 mm, centred),
     // int8 normals and uint32 indices
@@ -207,6 +210,13 @@
             var pin = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.75, 32), gold); pin.rotation.x = -Math.PI / 2; pin.position.y = 6.42; grp.add(pin);
             var hole = new THREE.Mesh(new THREE.CircleGeometry(1.2, 24), dark); hole.rotation.x = -Math.PI / 2; hole.position.y = 6.41; grp.add(hole);
         });
+        // The board inside (78.4 \u00d7 44.5 mm, as in uca222-shell.scad), seen through the cable's slot and the sockets'
+        // holes: green, with its chip, and the cable running in to it
+        var pcb = new THREE.Mesh(new THREE.BoxGeometry(78.4, 44.5, 1.6), new THREE.MeshStandardMaterial({ color: 0x1d6b35, roughness: 0.55 }));
+        at(pcb, 7.5 + 39.2, 8.7 + 22.25, 4.6 + 0.8);
+        at(new THREE.Mesh(new THREE.BoxGeometry(10, 10, 1.4), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 })), 30, 26, 6.9);
+        var inner = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 10, 16), new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.7 }));
+        inner.rotation.z = Math.PI / 2; at(inner, 4, 19.1, 6.95);
         // The USB cable out of its slot in the cable end: a ribbed black sleeve, then the cable down to the table
         var rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.7 });
         var cab = new THREE.Group(); at(cab, 0, 19.1, 6.95);
@@ -217,7 +227,7 @@
         var wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 240, 1.5, 12), rubber); wire.castShadow = true; cab.add(wire);
         // Centre it, then size, turn and draw
         dev.position.set(0, 0, 0);
-        scene.appendChild(cv); scene.classList.add('gl');
+        scene.appendChild(cv); scene.classList.add('gl'); scene.classList.remove('wait');
         var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
         var angle = -0.7, vel = 0, dragging = false, lastX = 0, visible = true, last = performance.now();
         function size() { var w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
