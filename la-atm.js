@@ -13,6 +13,14 @@
         ['Included', 'Free with the paid Venue and Label plans'],
         ['More', '£' + PRICE + ' each']
     ];
+    // Docs (data-la-atm="guide"): how it works and how to use it, no ordering
+    var GUIDE = [
+        ['In', 'The mixer’s booth out, by RCA (red to R, white to L)'],
+        ['Out', 'USB to an iPad, iPhone or Mac (on an iPad, through a USB hub)'],
+        ['Pick', 'a™ audio interface, in Calendar → Decks audio'],
+        ['Level', 'Booth level peaking around −6 dB, never in the red'],
+        ['Power', 'None needed: the USB powers it']
+    ];
     var css = '' +
         ':root{--atm-text:#fafafa;--atm-sub:#a1a1aa;--atm-line:#27272a;--atm-bg:#0a0a0a;--atm-accent:#39FF14;--atm-on:#000}html:not(.dark){--atm-on:#fff;--atm-text:#09090b;--atm-sub:#52525b;--atm-line:#e4e4e7;--atm-bg:#fff;--atm-accent:#FF7A00}' +
         '.atm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center;color:var(--la-text,var(--atm-text))}' +
@@ -71,8 +79,8 @@
         return 'mailto:info@local-assets.com?subject=' + encodeURIComponent('a™ audio interface order: ' + q + ' × (£' + q * PRICE + ')') +
             '&body=' + encodeURIComponent('Hi, I’d like to order ' + q + ' a™ audio interface' + (q > 1 ? 's' : '') + ' at £' + PRICE + ' each (£' + q * PRICE + ').\n\nAccount:\nDelivery address:\n');
     }
-    function html() {
-        var dl = FACTS.map(function(f) { return '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('');
+    function html(guide) {
+        var dl = (guide ? GUIDE : FACTS).map(function(f) { return '<dt>' + f[0] + '</dt><dd>' + f[1] + '</dd>'; }).join('');
         return '<div class="atm">' +
             '<div class="atm-scene wait" aria-label="The a™ audio interface, turning">' +
                 '<div class="atm-shadow"></div>' +
@@ -91,11 +99,13 @@
             '<div>' +
                 '<p class="atm-k">Made by local / assets™</p>' +
                 '<h3 class="atm-t"><span class="atm-a" role="img" aria-label="a"></span><sup class="atm-sup">™</sup> audio interface</h3>' +
-                '<p class="atm-p">The mixer’s sound, straight into local / assets™. Plug the booth out into the a™ and the a™ into an iPad, iPhone or Mac: every set’s decks are recorded as its HQ audio, and its clips and long form get the real mix.</p>' +
+                (guide
+                    ? '<p class="atm-p">A small sound card for the booth. It takes the mixer’s sound and gives it to the iPad, iPhone or Mac recording the decks, so every set’s HQ audio is the real mix, and its clips and long form line up with it. Plug it in once and leave it: it records whenever the decks are on.</p>'
+                    : '<p class="atm-p">The mixer’s sound, straight into local / assets™. Plug the booth out into the a™ and the a™ into an iPad, iPhone or Mac: every set’s decks are recorded as its HQ audio, and its clips and long form get the real mix.</p>') +
                 '<dl class="atm-dl">' + dl + '</dl>' +
-                '<div class="atm-buy"><div class="atm-qty"><button type="button" aria-label="Fewer" data-atm-q="-1">−</button><span data-atm-n>1</span><button type="button" aria-label="More" data-atm-q="1">+</button></div>' +
+                (guide ? '' : '<div class="atm-buy"><div class="atm-qty"><button type="button" aria-label="Fewer" data-atm-q="-1">−</button><span data-atm-n>1</span><button type="button" aria-label="More" data-atm-q="1">+</button></div>' +
                 '<a class="atm-go" data-atm-go href="' + mail(1) + '">Order · £' + PRICE + '</a>' +
-                '<p class="atm-note" data-atm-note>Pay by card or Apple Pay. UK delivery.</p></div>' +
+                '<p class="atm-note" data-atm-note>Pay by card or Apple Pay. UK delivery.</p></div>') +
             '</div>' +
         '</div>';
     }
@@ -109,6 +119,7 @@
         });
         // Order: straight to the payment page (the email link stays as the fallback)
         var go = root.querySelector('[data-atm-go]'), note = root.querySelector('[data-atm-note]');
+        if (!go) return;
         if (/[?&]atm=ordered\b/.test(location.search) && note) note.textContent = 'Thank you: your order is in. We email you the delivery date.';
         go.addEventListener('click', function(e) {
             e.preventDefault(); if (go.dataset.busy) return; go.dataset.busy = '1';
@@ -230,7 +241,7 @@
         scene.appendChild(cv); scene.classList.add('gl'); scene.classList.remove('wait');
         var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
         var angle = -0.7, vel = 0, dragging = false, lastX = 0, visible = true, last = performance.now();
-        function size() { var w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+        function size() { var w = scene.clientWidth, h = scene.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); cam.aspect = w / h; var k = Math.max(1, 1.39 / cam.aspect); cam.position.set(140 * k, 8 + 120 * k, 186 * k); cam.lookAt(0, 8, 0); cam.updateProjectionMatrix(); }
         size(); if (window.ResizeObserver) new ResizeObserver(size).observe(scene);
         if (window.IntersectionObserver) new IntersectionObserver(function(e) { visible = e[0].isIntersecting; if (visible) { last = performance.now(); requestAnimationFrame(frame); } }).observe(scene);
         cv.addEventListener('pointerdown', function(e) { dragging = true; lastX = e.clientX; cv.setPointerCapture(e.pointerId); });
@@ -246,7 +257,7 @@
         }
         requestAnimationFrame(frame);
     }
-    function mount(el) { if (!el) return; style(); el.innerHTML = html(); wire(el); upgrade(el.querySelector('.atm-scene')); }
+    function mount(el) { if (!el) return; style(); el.innerHTML = html(el.getAttribute('data-la-atm') === 'guide'); wire(el); upgrade(el.querySelector('.atm-scene')); }
     function open() {
         style();
         var w = document.getElementById('la-atm-wrap');
