@@ -344,7 +344,7 @@ document.addEventListener("DOMContentLoaded", () => {
             a = a || '';
             var root = document.documentElement;
             if (a) root.setAttribute('data-accent', a); else root.removeAttribute('data-accent');
-            if (isHex(a)) { var shown = root.classList.contains('dark') ? a : onWhite(a); root.style.setProperty('--la-accent', shown); root.style.setProperty('--la-accent-ink', root.classList.contains('dark') ? '#000000' : '#ffffff'); }
+            if (isHex(a)) { var shown = root.classList.contains('dark') ? a : onWhite(a); root.style.setProperty('--la-accent', shown); root.style.removeProperty('--la-accent-ink'); }
             else { root.style.removeProperty('--la-accent'); root.style.removeProperty('--la-accent-ink'); }
             document.querySelectorAll('.la-accent-dots button[data-accent]').forEach(function(b) { b.setAttribute('aria-checked', b.getAttribute('data-accent') === laAccentDot(a) ? 'true' : 'false'); });
             document.querySelectorAll('.la-accent-dots button[data-accent-own]').forEach(function(b) { b.setAttribute('aria-checked', isHex(a) ? 'true' : 'false'); if (isHex(a)) b.style.setProperty('--dot', a); });

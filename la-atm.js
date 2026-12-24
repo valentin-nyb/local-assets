@@ -55,7 +55,7 @@
         '.atm-qty{display:inline-flex;align-items:center;border:1px solid var(--la-line,var(--atm-line));border-radius:10px;height:40px}' +
         '.atm-qty button{all:unset;cursor:pointer;width:36px;height:40px;display:inline-flex;align-items:center;justify-content:center;font-size:18px}' +
         '.atm-qty span{min-width:24px;text-align:center;font-weight:600}' +
-        '.atm-go{display:inline-flex;align-items:center;height:40px;padding:0 18px;border-radius:10px;background:var(--la-accent,var(--atm-accent));color:var(--atm-on);font-weight:600;font-size:14px;text-decoration:none}' +
+        '.atm a.atm-go,.atm-go{display:inline-flex;align-items:center;height:40px;padding:0 18px;border-radius:10px;background:var(--la-accent,var(--atm-accent));color:var(--atm-on)!important;font-weight:600;font-size:14px;text-decoration:none!important}' +
         '.atm-note{width:100%;margin:4px 0 0;font-size:12px;color:var(--la-sub,var(--atm-sub))}' +
         '.atm-wrap{position:fixed;inset:0;z-index:9500;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.7);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}' +
         '.atm-wrap.open{display:flex}' +
@@ -173,23 +173,20 @@
             foot.rotation.x = Math.PI / 2; foot.castShadow = true; at(foot, f[0], f[1], 0.3);
         });
         // Behringer's two screws, their heads on the bottom over the board's holes
-        // (silver Phillips pan heads)
-        var screwM = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.3, metalness: 1 }), slotM = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 });
+        // (black Phillips pan heads)
+        var screwM = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.35, metalness: 0.8 }), slotM = new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.9 });
         [13.7, 79.7].forEach(function(x) {
             var sc = new THREE.Mesh(new THREE.SphereGeometry(2.6, 32, 8, 0, Math.PI * 2, 0, Math.PI / 2), screwM); sc.scale.y = 0.4; sc.rotation.x = -Math.PI / 2; at(sc, x, 30.9, 0);
             at(new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.5, 0.5), slotM), x, 30.9, -0.95);
             at(new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.8, 0.5), slotM), x, 30.9, -0.95);
         });
-        // The four RCA sockets in their U-holes, almost flush with the wall (white, red, white, red from the cable end):
-        // the unit's red housing inside the hole, a thin gold rim, the coloured insulator and the hole
-        var gold = new THREE.MeshStandardMaterial({ color: 0xe8c063, roughness: 0.25, metalness: 1 });
-        var housing = new THREE.MeshStandardMaterial({ color: 0xc8320c, roughness: 0.5 });
+        // The four RCA sockets through the back wall (white, red, white, red from the cable end): gold barrel, coloured insulator, the hole
+        var gold = new THREE.MeshStandardMaterial({ color: 0xe8c063, roughness: 0.22, metalness: 1 });
         [['w', 32.85], ['r', 48.36], ['w', 62.66], ['r', 77.74]].forEach(function(j) {
             var grp = new THREE.Group(); at(grp, j[1], 60.4, 13.8);
-            var hs = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 4, 40), housing); hs.position.y = -2.4; grp.add(hs);
-            var rim = new THREE.Mesh(new THREE.TorusGeometry(3.55, 0.6, 16, 48), gold); rim.rotation.x = Math.PI / 2; rim.position.y = -0.1; grp.add(rim);
-            var ins = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.8, 40), new THREE.MeshStandardMaterial({ color: j[0] === 'r' ? 0xd81e1e : 0xf2f2f2, roughness: 0.45 })); ins.position.y = -0.4; grp.add(ins);
-            var hole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1, 24), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 })); hole.position.y = -0.3; grp.add(hole);
+            var barrel = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.15, 9, 40, 1, true), gold); barrel.position.y = 3; barrel.castShadow = true; grp.add(barrel);
+            var ins = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 1, 40), new THREE.MeshStandardMaterial({ color: j[0] === 'r' ? 0xd81e1e : 0xf2f2f2, roughness: 0.45 })); ins.position.y = 7; grp.add(ins);
+            var hole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1.2, 24), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 })); hole.position.y = 7.1; grp.add(hole);
         });
         // The USB cable out of its slot in the cable end: a ribbed black sleeve, then the cable down to the table
         var rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.7 });
