@@ -15,6 +15,9 @@ export const CAMERA_PRODUCT = {
 };
 // Day hire: per camera per day, cheaper from 3 days. Delivery, collection and dashboard setup included.
 export const CAMERA_RENTAL = { dayRate: 7900, longDayRate: 5900, longFrom: 3, maxDays: 30 };
+// The a™ audio interface: £55 each (the paid Venue and Label plans come with one), from the a™ panel (la-atm.js)
+export const ATM_PRODUCT = { name: 'a™ audio interface', description: 'The mixer’s booth out (RCA) into an iPad, iPhone or Mac by USB: every set’s decks recorded as its HQ audio.', unitAmount: 5500, currency: 'gbp', maxQuantity: 20 };
+const ATM_BACK = ['/', '/camera', '/docs'];
 const rentalRate = days => (days >= CAMERA_RENTAL.longFrom ? CAMERA_RENTAL.longDayRate : CAMERA_RENTAL.dayRate);
 
 export default async function handler(req, res) {
@@ -38,6 +41,30 @@ export default async function handler(req, res) {
   }
   if (req.method !== 'POST') return res.status(405).end();
   if (!sk) return res.status(503).json({ error: 'payments_not_configured' });
+
+  // The a™: back to the page it was ordered from
+  if (req.body?.item === 'atm') {
+    const q = Math.min(Math.max(parseInt(req.body?.quantity, 10) || 1, 1), ATM_PRODUCT.maxQuantity);
+    const page = 'https://local-assets.com' + (ATM_BACK.includes(req.body?.back) ? req.body.back : '/');
+    try {
+      const checkout = await createCheckout(new Stripe(sk), {
+        mode: 'payment',
+        ...(session.email ? { customer_email: session.email } : {}),
+        line_items: [{ quantity: q, adjustable_quantity: { enabled: true, minimum: 1, maximum: ATM_PRODUCT.maxQuantity },
+          price_data: { currency: ATM_PRODUCT.currency, unit_amount: ATM_PRODUCT.unitAmount, tax_behavior: 'inclusive', product_data: { name: ATM_PRODUCT.name, description: ATM_PRODUCT.description } } }],
+        shipping_address_collection: { allowed_countries: ['GB'] },
+        phone_number_collection: { enabled: true },
+        success_url: page + '?atm=ordered#atm',
+        cancel_url: page + '#atm',
+        metadata: { kind: 'camera_order', item: 'atm', venueSlug: session.venueSlug || '', email: session.email || '' },
+        payment_intent_data: { metadata: { kind: 'camera_order', item: 'atm', venueSlug: session.venueSlug || '' } },
+      });
+      return res.status(200).json({ url: checkout.url });
+    } catch (e) {
+      console.error('[order-camera] a™', e.message);
+      return res.status(502).json({ error: e.message });
+    }
+  }
 
   const qty = Math.min(Math.max(parseInt(req.body?.quantity, 10) || 1, 1), CAMERA_PRODUCT.maxQuantity);
   // Day hire: the first day (from tomorrow, within a year) and how many days

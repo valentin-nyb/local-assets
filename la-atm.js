@@ -95,7 +95,7 @@
                 '<dl class="atm-dl">' + dl + '</dl>' +
                 '<div class="atm-buy"><div class="atm-qty"><button type="button" aria-label="Fewer" data-atm-q="-1">−</button><span data-atm-n>1</span><button type="button" aria-label="More" data-atm-q="1">+</button></div>' +
                 '<a class="atm-go" data-atm-go href="' + mail(1) + '">Order · £' + PRICE + '</a>' +
-                '<p class="atm-note">We reply with a payment link and the delivery date.</p></div>' +
+                '<p class="atm-note" data-atm-note>Pay by card or Apple Pay. UK delivery.</p></div>' +
             '</div>' +
         '</div>';
     }
@@ -106,6 +106,20 @@
             n = Math.max(1, Math.min(20, n + Number(b.getAttribute('data-atm-q'))));
             root.querySelector('[data-atm-n]').textContent = n;
             var go = root.querySelector('[data-atm-go]'); go.href = mail(n); go.textContent = 'Order · £' + n * PRICE;
+        });
+        // Order: straight to the payment page (the email link stays as the fallback)
+        var go = root.querySelector('[data-atm-go]'), note = root.querySelector('[data-atm-note]');
+        if (/[?&]atm=ordered\b/.test(location.search) && note) note.textContent = 'Thank you: your order is in. We email you the delivery date.';
+        go.addEventListener('click', function(e) {
+            e.preventDefault(); if (go.dataset.busy) return; go.dataset.busy = '1';
+            var label = go.textContent; go.textContent = 'Opening\u2026';
+            var back = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
+            fetch('/api/order-camera', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ item: 'atm', quantity: n, back: back }) })
+                .then(function(r) { return r.json().catch(function() { return {}; }).then(function(d) { if (!r.ok || !d.url) throw new Error(d.error || r.status); location.href = d.url; }); })
+                .catch(function() {
+                    delete go.dataset.busy; go.textContent = label;
+                    if (note) note.innerHTML = 'Couldn\u2019t open the payment page. Try again, or email <a href="' + mail(n) + '">info@local-assets.com</a>.';
+                });
         });
     }
     // The real a™ audio interface in WebGL (three.js from the CDN): the two-part orange case with rounded edges, the
@@ -180,21 +194,27 @@
             at(new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.5, 0.5), slotM), x, 30.9, -0.95);
             at(new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.8, 0.5), slotM), x, 30.9, -0.95);
         });
-        // The four RCA sockets through the back wall (white, red, white, red from the cable end): gold barrel, coloured insulator, the hole
-        var gold = new THREE.MeshStandardMaterial({ color: 0xe8c063, roughness: 0.22, metalness: 1 });
+        // The four RCA sockets through the back wall (white, red, white, red from the cable end): a gold barrel with a
+        // rolled lip, the coloured insert set back inside it, and the centre contact
+        var gold = new THREE.MeshStandardMaterial({ color: 0xe8c063, roughness: 0.22, metalness: 1, side: THREE.DoubleSide });
+        var dark = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 });
+        var insM = { w: new THREE.MeshStandardMaterial({ color: 0xe9e6df, roughness: 0.35 }), r: new THREE.MeshStandardMaterial({ color: 0xb3121a, roughness: 0.35 }) };
         [['w', 32.85], ['r', 48.36], ['w', 62.66], ['r', 77.74]].forEach(function(j) {
             var grp = new THREE.Group(); at(grp, j[1], 60.4, 13.8);
-            var barrel = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.15, 9, 40, 1, true), gold); barrel.position.y = 3; barrel.castShadow = true; grp.add(barrel);
-            var ins = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 1, 40), new THREE.MeshStandardMaterial({ color: j[0] === 'r' ? 0xd81e1e : 0xf2f2f2, roughness: 0.45 })); ins.position.y = 7; grp.add(ins);
-            var hole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1.2, 24), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 })); hole.position.y = 7.1; grp.add(hole);
+            var barrel = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.15, 9, 48, 1, true), gold); barrel.position.y = 3; barrel.castShadow = true; grp.add(barrel);
+            var lip = new THREE.Mesh(new THREE.TorusGeometry(3.95, 0.35, 12, 48), gold); lip.rotation.x = Math.PI / 2; lip.position.y = 7.5; grp.add(lip);
+            var ins = new THREE.Mesh(new THREE.RingGeometry(1.75, 3.7, 48), insM[j[0]]); ins.rotation.x = -Math.PI / 2; ins.position.y = 6.4; grp.add(ins);
+            var pin = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.75, 32), gold); pin.rotation.x = -Math.PI / 2; pin.position.y = 6.42; grp.add(pin);
+            var hole = new THREE.Mesh(new THREE.CircleGeometry(1.2, 24), dark); hole.rotation.x = -Math.PI / 2; hole.position.y = 6.41; grp.add(hole);
         });
         // The USB cable out of its slot in the cable end: a ribbed black sleeve, then the cable down to the table
         var rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.7 });
         var cab = new THREE.Group(); at(cab, 0, 19.1, 6.95);
         for (var i = 0; i < 9; i++) { var rib = new THREE.Mesh(new THREE.TorusGeometry(2.3 - i * 0.08, 0.7, 12, 32), rubber); rib.rotation.y = Math.PI / 2; rib.position.x = -1.2 - i * 1.7; rib.castShadow = true; cab.add(rib); }
         var core = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 17, 24), rubber); core.rotation.z = Math.PI / 2; core.position.x = -8; cab.add(core);
-        var curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-16, 0, 0), new THREE.Vector3(-28, -2, 3), new THREE.Vector3(-42, -10, 14.6), new THREE.Vector3(-80, -34, 14.6)]);
-        var wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 1.5, 16), rubber); wire.castShadow = true; cab.add(wire);
+        var curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-16, 0, 0), new THREE.Vector3(-28, -2, 3), new THREE.Vector3(-42, -10, 14.6), new THREE.Vector3(-80, -34, 14.6), new THREE.Vector3(-200, -80, 14.6), new THREE.Vector3(-900, -340, 14.6)]);
+        // (long enough that its end is always out of the picture, whichever way the case turns)
+        var wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 240, 1.5, 12), rubber); wire.castShadow = true; cab.add(wire);
         // Centre it, then size, turn and draw
         dev.position.set(0, 0, 0);
         scene.appendChild(cv); scene.classList.add('gl');
