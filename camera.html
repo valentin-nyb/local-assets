@@ -40,11 +40,12 @@
     <script src="/la-dialogs.js?v=13"></script>
     <script src="/la-media.js?v=5"></script>
     <script src="/la-djframe.js?v=4"></script>
+    <script src="/la-atm.js?v=1" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=124"></script>
-    <script src="la-deckrec.js?v=15"></script>
+    <script src="la-deckrec.js?v=16"></script>
     <script src="la-camrec.js?v=9"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
@@ -902,6 +903,7 @@
                         <div class="ci-actions">
                             <a class="cam-btn primary cam-btn-white" href="/?order=buy">Buy</a>
                             <a class="cam-btn" href="/billing?add=camera">Rent</a>
+                            <button type="button" class="cam-btn ghost" data-la-atm-open>Atm audio interface</button>
                         </div>
                         <p class="ci-note">Setup and integration included with every camera ordered from us.</p>
                     </div>
@@ -3368,7 +3370,7 @@
                     '</ol>' +
                 '</details>') +
                 (!inApp && !c && window.laDeckRec ? '<label class="cam-check cam-audio-only"><input type="checkbox" name="hereRec" checked><span>Decks plugged into this device<small>The mixer into this iPad, iPhone or computer by USB or the audio jack: recorded here and uploaded as each set\'s HQ audio.</small></span></label>' : '') +
-                (inApp && !c ? '<label class="cam-audio-only">Mixer on this Mac<select name="macMixer"></select><small>Plug the mixer in by USB, or into an audio interface, and choose it here. a™ sends it by itself during every set. No OBS needed.</small></label>' : '') +
+                (inApp && !c ? '<label class="cam-audio-only">Mixer on this Mac<select name="macMixer"></select><small>Plug the mixer in by USB, or into the Atm audio interface, and choose it here. a™ sends it by itself during every set. No OBS needed.</small></label>' : '') +
                 '<div class="cam-audio-only cam-howto">' +
                     '<p class="cam-howto-t">How to connect your decks</p>' +
                     '<ol>' +
@@ -3573,7 +3575,7 @@
                     (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '') + '</details>' +
                     (audio ? '<div class="cam-guides">' +
                         guide('DJM', 'Pioneer DJM-REC (iPhone or iPad)', ['Connect the mixer\'s <b>USB port on the back</b> to the phone or iPad with a data cable, until DJM-REC stops saying NO MIXER.', 'In DJM-REC: <b>Live</b> → settings. Paste the <b>Stream URL</b> and the <b>Stream key</b> from the top of this window into their own boxes (the URL ends with <b>/app</b>, without the key).', 'Sound format 48 kHz, then go live before the first set.']) +
-                        guide('Mac', 'The venue Mac with OBS (free)', ['Connect the mixer to the Mac by USB (most Pioneer, Allen &amp; Heath and Rane mixers are a USB sound card) or through an audio interface.', 'In <b>OBS</b>: add an <b>Audio Input Capture</b> with the mixer\'s master, Settings → Audio → 48 kHz, Output → Audio bitrate <b>320</b>.', 'Settings → Stream → Custom: paste the <b>Server</b> and <b>Stream key</b>, then Start streaming.']) +
+                        guide('Mac', 'The venue Mac with OBS (free)', ['Connect the mixer to the Mac by USB (most Pioneer, Allen &amp; Heath and Rane mixers are a USB sound card) or through the Atm audio interface.', 'In <b>OBS</b>: add an <b>Audio Input Capture</b> with the mixer\'s master, Settings → Audio → 48 kHz, Output → Audio bitrate <b>320</b>.', 'Settings → Stream → Custom: paste the <b>Server</b> and <b>Stream key</b>, then Start streaming.']) +
                         guide('Box', 'A streaming box (ATEM Mini Pro, YoloBox)', ['Connect the mixer\'s Rec Out to the box\'s audio input.', 'Set its streaming to <b>custom RTMP</b> with the <b>Full address</b>.', 'Start streaming before the first set.']) +
                       '</div><p class="cam-dialog-note">Each set\'s sound is saved as the session\'s HQ AUDIO: vertical clips, the multi-camera edit and SoundCloud use it.</p>' : other ? '<div class="cam-guides">' +
                         guide('DJI', 'DJI (Osmo Pocket 3, Pocket 4, Osmo Action and more)', ['Open the DJI Mimo app with the camera connected.', 'Choose <b>Live</b>, then <b>RTMP</b> (custom).', 'Paste the <b>full address</b> above. Pick the best quality your Wi-Fi allows.', 'Start the live stream before the first set.', 'Pocket 4: if Camera Control shows it live but the picture stays black, plug it into the Mac instead (the Pocket 4 can stream in a newer format our live service may not read yet).']) +

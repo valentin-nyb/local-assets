@@ -368,6 +368,8 @@ function planFeatures(planId, type, t, included, name) {
   const k4 = isPro4K(planId, type) ? ['Recorded and delivered in 4K\nYour sets and clips in full 4K resolution, sharp on any screen'] : [];
   const ownCam = 'Use your own camera\nConnect a DJI, a Sony Alpha and more';
   const rentCam = 'Use your own camera, or rent ours\nConnect a DJI, a Sony Alpha and more, or rent one of ours for £149 a month (12-month minimum)';
+  // Our Atm audio interface (la-atm.js): included with the paid Venue and Label plans, more for £55 each
+  const atm = artist ? [] : ['Our Atm audio interface included\nThe mixer’s sound recorded as every set’s HQ audio. More for £55 each'];
   const who = whoLine(type, planId);
   // Every account: venues and labels (and managements) give their artists access, invited by email (api/brand.js) or
   // signing up themselves; one sign-in then reaches every account they're on (switch-venue.js)
@@ -391,9 +393,9 @@ function planFeatures(planId, type, t, included, name) {
     brand,
     ownCam,
   ];
-  if (planId === 'starter-distribution') return [who, sets, access, clips(6), ...k4, brand, space, artist ? rentCam + '. We set it up for you' : rentCam];
+  if (planId === 'starter-distribution') return [who, sets, access, clips(6), ...k4, brand, space, artist ? rentCam + '. We set it up for you' : rentCam, ...atm];
   // Pro: artists and venues add our PTZ camera for £149 a month; record labels get one included
-  if (planId === 'liveset-distribution') return [who, sets, access, clips(12), ...k4, brand, space, artist ? rentCam + '. We set it up for you' : rentCam];
+  if (planId === 'liveset-distribution') return [who, sets, access, clips(12), ...k4, brand, space, artist ? rentCam + '. We set it up for you' : rentCam, ...atm];
   if (planId === 'liveset-creative') return [who, sets, access, 'Unlimited vertical clips from every set\nShort videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts',
     'Multi-camera auto-edit\nThe full set edited from every camera, in 4K with HQ audio', brand, space,
     artist ? '1 PTZ camera, Starlink Mini and Mac mini\nSet up for you and controlled from Camera Control. Add a second camera for £149 a month (12-month minimum)'
