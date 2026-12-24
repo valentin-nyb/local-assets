@@ -103,9 +103,13 @@
         .mac-name > span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
         /* The window it opens in (camera.html?solo=id): only that card's picture or sound, filling the window */
         html.cam-solo, html.cam-solo body { overflow:hidden !important; background:#000 !important; }
-        html.cam-solo .cam-card { position:fixed; inset:0; z-index:9000; border:0; border-radius:0; background:#000; }
-        html.cam-solo .cam-card > :not(.cam-stage):not(.cam-meta) { display:none !important; }
-        html.cam-solo .cam-card .cam-stage { position:absolute; inset:0; aspect-ratio:auto; }
+        html.cam-solo .cam-card { position:fixed; inset:0; z-index:9000; border:0; border-radius:0; background:#000; display:flex; flex-direction:column; }
+        html.cam-solo .cam-card > :not(.cam-stage):not(.cam-meta):not(.cam-onstage):not(.cam-sched) { display:none !important; }
+        html.cam-solo .cam-card .cam-stage { position:relative; flex:1 1 auto; min-height:0; aspect-ratio:auto; }
+        /* Under the picture: the session it's linked to (On stage: artist and room) and the calendar line, to read only */
+        html.cam-solo .cam-card .cam-onstage, html.cam-solo .cam-card .cam-sched { flex:none; pointer-events:none; margin:8px 12px 0; width:auto; }
+        html.cam-solo .cam-card { padding-bottom:12px; }
+        html.cam-solo .cam-card .cam-sched .rec-now { display:none; }
         html.cam-solo .cam-card .cam-meta { position:absolute; left:12px; top:12px; z-index:3; padding:6px 12px; border-radius:999px; background:rgba(0,0,0,.6); gap:10px; }
         html.cam-solo .cam-card .cam-label { color:#fff; }
         html.cam-solo .cam-pop { display:none; }
@@ -1946,7 +1950,7 @@
             return '<button type="button" class="cam-pop" data-act="pop" title="Open in its own window" aria-label="Open ' + esc(c.name) + ' in its own window"><iconify-icon icon="solar:square-top-down-linear"></iconify-icon></button>';
         }
         function popOut(c) {
-            var deck = c.kind === 'audio', w = deck ? 640 : 960, h = deck ? 240 : 540;
+            var deck = c.kind === 'audio', w = deck ? 640 : 960, h = deck ? 360 : 660;   // the picture or sound, and the session under it
             var win = window.open('/camera.html?solo=' + encodeURIComponent(c.id), 'la-device-' + c.id, 'popup,width=' + w + ',height=' + h);
             if (win) { try { win.focus(); } catch (_) {} }
             else window.laAlert('Your browser blocked the new window. Allow pop-ups for this site, then try again.');
