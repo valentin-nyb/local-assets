@@ -215,11 +215,11 @@
         var insM = { w: new THREE.MeshStandardMaterial({ color: 0xe9e6df, roughness: 0.35 }), r: new THREE.MeshStandardMaterial({ color: 0xb3121a, roughness: 0.35 }) };
         [['w', 32.85], ['r', 48.36], ['w', 62.66], ['r', 77.74]].forEach(function(j) {
             var grp = new THREE.Group(); at(grp, j[1], 60.4, 13.8);
-            var barrel = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.15, 9, 48, 1, true), gold); barrel.position.y = 3; barrel.castShadow = true; grp.add(barrel);
-            var lip = new THREE.Mesh(new THREE.TorusGeometry(3.95, 0.35, 12, 48), gold); lip.rotation.x = Math.PI / 2; lip.position.y = 7.5; grp.add(lip);
-            var ins = new THREE.Mesh(new THREE.RingGeometry(1.75, 3.7, 48), insM[j[0]]); ins.rotation.x = -Math.PI / 2; ins.position.y = 6.4; grp.add(ins);
-            var pin = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.75, 32), gold); pin.rotation.x = -Math.PI / 2; pin.position.y = 6.42; grp.add(pin);
-            var hole = new THREE.Mesh(new THREE.CircleGeometry(1.2, 24), dark); hole.rotation.x = -Math.PI / 2; hole.position.y = 6.41; grp.add(hole);
+            var barrel = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.15, 6.5, 48, 1, true), gold); barrel.position.y = 1.75; barrel.castShadow = true; grp.add(barrel);
+            var lip = new THREE.Mesh(new THREE.TorusGeometry(3.95, 0.35, 12, 48), gold); lip.rotation.x = Math.PI / 2; lip.position.y = 5; grp.add(lip);
+            var ins = new THREE.Mesh(new THREE.RingGeometry(1.75, 3.7, 48), insM[j[0]]); ins.rotation.x = -Math.PI / 2; ins.position.y = 3.9; grp.add(ins);
+            var pin = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.75, 32), gold); pin.rotation.x = -Math.PI / 2; pin.position.y = 3.92; grp.add(pin);
+            var hole = new THREE.Mesh(new THREE.CircleGeometry(1.2, 24), dark); hole.rotation.x = -Math.PI / 2; hole.position.y = 3.91; grp.add(hole);
         });
         // The board inside (78.4 \u00d7 44.5 mm, as in uca222-shell.scad), seen through the cable's slot and the sockets'
         // holes: green, with its chip, and the cable running in to it
