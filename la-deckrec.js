@@ -423,7 +423,7 @@
         st.slot = slot || st.slot;
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { openCamDialog('Record the decks here', '<p class="cam-dialog-text">This browser can’t record a sound input.</p>'); return; }
         openCamDialog('Record the decks here', '<div id="dr-body">' +
-            '<p class="cam-dialog-text">Plug the mixer into this device: its USB, the Atm audio interface, or the audio jack (on an iPad without one, a USB-C to 3.5 mm adapter with a mic input). Then choose it below. The sound is recorded here, uncompressed, and each set goes up as that session’s HQ audio when it ends.</p>' +
+            '<p class="cam-dialog-text">Plug the mixer into this device: its USB, the a™ audio interface, or the audio jack (on an iPad without one, a USB-C to 3.5 mm adapter with a mic input). Then choose it below. The sound is recorded here, uncompressed, and each set goes up as that session’s HQ audio when it ends.</p>' +
             '<label class="cam-field" style="margin-top:14px"><span>Decks input</span><select data-dr-in style="height:40px;border-radius:10px;border:1px solid var(--la-line);background:var(--la-input);color:var(--la-text);padding:0 10px"><option>Looking for inputs…</option></select></label>' +
             '<div data-dr-warn></div>' +
             '<div class="dr-meter" aria-hidden="true"><i></i></div><p class="dr-note" style="margin-top:2px">The bar moves with the music. Red means too loud: turn the mixer’s output down a little.</p>' +
@@ -446,7 +446,7 @@
                     ext.map(function(d, i) { return '<option value="' + esc(d.deviceId) + '"' + (d === pick ? ' selected' : '') + '>' + esc(d.label || 'Input ' + (i + 1)) + '</option>'; }).join('') +
                     own.map(function(d) { return '<option value="' + esc(d.deviceId) + '"' + (d === pick ? ' selected' : '') + '>' + esc((d.label || 'Microphone') + ' \u2014 this device\u2019s microphone, not the decks') + '</option>'; }).join('');
                 warn.innerHTML = ext.length ? '' : '<div class="dr-item" style="display:block;margin-top:10px;line-height:1.55"><b class="dr-err">This device doesn\u2019t see the decks yet: only its own microphone.</b><br>' +
-                    'Connect the mixer as a sound input, then press Look again:<br>\u2022 <b>USB:</b> the mixer\u2019s USB, if it works as a USB sound card without a driver on this device, or the Atm audio interface with the mixer\u2019s <b>Rec Out</b> or <b>Booth Out</b> in its line inputs (through a powered USB-C hub if it needs power).<br>' +
+                    'Connect the mixer as a sound input, then press Look again:<br>\u2022 <b>USB:</b> the mixer\u2019s USB, if it works as a USB sound card without a driver on this device, or the a™ audio interface with the mixer\u2019s <b>Rec Out</b> or <b>Booth Out</b> in its line inputs (through a powered USB-C hub if it needs power).<br>' +
                     '\u2022 <b>Audio jack:</b> the headphone jack only takes a microphone plug (4 rings, TRRS): use a line-to-mic TRRS cable or an iRig-type adapter from the mixer\u2019s Rec or Booth Out. A plain stereo cable isn\u2019t heard as an input.' +
                     '<br><button type="button" class="cam-btn" data-dr="rescan" style="margin-top:10px">Rescan</button></div>';
                 if (!pick) { if (!st.seg) closeInput(); render(); return; }

@@ -368,8 +368,8 @@ function planFeatures(planId, type, t, included, name) {
   const k4 = isPro4K(planId, type) ? ['Recorded and delivered in 4K\nYour sets and clips in full 4K resolution, sharp on any screen'] : [];
   const ownCam = 'Use your own camera\nConnect a DJI, a Sony Alpha and more';
   const rentCam = 'Use your own camera, or rent ours\nConnect a DJI, a Sony Alpha and more, or rent one of ours for £149 a month (12-month minimum)';
-  // Our Atm audio interface (la-atm.js): included with the paid Venue and Label plans, more for £55 each
-  const atm = artist ? [] : ['Our Atm audio interface included\nThe mixer’s sound recorded as every set’s HQ audio. More for £55 each'];
+  // Our a™ audio interface (la-atm.js): included with the paid Venue and Label plans, more for £55 each
+  const atm = artist ? [] : ['Our a™ audio interface included\nThe mixer’s sound recorded as every set’s HQ audio. More for £55 each'];
   const who = whoLine(type, planId);
   // Every account: venues and labels (and managements) give their artists access, invited by email (api/brand.js) or
   // signing up themselves; one sign-in then reaches every account they're on (switch-venue.js)
