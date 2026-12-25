@@ -306,9 +306,11 @@ export async function isFreePlan(redis, slug) {
   return a?.plan === 'dj-trial' && !(Number(a.trialFee) > 0);
 }
 // What each plan includes by type: sets (events for a venue) a month, 0 = unlimited; the video it keeps
-// (stored minutes), minutes streamed and GB of files. Venues keep the plan's own allowances.
+// (stored minutes), minutes streamed and GB of files. Venues keep the plan's own allowances. The Artist plan also
+// records from one camera (cameraSlots, api/cameras.js) for up to 12 hours a month (recordedMinutes); camera
+// recording above that is added to the monthly invoice (priceUsage). Live recording is most of what a set costs us.
 export const TYPE_PLAN = {
-  'starter-distribution': { venue: { sets: 8 }, label: { sets: 12, storedMinutes: 6000, deliveredMinutes: 15000, fileGB: 300 }, artist: { sets: 4, storedMinutes: 2000, deliveredMinutes: 5000, fileGB: 100 } },
+  'starter-distribution': { venue: { sets: 8 }, label: { sets: 12, storedMinutes: 6000, deliveredMinutes: 15000, fileGB: 300 }, artist: { sets: 4, storedMinutes: 2000, deliveredMinutes: 5000, fileGB: 100, cameraSlots: 1, recordedMinutes: 720 } },
   'liveset-distribution': { venue: { sets: 16 }, label: { sets: 24, storedMinutes: 15000, deliveredMinutes: 40000, fileGB: 750 }, artist: { sets: 8, storedMinutes: 6000, deliveredMinutes: 15000, fileGB: 300 } },
   'liveset-creative': { venue: { sets: 0 }, label: { sets: 30, storedMinutes: 50000, deliveredMinutes: 200000, fileGB: 3000 }, artist: { sets: 12, storedMinutes: 20000, deliveredMinutes: 60000, fileGB: 1000 } },
 };
@@ -361,6 +363,7 @@ function planFeatures(planId, type, t, included, name) {
   const sets = !t ? '' : t.sets === 0
     ? (venue ? 'Unlimited events\nEvery event on your calendar is recorded' : 'Unlimited sets\nEvery set is recorded in full and kept in your account')
     : venue ? `Up to ${t.sets} events a month\nEach event on your calendar is recorded from start to finish`
+    : t.recordedMinutes ? `Up to ${t.sets} sets a month\nUp to ${hours(t.recordedMinutes)} hours recorded from one camera. Above that, the extra is added to your monthly invoice`
     : `Up to ${t.sets} sets a month\nEach set is recorded in full and kept in your account`;
   const space = `Room for about ${hours(included.storedMinutes || 0)} hours of sets\nYour full sets are kept safe. If you go over, the extra is added to your monthly invoice`;
   const brand = 'Your Brand Kit\nYour logo, animations and fonts on the watermark and thumbnail of every clip';
@@ -424,6 +427,7 @@ export function planForType(plan, type) {
   const t = TYPE_PLAN[plan.id]?.[ty];
   const included = { ...(plan.included || {}) };
   for (const k of USAGE) { if (t && t[k] != null) included[k] = t[k]; if (o[k] != null) included[k] = o[k]; }
+  if (t?.recordedMinutes != null) included.recordedMinutes = t.recordedMinutes;
   const features = planFeatures(plan.id, type, t, included, plan.name) || plan.features;
   const cameras = type === 'artist' ? ({ 'liveset-distribution': 0, 'liveset-creative': 1 }[plan.id] ?? plan.cameras)
     : type === 'venue' && plan.id === 'liveset-distribution' ? Math.max(1, plan.cameras || 0) : plan.cameras;
@@ -431,7 +435,7 @@ export function planForType(plan, type) {
   const maxClips = o.maxClips != null ? o.maxClips : plan.id === 'dj-trial' && ty === 'artist' ? ARTIST_FREE_CLIPS : plan.maxClips;
   const signupFee = o.signupFee != null ? o.signupFee : plan.id === 'dj-trial' && TRIAL_FEES[ty] != null ? TRIAL_FEES[ty] : (plan.signupFee || 0);
   if (plan.id === 'dj-trial' || !(plan.price > 0 || o.price > 0)) return { ...plan, name, features, included, maxClips, signupFee, price: 0, pro4k: false };
-  return { ...plan, name, price: o.price != null ? o.price : priceForType(plan.price, type, plan.id), signupFee, included, features, cameras, maxClips, setsPerMonth: t ? t.sets : undefined, pro4k: isPro4K(plan.id, type) };
+  return { ...plan, name, price: o.price != null ? o.price : priceForType(plan.price, type, plan.id), signupFee, included, features, cameras, maxClips, setsPerMonth: t ? t.sets : undefined, cameraSlots: t?.cameraSlots || 0, pro4k: isPro4K(plan.id, type) };
 }
 export async function readPlansRaw(redis) {
   // The Trial Month is always offered, even when the saved plan list predates it
@@ -641,7 +645,7 @@ export async function venueUsage(slug, auth, { start, end }, artist = null, labe
   const only = artist ? String(artist).toUpperCase().trim() : null;
   if (label) auth = null;   // a record label is billed for its brand kit files only
   const ids = new Set();
-  const usage = { storedMinutes: 0, newMinutes: 0, liveMinutes: 0, deliveredMinutes: 0, delivered4KMinutes: 0, fileBytes: 0, videos: 0, notes: [], muxEncode: {} };
+  const usage = { storedMinutes: 0, newMinutes: 0, liveMinutes: 0, liveVideoMinutes: 0, deliveredMinutes: 0, delivered4KMinutes: 0, fileBytes: 0, videos: 0, notes: [], muxEncode: {} };
   if (auth) {
     // Mux keys that no longer work (environment deleted or keys revoked): bill no video usage, say why
     try { await muxGet(auth, '/video/v1/assets?limit=1&page=1'); }
@@ -658,7 +662,7 @@ export async function venueUsage(slug, auth, { start, end }, artist = null, labe
         usage.storedMinutes += min; usage.videos++;
         const created = Number(a.created_at) * 1000;
         if (created >= start && created < end) {
-          usage.newMinutes += min; if (a.live_stream_id) usage.liveMinutes += min;
+          usage.newMinutes += min; if (a.live_stream_id) { usage.liveMinutes += min; if (a.max_stored_resolution !== 'Audio only') usage.liveVideoMinutes += min; }
           // For Mux's own cost: VOD or live, its quality and resolution
           const q = ({ baseline: 'basic', smart: 'plus' })[a.encoding_tier] || a.video_quality || 'plus';
           const tier = a.resolution_tier || (a.max_stored_resolution === 'Audio only' ? 'audio-only' : '1080p');
@@ -717,6 +721,18 @@ export async function readDiscount(redis, slug) {
   const v = Number(await redis.hGet(DISCOUNTS_KEY, slug).catch(() => 0));
   return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0;
 }
+function liveIncluded(usage, plan) {
+  const live = usage.liveMinutes || 0;
+  if (!(plan && Number(plan.price) > 0)) return 0;
+  const cap = plan.included?.recordedMinutes;
+  return cap == null ? live : Math.max(0, live - Math.max(0, (usage.liveVideoMinutes ?? live) - cap));
+}
+// How many cameras an account may add (0 = no limit): the Artist plan records from one (api/cameras.js)
+export async function cameraSlotsFor(redis, slug) {
+  const plan = await readPlan(redis, slug).catch(() => null);
+  if (!plan) return 0;
+  return planForType(plan, await accountTypeOf(redis, slug)).cameraSlots || 0;
+}
 export function priceUsage(usage, rates, plan, discount = 0) {
   // Usage is priced at cost plus the margin, less the account's discount (the plan's own price is unchanged)
   const off = 1 - Math.min(100, Math.max(0, Number(discount) || 0)) / 100;
@@ -727,8 +743,9 @@ export function priceUsage(usage, rates, plan, discount = 0) {
     { key: 'videoStorage', label: 'Video storage', quantity: usage.storedMinutes, included: inc.storedMinutes || 0, unit: 'minutes stored', rate: rates.videoStorage },
     ...deliveryLines(usage, inc, rates),
     { key: 'videoEncoding', label: 'New video processing', quantity: usage.newMinutes, included: 0, unit: 'minutes added', rate: rates.videoEncoding },
-    // Recording from cameras: in every monthly plan; pay as you go (Trial Month, no plan) pays it per minute
-    { key: 'liveRecording', label: 'Recording from cameras', quantity: usage.liveMinutes || 0, included: plan && Number(plan.price) > 0 ? (usage.liveMinutes || 0) : 0, unit: 'minutes recorded', rate: Number(rates.liveRecording ?? DEFAULT_RATES.liveRecording) || 0 },
+    // Recording from cameras: in every monthly plan (the Artist plan up to its recorded hours; decks audio never
+    // counts); pay as you go (Trial Month, no plan) pays it per minute
+    { key: 'liveRecording', label: 'Recording from cameras', quantity: usage.liveMinutes || 0, included: liveIncluded(usage, plan), unit: 'minutes recorded', rate: Number(rates.liveRecording ?? DEFAULT_RATES.liveRecording) || 0 },
     { key: 'fileStorage', label: 'File storage', quantity: gb, included: inc.fileGB || 0, unit: 'GB', rate: rates.fileStorage },
   ].map(l => {
     const billable = Math.max(0, l.quantity - l.included);

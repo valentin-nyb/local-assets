@@ -13,6 +13,7 @@ import { scheduleWindow } from './camera-schedule.js';
 import { inSession, openSession, closeSession, managedKey } from './_cam-sessions.js';
 import { readArt, eventKey, readLinks } from './next-event.js';
 import { playbackPolicy, muxUrlAuto } from './_signing.js';
+import { cameraSlotsFor } from './_billing.js';
 
 // The venue relay is online when it polled in the last 45 s
 async function relayStatus(redis, slug) {
@@ -272,6 +273,11 @@ export default async function handler(req, res) {
           return res.status(200).json({ camera: cam });
         }
         if (cams.length >= MAX_CAMERAS) return res.status(400).json({ error: `Up to ${MAX_CAMERAS} cameras per venue` });
+        // The Artist plan records from one camera (decks audio doesn't count): api/_billing.js cameraSlotsFor
+        if (kind !== 'audio') {
+          const slots = await cameraSlotsFor(redis, slug).catch(() => 0);
+          if (slots && cams.filter(c => (c.kind || 'obsbot') !== 'audio').length >= slots) return res.status(400).json({ error: 'Your plan records from one camera. Remove it to add another, or ask us about a bigger plan.' });
+        }
         const stream = await mux(session.muxAuth, '/video/v1/live-streams', { method: 'POST', body: newStreamBody(name, kind) });
         const cam = {
           id: 'cam_' + stream.id.slice(0, 12),

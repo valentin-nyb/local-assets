@@ -64,3 +64,21 @@ test('only Live-Set, Enterprise and the admin account get the multi-camera edit'
   assert.equal(await canMulticam(fake('starter-distribution', null, 'on'), 'club'), true);
   assert.equal(await canMulticam(fake('liveset-creative', null, 'off'), 'club'), false);
 });
+
+// The Artist plan: one camera, 12 recorded hours a month; camera recording above that goes on the invoice
+import { planForType, TYPE_PLAN } from '../api/_billing.js';
+test('the Artist plan includes 12 recorded hours from one camera, and bills camera recording above it', () => {
+  const plan = planForType({ id: 'starter-distribution', name: 'Starter', price: 2750, included: {} }, 'artist');
+  assert.equal(plan.cameraSlots, 1);
+  assert.equal(plan.included.recordedMinutes, 720);
+  const line = u => priceUsage(usage(u), DEFAULT_RATES, plan).lines.find(l => l.key === 'liveRecording');
+  assert.equal(line({ liveMinutes: 600, liveVideoMinutes: 600 }).billable, 0);
+  assert.equal(line({ liveMinutes: 900, liveVideoMinutes: 900 }).billable, 180);
+  // Decks audio never counts towards the hours
+  assert.equal(line({ liveMinutes: 1400, liveVideoMinutes: 700 }).billable, 0);
+  // Labels and venues: camera recording stays included, any number of cameras
+  const label = planForType({ id: 'starter-distribution', name: 'Starter', price: 2750, included: {} }, 'label');
+  assert.equal(label.cameraSlots, 0);
+  assert.equal(priceUsage(usage({ liveMinutes: 5000 }), DEFAULT_RATES, label).lines.find(l => l.key === 'liveRecording').billable, 0);
+  assert.ok(TYPE_PLAN['starter-distribution'].artist.recordedMinutes);
+});
