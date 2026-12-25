@@ -82,3 +82,12 @@ test('the Artist plan includes 12 recorded hours from one camera, and bills came
   assert.equal(priceUsage(usage({ liveMinutes: 5000 }), DEFAULT_RATES, label).lines.find(l => l.key === 'liveRecording').billable, 0);
   assert.ok(TYPE_PLAN['starter-distribution'].artist.recordedMinutes);
 });
+
+// Mux storage cost by quality and resolution (mux.com/docs/pricing/overview): decks audio costs a tenth of 720p
+import { muxCost } from '../api/_billing.js';
+test('Mux storage is costed by resolution', () => {
+  const stored = u => muxCost([u]).lines.find(l => l.label === 'Minutes stored').cost;
+  assert.equal(stored({ storedMinutes: 1000, muxStore: { 'plus:1080p': 1000 } }), 3);
+  assert.equal(stored({ storedMinutes: 1000, muxStore: { 'plus:audio-only': 1000 } }), 0.24);
+  assert.equal(stored({ storedMinutes: 1000 }), 3);   // older usage: all at 1080p
+});

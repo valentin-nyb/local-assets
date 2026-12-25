@@ -29,7 +29,13 @@ export const MUX_PRICES = {
     plus:    { 'audio-only': 0.00167, '720p': 0.025, '1080p': 0.03125, '1440p': 0.0625, '2160p': 0.09375 },
     premium: { 'audio-only': 0.0025, '720p': 0.0375, '1080p': 0.046875, '1440p': 0.09375, '2160p': 0.140625 },
   },
-  storage: 0.001,          // per minute stored, per month (prorated by the days it is kept)
+  // Per minute stored, per month (prorated by the days it is kept), by quality and resolution; basic is priced as
+  // plus. Mux's pricing page (mux.com/docs/pricing/overview), first tier. Mux takes 40% off after 30 days unwatched
+  // and 60% after 90, which this leaves out, so the report shows the most it can be.
+  storage: {
+    plus:    { 'audio-only': 0.00024, '720p': 0.0024, '1080p': 0.003, '1440p': 0.0048, '2160p': 0.0096 },
+    premium: { 'audio-only': 0.00024, '720p': 0.0036, '1080p': 0.0045, '1440p': 0.0072, '2160p': 0.0144 },
+  },
   deliveryFree: 100000,    // minutes streamed free each month, across the whole Mux organisation
   delivery: 0.001,         // per minute streamed above that
   delivery4K: 0.0025,
@@ -43,16 +49,21 @@ const QUALITY_LABEL = { basic: 'Basic', plus: 'Plus', premium: 'Premium' };
 export function muxCost(usages, monthPart = 1, freeLeft = MUX_PRICES.deliveryFree) {
   const P = MUX_PRICES, rows = {};
   const add = (key, label, qty, rate) => { const r = rows[key] || (rows[key] = { label, quantity: 0, cost: 0 }); r.quantity += qty; r.cost += qty * rate; };
-  let delivered = 0, delivered4K = 0, stored = 0, gb = 0;
+  let delivered = 0, delivered4K = 0, gb = 0;
   for (const u of usages) {
     for (const [k, min] of Object.entries(u.muxEncode || {})) {
       const [kind, q, tier] = k.split(':');
       const rate = (P.encode[q] || P.encode.plus)[tier] ?? (P.encode[q] || P.encode.plus)['1080p'];
       add('enc:' + k, `Minutes encoded (${kind === 'live' ? 'Live' : 'VOD'}) · ${TIER_LABEL[tier] || tier} ${QUALITY_LABEL[q] || q}`, min, rate);
     }
-    stored += u.storedMinutes || 0; delivered += u.deliveredMinutes || 0; delivered4K += u.delivered4KMinutes || 0; gb += (u.fileBytes || 0) / 1e9;
+    // Stored minutes by quality and resolution (older usage without the split: all at 1080p plus)
+    const store = u.muxStore && Object.keys(u.muxStore).length ? u.muxStore : { 'plus:1080p': u.storedMinutes || 0 };
+    for (const [k, min] of Object.entries(store)) {
+      const [q, tier] = k.split(':'), t = P.storage[q] || P.storage.plus;
+      add('stored', 'Minutes stored', min * monthPart, t[tier] ?? t['1080p']);
+    }
+    delivered += u.deliveredMinutes || 0; delivered4K += u.delivered4KMinutes || 0; gb += (u.fileBytes || 0) / 1e9;
   }
-  add('stored', 'Minutes stored', stored * monthPart, P.storage);
   const free = Math.min(delivered, Math.max(0, freeLeft)), paid = delivered - free, paid4K = Math.min(paid, delivered4K);
   add('streamed', 'Minutes streamed' + (free ? ` (${Math.round(free).toLocaleString('en-GB')} free)` : ''), delivered, 0);
   rows.streamed.cost = (paid - paid4K) * P.delivery + paid4K * P.delivery4K;
@@ -645,7 +656,7 @@ export async function venueUsage(slug, auth, { start, end }, artist = null, labe
   const only = artist ? String(artist).toUpperCase().trim() : null;
   if (label) auth = null;   // a record label is billed for its brand kit files only
   const ids = new Set();
-  const usage = { storedMinutes: 0, newMinutes: 0, liveMinutes: 0, liveVideoMinutes: 0, deliveredMinutes: 0, delivered4KMinutes: 0, fileBytes: 0, videos: 0, notes: [], muxEncode: {} };
+  const usage = { storedMinutes: 0, newMinutes: 0, liveMinutes: 0, liveVideoMinutes: 0, muxStore: {}, deliveredMinutes: 0, delivered4KMinutes: 0, fileBytes: 0, videos: 0, notes: [], muxEncode: {} };
   if (auth) {
     // Mux keys that no longer work (environment deleted or keys revoked): bill no video usage, say why
     try { await muxGet(auth, '/video/v1/assets?limit=1&page=1'); }
@@ -660,6 +671,11 @@ export async function venueUsage(slug, auth, { start, end }, artist = null, labe
         ids.add(a.id);
         const min = (Number(a.duration) || 0) / 60;
         usage.storedMinutes += min; usage.videos++;
+        {
+          const sq = (({ baseline: 'basic', smart: 'plus' })[a.encoding_tier] || a.video_quality) === 'premium' ? 'premium' : 'plus';
+          const st = a.resolution_tier || (a.max_stored_resolution === 'Audio only' ? 'audio-only' : '1080p');
+          usage.muxStore[`${sq}:${st}`] = (usage.muxStore[`${sq}:${st}`] || 0) + min;
+        }
         const created = Number(a.created_at) * 1000;
         if (created >= start && created < end) {
           usage.newMinutes += min; if (a.live_stream_id) { usage.liveMinutes += min; if (a.max_stored_resolution !== 'Audio only') usage.liveVideoMinutes += min; }
