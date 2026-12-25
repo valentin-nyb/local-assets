@@ -189,7 +189,8 @@
         // The CAD's own frame (mm): x from the cable end, y from the front to the RCA side, z up; centred on the case. Shown
         // turned over, as in the render: the a™ and local-assets.com pressed into the bottom face up, the sockets toward you
         var C = [44, 30.2, 11.5], cad = new THREE.Group(), K = 1.13;
-        cad.rotation.x = Math.PI / 2; cad.scale.setScalar(K); cad.position.y = 11.5 * K; dev.add(cad);
+        // H: the case drawn a little lower than the CAD (the sockets and cable keep their round shape)
+        var H = 0.88; cad.rotation.x = Math.PI / 2; cad.scale.set(K, K, K * H); cad.position.y = 11.5 * K * H; dev.add(cad);
         function at(m, x, y, z) { m.position.set(x - C[0], y - C[1], z - C[2]); cad.add(m); return m; }
         var pla = new THREE.MeshStandardMaterial({ color: 0xff5a0c, roughness: 0.62, metalness: 0 });
         // The parts: the tray, its pressed-in a™ and local-assets.com (the print's rough, darker texture there), the lid
@@ -214,7 +215,7 @@
         var dark = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 });
         var insM = { w: new THREE.MeshStandardMaterial({ color: 0xe9e6df, roughness: 0.35 }), r: new THREE.MeshStandardMaterial({ color: 0xb3121a, roughness: 0.35 }) };
         [['w', 32.85], ['r', 48.36], ['w', 62.66], ['r', 77.74]].forEach(function(j) {
-            var grp = new THREE.Group(); at(grp, j[1], 60.4, 13.8);
+            var grp = new THREE.Group(); grp.scale.z = 1 / H; at(grp, j[1], 60.4, 13.8);
             var barrel = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.15, 6.5, 48, 1, true), gold); barrel.position.y = 1.75; barrel.castShadow = true; grp.add(barrel);
             var lip = new THREE.Mesh(new THREE.TorusGeometry(3.95, 0.35, 12, 48), gold); lip.rotation.x = Math.PI / 2; lip.position.y = 5; grp.add(lip);
             var ins = new THREE.Mesh(new THREE.RingGeometry(1.75, 3.7, 48), insM[j[0]]); ins.rotation.x = -Math.PI / 2; ins.position.y = 3.9; grp.add(ins);
@@ -230,7 +231,7 @@
         inner.rotation.z = Math.PI / 2; at(inner, 4, 19.1, 6.95);
         // The USB cable out of its slot in the cable end: a ribbed black sleeve, then the cable down to the table
         var rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.7 });
-        var cab = new THREE.Group(); at(cab, 0, 19.1, 6.95);
+        var cab = new THREE.Group(); cab.scale.z = 1 / H; at(cab, 0, 19.1, 6.95);
         for (var i = 0; i < 9; i++) { var rib = new THREE.Mesh(new THREE.TorusGeometry(2.3 - i * 0.08, 0.7, 12, 32), rubber); rib.rotation.y = Math.PI / 2; rib.position.x = -1.2 - i * 1.7; rib.castShadow = true; cab.add(rib); }
         var core = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 17, 24), rubber); core.rotation.z = Math.PI / 2; core.position.x = -8; cab.add(core);
         var curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-16, 0, 0), new THREE.Vector3(-28, -2, 3), new THREE.Vector3(-42, -10, 14.6), new THREE.Vector3(-80, -34, 14.6), new THREE.Vector3(-200, -80, 14.6), new THREE.Vector3(-900, -340, 14.6)]);
