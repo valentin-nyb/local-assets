@@ -44,7 +44,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player@3"></script>
     <!-- Video.js 10: the decks' live sound, Mux audio with no player around it (hls.js) -->
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
-    <script src="nav-component.js?v=126"></script>
+    <script src="nav-component.js?v=127"></script>
     <script src="la-deckrec.js?v=17"></script>
     <script src="la-camrec.js?v=9"></script>
     <style>
@@ -60,6 +60,7 @@
         .sleek-flap { writing-mode: vertical-rl; text-orientation: mixed; transform: rotate(180deg); font-family: 'JetBrains Mono', monospace; letter-spacing: 0.3em; font-size: 10px; font-weight: 800; }
         .cam-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:16px; }
         .cam-grid:empty { display:none; }
+        body.cal-view #cam-boot { display:none; }
         @media (max-width: 640px) { .cam-grid { grid-template-columns:1fr; } }
         .cam-card { border:1px solid var(--la-line); background:var(--la-surface); border-radius:16px; overflow:hidden; }
         .cam-stage { aspect-ratio:16/9; background:#000; position:relative; }
@@ -875,6 +876,7 @@
                 <div id="mc-box" class="mc-box"></div>
                 <!-- Sets streamed while no session was running: kept 7 days here only, to save under who played -->
                 <div id="unsaved-box" class="uns-box hidden"></div>
+                <la-spin id="cam-boot" topic="cameras"></la-spin>
                 <div id="cam-grid" class="cam-grid"></div>
                 <!-- The decks' sound: on the same page as the cameras, in its own section -->
                 <!-- Hidden until the cameras load (drawCameras shows it, or not when each session has its own decks): no flash on refresh -->
@@ -979,8 +981,7 @@
                 <p id="cal-admin-note" class="deck-sub">Each client connects their own calendar from their account.</p>
                 <p id="cam-error" class="hidden text-center text-[10px] font-mono uppercase tracking-widest text-red-500"></p>
                 <!-- The a™ audio interface, at the bottom of Camera Control (la-atm.js); not on the Calendar view -->
-                <section class="deck-section" id="cam-atm"><div id="atm" data-la-atm></div></section>
-                <script>if (CAL_VIEW) document.getElementById('cam-atm').style.display = 'none';</script>
+                <section class="deck-section" id="cam-atm" style="display:none"><div id="atm" data-la-atm></div></section>
             </div>
         </div>
 
@@ -1216,7 +1217,13 @@
                 var cs = document.getElementById('cal-state'); if (cs && cs.hidden) ['cal-form', 'cal-find'].forEach(function(id) { document.getElementById(id).hidden = false; });
                 err.classList.remove('hidden');
                 camCount(0, 0, true);
-            }
+            } finally { camBootDone(); }
+        }
+        // The first load: the loading lines show until the cameras are in, and only then the a™ panel at the
+        // bottom (it showed first, the end of the page for a moment, before the cameras)
+        function camBootDone() {
+            var b = document.getElementById('cam-boot'); if (b) b.remove();
+            if (!CAL_VIEW) document.getElementById('cam-atm').style.display = '';
         }
 
         // Admin account: every client's cameras in the usual layout, each card named with its account.
@@ -2544,7 +2551,8 @@
             if (!(window.laApp && window.laApp.mac)) return;
             var sec = document.getElementById('mac-section');
             var venue = macVenue();
-            var slots = _cams.filter(function(c) { return !c.external; });
+            // The cameras first, then the decks (each in the order they were added)
+            var slots = _cams.filter(function(c) { return !c.external; }).sort(function(a, b) { return (a.kind === 'audio') - (b.kind === 'audio'); });
             if (!venue || !_camsLoaded) { sec.classList.add('hidden'); return; }
             var st;
             try { st = await window.laApp.mac.state(venue); } catch (_) { return; }
@@ -2859,7 +2867,8 @@
         function renderRemoteMacs() {
             var wrap = document.getElementById('rmac-wrap');
             if (!wrap) return;
-            var slots = _cams.filter(function(c) { return !c.external; });
+            // The cameras first, then the decks (each in the order they were added)
+            var slots = _cams.filter(function(c) { return !c.external; }).sort(function(a, b) { return (a.kind === 'audio') - (b.kind === 'audio'); });
             var own = window.laApp && window.laApp.mac ? (_mac && _mac.mac) || null : null;
             if (window.laApp && window.laApp.mac && !own) return;   // the app's own Mac isn't known yet
             var macs = (_rmacs || []).filter(function(m) {

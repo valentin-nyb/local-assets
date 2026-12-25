@@ -153,7 +153,7 @@ async function readStandardRates(redis) {
 export const DEFAULT_PLANS = [
   { id: 'dj-trial', name: 'Free', price: 0, signupFee: 0, maxClips: 6, cameras: 0,
     included: { storedMinutes: 0, deliveredMinutes: 0, fileGB: 0 },
-    features: ['Free to join, then pay as you go', 'local / assets™ mark on your clips', '6 vertical social clips per session', 'Brand Kit and watermark', 'Use your own camera: DJI, Sony Alpha and more', 'Distribution History', 'Usage charged to your card on the 1st'] },
+    features: ['Free to join, then pay as you go', 'local / assets™ mark on your clips', '6 vertical social clips per session', 'Brand Kit and watermark', 'Use your own camera: Sony, Canon, Nikon, DJI, GoPro and more', 'Distribution History', 'Usage charged to your card on the 1st'] },
   { id: 'starter-distribution', name: 'Starter', price: 2750, maxClips: 6, cameras: 0,
     included: { storedMinutes: 10000, deliveredMinutes: 25000, fileGB: 1000 },
     features: ['Camera available as an add-on', 'Content intake & quality control', 'Up to 8 events processed / month', '6 vertical clips per session', 'Brand Kit, thumbnails & watermark', '1 TB cloud storage'] },
@@ -380,8 +380,10 @@ function planFeatures(planId, type, t, included, name) {
   const brand = 'Your Brand Kit\nYour logo, animations and fonts on the watermark and thumbnail of every clip';
   const clips = n => `${n} vertical clips from every set\nShort videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts`;
   const k4 = isPro4K(planId, type) ? ['Recorded and delivered in 4K\nYour sets and clips in full 4K resolution, sharp on any screen'] : [];
-  const ownCam = 'Use your own camera\nConnect a DJI, a Sony Alpha and more';
-  const rentCam = 'Use your own camera, or rent ours\nConnect a DJI, a Sony Alpha and more, or rent one of ours for £149 a month (12-month minimum)';
+  // The cameras named: everyday ones for an artist, the ones used at events and venues for labels and venues
+  const camKinds = artist ? 'Connect a Sony, Canon, Nikon, DJI, GoPro and more' : 'Connect a PTZ camera (OBSBOT, BirdDog, Panasonic), a Blackmagic, a Sony FX and more';
+  const ownCam = `Use your own camera\n${camKinds}`;
+  const rentCam = `Use your own camera, or rent ours\n${camKinds}, or rent one of ours for £149 a month (12-month minimum)`;
   // Our a™ audio interface (la-atm.js): included with the paid Venue and Label plans, more for £55 each; artists buy theirs for £55
   const atm = artist ? ['Our a™ audio interface for £55\nThe mixer’s sound recorded as every set’s HQ audio'] : ['Our a™ audio interface included\nThe mixer’s sound recorded as every set’s HQ audio. More for £55 each'];
   const who = whoLine(type, planId);

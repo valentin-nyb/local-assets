@@ -87,6 +87,7 @@
         usage: ['Adding up every account…', 'Counting minutes streamed…', 'Measuring video stored…', 'Drawing the chart…'],
         stage: ['Loading the artist’s brand…', 'Finding the logos and fonts…'],
         stream: ['Preparing the stream address…', 'Fetching the stream key…'],
+        cameras: ['Finding your cameras…', 'Checking which are live…', 'Reading tonight’s calendar…', 'Listening for the decks…'],
         page: ['Loading…', 'Almost there…']
     };
     // Braille dots, as npm and other command-line tools spin (never drawn as an emoji, unlike ✳ on iPhones)
