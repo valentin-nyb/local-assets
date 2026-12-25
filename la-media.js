@@ -86,6 +86,7 @@
     // with), the share sheet saves it instead (Photos, Files, Instagram…)
     laMux.touch = function() { try { return matchMedia('(pointer: coarse)').matches; } catch (_) { return false; } };
     var EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'video/mp4': 'mp4', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'application/pdf': 'pdf' };
+    var BYEXT = { m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', aac: 'audio/aac', mp4: 'video/mp4', mov: 'video/quicktime', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' };
     // The sheet's button: sharing needs a fresh tap once the file has taken a while to arrive
     function offer(file, url) {
         var d = document.createElement('div');
@@ -110,7 +111,14 @@
             if (Number(r.headers.get('content-length')) > 150e6) throw new Error('too big to hold');   // a long video: opened instead
             return r.blob();
         }).then(function(b) {
+            // The type, else the real file's own extension in the link (Mux's audio.m4a, highest.mp4…): without
+            // one a phone sees plain "data", and WhatsApp and the iPhone can't play it
             var type = (b.type || '').split(';')[0], ext = EXT[type];
+            if (!ext) {
+                var src = ''; try { var q = new URL(url, location.href); src = q.searchParams.get('u') || q.pathname; } catch (_) {}
+                var m = /\.([A-Za-z0-9]{2,4})(?:$|\?)/.exec(src.split('?')[0]);
+                if (m) { ext = m[1].toLowerCase(); type = BYEXT[ext] || type; }
+            }
             var f = new File([b], /\.[A-Za-z0-9]{2,4}$/.test(name) || !ext ? name : name + '.' + ext, { type: type || 'application/octet-stream' });
             if (!navigator.canShare({ files: [f] })) return offer(null, url);
             return navigator.share({ files: [f] }).catch(function(e) { if (!e || e.name !== 'AbortError') offer(f, url); });
