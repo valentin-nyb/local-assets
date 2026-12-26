@@ -134,10 +134,10 @@
         });
     }
     // The real a™ audio interface in WebGL (three.js from the CDN): the two-part orange case with rounded edges, the
-    // a™ logo and local-assets.com pressed into the plate, four feet, two screws, the four RCA sockets (white, red) on
+    // a™ logo pressed into the plate and local-assets.com raised on it, four feet, two screws, the four RCA sockets (white, red) on
     // the long side and the cable's ribbed sleeve at one end. It turns by itself and can be dragged. If WebGL or the
     // library can't load, the CSS box above stays.
-    var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js', MODEL_URL = '/models/atm-case.dat?v=3';
+    var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js', MODEL_URL = '/models/atm-case.dat?v=4';
     function upgrade(scene) {
         if (!scene || scene.dataset.gl) return; scene.dataset.gl = '1';
         // The drawn box stays hidden while the 3D model loads (it showed for a moment on every reload); it comes
@@ -215,7 +215,8 @@
         var dark = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 });
         var insM = { w: new THREE.MeshStandardMaterial({ color: 0xe9e6df, roughness: 0.35 }), r: new THREE.MeshStandardMaterial({ color: 0xb3121a, roughness: 0.35 }) };
         [['w', 32.85], ['r', 48.36], ['w', 62.66], ['r', 77.74]].forEach(function(j) {
-            var grp = new THREE.Group(); grp.scale.z = 1 / H; at(grp, j[1], 60.4, 13.8);
+            // (v2 case, 25 Dec: 0.5 mm further from the cable end and 13.45 mm up, where the first print showed them)
+            var grp = new THREE.Group(); grp.scale.z = 1 / H; at(grp, j[1] + 0.5, 60.4, 13.45);
             var barrel = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.15, 6.5, 48, 1, true), gold); barrel.position.y = 1.75; barrel.castShadow = true; grp.add(barrel);
             var lip = new THREE.Mesh(new THREE.TorusGeometry(3.95, 0.35, 12, 48), gold); lip.rotation.x = Math.PI / 2; lip.position.y = 5; grp.add(lip);
             var ins = new THREE.Mesh(new THREE.RingGeometry(1.75, 3.7, 48), insM[j[0]]); ins.rotation.x = -Math.PI / 2; ins.position.y = 3.9; grp.add(ins);
