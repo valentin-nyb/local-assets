@@ -459,6 +459,8 @@
             if (a.paused) c.push(['bad', 'Paused']);
             else if (a.unpaid.length) c.push(['bad', 'Unpaid ' + a.unpaid.join(', ')]);
             else if (a.setupPending) c.push(['warn', 'Setting up']);
+            // A paid plan that nobody pays: no card and no Stripe plan (an emailed invoice doesn't count)
+            else if (a.planPrice > 0 && !a.card && (a.subscription === 'none' || a.subscription === 'canceled')) c.push(['bad', 'Not active', (a.plan || 'Its plan') + ' is set, but there is no card or Stripe plan paying for it']);
             else c.push(['ok', 'Active']);
             if (a.discount) c.push(['ok', a.discount + '% off usage']);
             if (a.endsAt) c.push(['warn', 'Plan ends ' + day(a.endsAt)]);

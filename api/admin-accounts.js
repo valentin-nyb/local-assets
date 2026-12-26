@@ -4,7 +4,7 @@ import { blist as list, bdel as del } from './_brandstore.js';
 import { redisClient } from './_redis.js';
 import { propagateRename } from './_names.js';
 import { getWebSessionAuth, getVenuesConfig, isAdminVenue, refreshRegistry, getMuxAuthForVenue, MEMBERS_KEY, freshVenues, LOGINS_KEY, EDITS_KEY, accountLogins } from './_venues.js';
-import { readAssignments, readPlans, stripeClient, accountTypeOf, DISCOUNTS_KEY, assignKey, MULTICAM_SWITCH_KEY, multicamByPlan, TRIAL_REQUESTS_KEY, TRIAL_INVITES_KEY } from './_billing.js';
+import { readAssignments, readPlans, planForType, stripeClient, accountTypeOf, DISCOUNTS_KEY, assignKey, MULTICAM_SWITCH_KEY, multicamByPlan, TRIAL_REQUESTS_KEY, TRIAL_INVITES_KEY } from './_billing.js';
 import { randomBytes } from 'node:crypto';
 import { unpaidKey, readUnpaid } from './_suspend.js';
 import { thumbnailPrefix } from './_thumbnails.js';
@@ -132,6 +132,8 @@ export default async function handler(req, res) {
           return {
             slug, name: v.name || slug, logins: accountLogins(slug, v), type,
             email: asg.email || v.email || '', plan: (plans.find(p => p.id === asg.plan) || {}).name || asg.plan || '', planId: asg.plan || '',
+            // its monthly price for this kind of account (0: Free or no plan)
+            planPrice: (() => { const pl = plans.find(p => p.id === asg.plan); return pl ? Number(planForType(pl, type)?.price) || 0 : 0; })(),
             paused: unpaid.some(i => i.id === ADMIN_PAUSE), unpaid: unpaid.filter(i => i.id !== ADMIN_PAUSE && i.target === 'venue').map(i => i.number || i.id),
             subscription: sub ? sub.status : subId ? 'unknown' : 'none', card, endsAt: ends ? ends * 1000 : null,
             setupPending: v.status === 'pending', artists, video: !!getMuxAuthForVenue({ slug, ...v }), discount: Number(discounts?.[slug]) || 0,
