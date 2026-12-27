@@ -1,6 +1,7 @@
 import './_report.js';   // errors go to Rollbar
 import { redisClient } from './_redis.js';
-import { readPlans, planForType, SITE_PLANS } from './_billing.js';
+import { readPlans, planForType, SITE_PLANS, useKeepWindow } from './_billing.js';
+import { readRetention } from './_retention.js';
 
 // Public plan list for the home page (names, prices and what each includes), as edited in Billing → Plans.
 // Nothing private: the same numbers the pricing section shows. Cached at the edge for a minute.
@@ -16,6 +17,8 @@ export default async function handler(req, res) {
     }));
     // Each plan as an artist, a record label and a venue get it: name, price and what's included, in words;
     // site: one of the plans the site sells to that kind of account
+    // How long sets are kept, on the cards only while it's on (Billing → Keep sets)
+    useKeepWindow(await readRetention(redis).catch(() => null));
     const all = (await readPlans(redis)).filter(p => p.id !== 'payg');
     const byType = Object.fromEntries(['artist', 'label', 'venue'].map(t => [t, all.map(p => { const x = planForType(p, t); return { id: x.id, name: x.name, price: Number(x.price) || 0, signupFee: Number(x.signupFee) || 0, site: SITE_PLANS.some(([id, ty]) => id === x.id && ty === t), features: x.features || [] }; })]));
     res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=600');

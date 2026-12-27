@@ -1063,6 +1063,8 @@
             else camOsd('nosig', 'No signal', '0 cam');
         }
 
+        // _fourK: the account is kept in 4K, so a camera on the venue's Mac can be kept in 4K there (api/_keep4k.js)
+        var _fourK = false;
         var _camsLoaded = false, _cams = [], _camKey = '', _calNow = null, _calSched = null, _mcAllowed = false, _multiSess = false;
         // Opened with Open in window (camera.html?solo=id): this window shows that one camera or decks, filling it
         var _solo = ''; try { _solo = new URLSearchParams(location.search).get('solo') || ''; } catch (_) {}
@@ -1171,7 +1173,7 @@
                 if (!res.ok) throw new Error(data.error || res.status);
                 if (data.admin) { renderAdminCameras(data.venues || []); return; }
                 _relay = data.relay || null; paintRelay(); paintDjLink();
-                _cams = data.cameras || []; _camsLoaded = true;
+                _cams = data.cameras || []; _camsLoaded = true; _fourK = data.fourK === true;
                 // Its own window (Open in window): only that camera or decks
                 if (_solo) {
                     _cams = _cams.filter(function(c) { return c.id === _solo; });
@@ -2468,7 +2470,9 @@
             if (l.state === 'missing') t += l.detail;
             else if (l.state === 'blocked') t = 'Allow ' + (l.detail === 'camera' ? 'Camera' : 'Microphone') + ' for a™ in System Settings → Privacy & Security';
             else if (l.state === 'error' || (l.state === 'starting' && l.detail)) t = l.detail || 'Something went wrong';
-            return '<span class="mac-chip ' + m[1] + '">' + esc(t) + '</span>';
+            // Keep in 4K (electron-app/this-mac.js): kept on the Mac, or why not (the stream goes on at 1080p either way)
+            var k4 = !l.k4 ? '' : l.k4 === 'on' ? ' <span class="mac-chip">Keeping 4K</span>' : ' <span class="mac-chip warn">' + esc(l.k4) + '</span>';
+            return '<span class="mac-chip ' + m[1] + '">' + esc(t) + '</span>' + k4;
         }
         function macOptions(names, current, none) {
             var list = names.slice();
@@ -2595,7 +2599,7 @@
                         ? '<label>Mixer or audio input<select data-mac="audio">' + macOptions(d.audio, cur.audio, away ? awayText : 'Not from this Mac') + '</select>' +
                           // The same input as a camera's sound (a DJI Mic paired to the camera comes in through it): the camera records it
                           (cur.audio && Object.keys(st.links).some(function(o) { var x = st.links[o]; return o !== c.id && x.kind !== 'audio' && (x.sound || x.audio) === cur.audio; })
-                              ? '<small style="color:var(--la-bad)">A camera on this Mac already sends this sound. Remove this Decks audio slot: with none, the camera\u2019s sound is saved as each set\u2019s HQ audio.</small>' : '') + '</label>'
+                              ? '<small style="color:var(--la-bad)">A camera on this Mac already sends this sound. Set that camera\u2019s sound to No sound: the HQ audio only comes from the decks.</small>' : '') + '</label>'
                         : '<label>Camera<select data-mac="video">' + macOptions(d.video, cur.video, away ? awayText : 'Not from this Mac') + '</select></label>' +
                           '<label>Sound<select data-mac="audio">' + macOptions(d.audio, cur.audio, 'No sound') + '</select>' +
                           // a™ takes the sound from a wireless mic's receiver (DJI Mic and the like) while it's plugged in
@@ -3368,6 +3372,7 @@
                 (c || !deckForm ? '' : '<label class="cam-deckfor-add" hidden>Decks of<select name="forArtist"></select><small>Both: the session\u2019s HQ audio. One artist: their own decks, saved in the session too.</small></label>') +
                 '<label class="cam-obsbot-only">IP address<input name="ip" maxlength="70" placeholder="192.168.1.50" value="' + esc(c && c.ip) + '"><small>Optional. Lets you steer it from Control.</small></label>' +
                 '<label class="cam-check cam-not-audio"><input type="checkbox" name="main"' + (c && (c.main || (!_cams.some(function(x) { return x.main; }) && _cams.filter(function(x) { return !x.external && x.kind !== 'audio'; })[0] === c)) ? ' checked' : '') + '><span>Main camera<small>Its recording is each session\u2019s 4K long form.</small></span></label>' +
+                '<label class="cam-check cam-4k" hidden><input type="checkbox" name="keep4k"' + (c && c.keep4k ? ' checked' : '') + '><span>Keep it in 4K<small>For a camera that sends 4K to the Mac. a\u2122 keeps the 4K there and uploads it after each set: the session, its edit and its clips are made from it. Live stays 1080p.</small></span></label>' +
                 '<label class="cam-check"><input type="checkbox" name="followCalendar"' + (!c || c.followCalendar !== false ? ' checked' : '') + '><span>Start and stop with the calendar<small>Records each set, 2 minutes either side. Off: it records only with Create a session.</small></span></label>' +
                 // Rarely needed: folded away
                 '<details class="cam-more cam-obsbot-only"' + (c && (c.ndiName || c.sleepBetween) ? ' open' : '') + '><summary>More options</summary>' +
@@ -3413,12 +3418,17 @@
                 if (form.sessionArtist) form.sessionArtist.addEventListener('input', dfUpd);
                 dfUpd();
             }
+            // Editing a camera on the venue's Mac: it shows as Other camera, and stays on the Mac unless another model is picked
+            var thisMac = !!(c && c.model === 'This Mac');
+            if (form.model) form.model.addEventListener('change', function() { form.model.dataset.picked = '1'; syncKind(); });
             var syncKind = function(e) {
                 var k = form.kind.value, other = k === 'other';
                 form.querySelectorAll('.cam-obsbot-only').forEach(function(el) { el.hidden = k !== 'obsbot'; }); form.querySelectorAll('.cam-other-only').forEach(function(el) { el.hidden = !other; });
                 form.querySelectorAll('.cam-audio-only').forEach(function(el) { el.hidden = k !== 'audio'; });
                 form.querySelectorAll('.cam-not-audio').forEach(function(el) { el.hidden = k === 'audio'; });
                 form.querySelectorAll('.cam-mac-only').forEach(function(el) { el.hidden = k !== 'mac'; });
+                // Keep in 4K: a camera on the venue's Mac (added here, or one already there), on an account kept in 4K
+                form.querySelectorAll('.cam-4k').forEach(function(el) { el.hidden = !(_fourK && (k === 'mac' || (thisMac && k === 'other' && !form.model.dataset.picked))); });
                 var sb = form.querySelector('[type=submit]'); if (sb && !c) sb.disabled = k === 'mac' && !inApp;
                 var sub = form.querySelector('[type=submit]'); if (sub && !c) sub.textContent = 'Add';
                 if (e && !c && k === 'audio' && !form.name.value) form.name.value = 'Decks';
@@ -3456,7 +3466,7 @@
                 if (k === 'mac' && !macVid) return stop('Choose the camera plugged into this Mac.');
                 if (k === 'obsbot' && form.sleepBetween.checked && !form.ip.value.trim()) { form.querySelector('.cam-more').open = true; return stop('Sleep between sets needs the camera\u2019s IP address.'); }
                 var added = null;
-                camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: ['mac', 'phone', 'here'].indexOf(k) >= 0 ? 'other' : k, model: k === 'mac' ? 'This Mac' : k === 'phone' ? 'Phone' : k === 'here' ? 'This device' : form.model.value, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked, main: k === 'audio' ? false : form.main.checked, forArtist: k === 'audio' && form.forArtist && !form.querySelector('.cam-deckfor-add').hidden ? form.forArtist.value : '' })
+                camApi({ action: c ? 'update' : 'add', id: c && c.id, kind: ['mac', 'phone', 'here'].indexOf(k) >= 0 ? 'other' : k, model: k === 'mac' || (thisMac && k === 'other' && !form.model.dataset.picked) ? 'This Mac' : k === 'phone' ? 'Phone' : k === 'here' ? 'This device' : form.model.value, keep4k: form.querySelector('.cam-4k').hidden ? undefined : form.keep4k.checked, name: form.name.value, ndiName: form.ndiName.value, ip: form.ip.value, followCalendar: form.followCalendar.checked, sleepBetween: form.sleepBetween.checked, main: k === 'audio' ? false : form.main.checked, forArtist: k === 'audio' && form.forArtist && !form.querySelector('.cam-deckfor-add').hidden ? form.forArtist.value : '' })
                     .then(async function(d) {
                         if (!c) added = d.camera || {};
                         // Into the session picked: the same artist on stage (and the same title, venue and date) as the

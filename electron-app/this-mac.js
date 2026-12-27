@@ -39,6 +39,22 @@ const RETRY_DROPPED_MS = 3000       // it was sending and stopped: reconnect qui
 const HD = 1920 * 1080
 const VIDEO_MODES = [['1920x1080', '30'], ['1280x720', '30'], [null, '30'], [null, null]]
 
+// Keep in 4K (Camera Control → the camera → Keep it in 4K; api/_keep4k.js): the camera is opened at 4K and its
+// picture kept here in 4K by the Mac's hardware encoder, in one-minute pieces, while the stream goes out at 1080p
+// as always (the live encoder, x264, still only ever does 1080p: larger was more than the Mac could encode live).
+// After each set the site lists the sessions waiting for their 4K: the pieces of each set's time are joined as they
+// are (each part's real time goes with them, so the auto edit keeps every part in its place), uploaded with the
+// session's tags, and that 4K becomes the session. Kept here for 2 days, then deleted.
+const K4_MIN_FREE = 20e9            // under 20 GB free on the Mac: no 4K kept (the stream goes on as always)
+const K4_KEEP_MS = 48 * 3600e3
+const K4_RATE = { hevc_videotoolbox: '25M', h264_videotoolbox: '40M' }
+const k4Root = () => path.join(app.getPath('videos'), 'a™ 4K')
+const safeName = v => String(v).replace(/[^A-Za-z0-9_-]/g, '_')
+const k4DirOf = (venue, slotId) => path.join(k4Root(), safeName(venue), safeName(slotId))
+const k4Want = {}       // link id → true: the slot is set to Keep it in 4K (api/cameras.js keep4k)
+const k4Modes = {}      // camera name → [size, fps] of its 4K mode, or null (asked once)
+let k4Done = {}         // session id → when its 4K went up (or the site was told there's none)
+
 const configFile = () => path.join(app.getPath('userData'), 'this-mac.json')
 // A short log for support (keys are never in it): ~/Library/Application Support/a™/this-mac.log
 function log(line) {
@@ -63,12 +79,13 @@ function load() {
   let c = {}
   try { c = JSON.parse(fs.readFileSync(configFile(), 'utf8')) } catch {}
   links = c.links || {}; noauto = Array.isArray(c.noauto) ? c.noauto : []
+  k4Done = c.k4Done && typeof c.k4Done === 'object' ? c.k4Done : {}
   macId = /^[a-f0-9]{32}$/.test(c.macId || '') ? c.macId : require('crypto').randomBytes(16).toString('hex')
   if (macId !== c.macId) save()
 }
 function save() {
   fs.mkdirSync(path.dirname(configFile()), { recursive: true })
-  fs.writeFileSync(configFile(), JSON.stringify({ macId, links, noauto }, null, 2), { mode: 0o600 })
+  fs.writeFileSync(configFile(), JSON.stringify({ macId, links, noauto, k4Done }, null, 2), { mode: 0o600 })
 }
 const seal = key => safeStorage.encryptString(key).toString('base64')
 const open = sealed => { try { return safeStorage.decryptString(Buffer.from(sealed, 'base64')) } catch { return '' } }
@@ -216,6 +233,166 @@ function feed(tap, data) {
   tap.out.write(buf)
 }
 
+// ── Keep in 4K ───────────────────────────────────────────────────────────────
+// The camera's 4K mode, asked once (ffmpeg lists a camera's modes when asked for one it doesn't have): the
+// smallest 4K picture landscape (3840×2160 before 4096×2160) at up to 30 fps
+function probe4k(name) {
+  if (name in k4Modes) return Promise.resolve(k4Modes[name])
+  const idx = indexOf('video', name)
+  if (idx == null) return Promise.resolve(null)
+  return new Promise(resolve => {
+    execFile(FFMPEG, ['-hide_banner', '-f', 'avfoundation', '-framerate', '30', '-video_size', '1x1', '-i', idx + ':none', '-frames:v', '1', '-f', 'null', '-'], { timeout: 10000 }, (_e, _o, err) => {
+      const text = String(err)
+      if (!/Supported modes/i.test(text)) return resolve(null)   // couldn't ask (the camera busy): asked again next time
+      const modes = [...text.matchAll(/(\d{3,4})x(\d{3,4})@\[(\d+(?:\.\d+)?)/g)].map(m => ({ w: +m[1], h: +m[2], fps: +m[3] }))
+        .filter(m => m.w >= 3840 && m.h >= 2160 && m.w >= m.h && m.fps >= 23 && m.fps <= 31)
+        .sort((a, b) => a.w * a.h - b.w * b.h || b.fps - a.fps)
+      k4Modes[name] = modes[0] ? [modes[0].w + 'x' + modes[0].h, String(modes[0].fps)] : null
+      log(name + (k4Modes[name] ? ' sends 4K: ' + k4Modes[name].join(' @ ') : ' doesn\'t send 4K'))
+      resolve(k4Modes[name])
+    })
+  })
+}
+function freeBytes(dir) { try { const st = fs.statfsSync(dir); return st.bavail * st.bsize } catch { return 0 } }
+// The pieces kept for one camera, oldest first: each named by the second it began, ending when the next one
+// began or when it was last written (a stream that stopped)
+function k4Segments(dir) {
+  let files = []
+  try { files = fs.readdirSync(dir).filter(f => /^\d{9,11}\.ts$/.test(f)) } catch {}
+  const segs = files.map(f => ({ file: path.join(dir, f), start: Number(f.slice(0, -3)) * 1000 })).sort((a, b) => a.start - b.start)
+  segs.forEach((sg, i) => {
+    let m = sg.start; try { m = fs.statSync(sg.file).mtimeMs } catch {}
+    const next = segs[i + 1]
+    sg.end = Math.max(sg.start + 1000, next ? Math.min(next.start, m) : m)
+  })
+  return segs
+}
+// How long a piece's picture really is (ffmpeg names a piece when it opens it, which for the first one of a
+// stream is before the camera's first frame: its true start is its end less this)
+function durationOf(file) {
+  return new Promise(resolve => execFile(FFMPEG, ['-hide_banner', '-i', file], { timeout: 15000 }, (_e, _o, err) => {
+    const m = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(String(err))
+    resolve(m ? (+m[1] * 3600 + +m[2] * 60 + +m[3]) * 1000 : 0)
+  }))
+}
+function ff(args) {
+  return new Promise((resolve, reject) => execFile(FFMPEG, ['-hide_banner', '-nostats', '-loglevel', 'error', '-y', ...args], { maxBuffer: 4e6 },
+    (e, _o, err) => e ? reject(new Error(String(err || e.message).split('\n').filter(Boolean).slice(-2).join(' | '))) : resolve()))
+}
+// One set's 4K: its pieces joined as they are (no filler: a reconnect's gap is simply left out), cut to the set's
+// time, as an MP4. Returns the file and the real start and length of each part (the stream started, or started
+// again after a reconnect), which go up with it so the auto edit puts each part at its real moment
+async function k4Cut(dir, segs, job) {
+  const work = path.join(dir, '.work'); fs.mkdirSync(work, { recursive: true })
+  const out = path.join(work, safeName(job.id) + '.mp4'), list = path.join(work, 'list.txt')
+  // How much picture each piece really holds; the first piece after a break (the stream started or reconnected)
+  // starts when its picture does
+  for (let i = 0; i < segs.length; i++) {
+    segs[i].dur = await durationOf(segs[i].file) || (segs[i].end - segs[i].start)
+    if (i === 0 || segs[i].start - segs[i - 1].end > 1500) segs[i].start = Math.max(segs[i].start, segs[i].end - segs[i].dur)
+  }
+  // The parts: pieces that follow on from each other, as long as the picture they hold, clipped to the set's time
+  const parts = []
+  for (const sg of segs) {
+    const last = parts[parts.length - 1]
+    if (last && sg.start - last.lastEnd <= 1500) { last.end += sg.dur; last.lastEnd = sg.end }
+    else parts.push({ start: sg.start, end: sg.start + sg.dur, lastEnd: sg.end })
+  }
+  const from = Math.max(job.from, segs[0].start)
+  const kept = parts.map(pt => ({ start: Math.max(pt.start, from), end: Math.min(pt.end, job.to) })).filter(pt => pt.end - pt.start > 500)
+  try {
+    fs.writeFileSync(list, segs.map(sg => "file '" + sg.file.replace(/'/g, "'\\''") + "'").join('\n') + '\n')
+    // From the set's start (measured on the first part) for as long as the parts it keeps last
+    const length = kept.reduce((n, pt) => n + (pt.end - pt.start), 0)
+    await ff(['-f', 'concat', '-safe', '0', '-i', list, '-ss', ((from - segs[0].start) / 1000).toFixed(3), '-t', (length / 1000).toFixed(3),
+      '-map', '0', '-c', 'copy', '-movflags', '+faststart', out])
+  } finally { fs.rmSync(list, { force: true }) }
+  return { file: out, segs: kept.map(pt => ({ start: Math.round(pt.start), dur: Math.round(pt.end - pt.start) / 1000 })) }
+}
+function putFile(url, file) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url), size = fs.statSync(file).size
+    const req = require('https').request({ method: 'PUT', hostname: u.hostname, path: u.pathname + u.search, headers: { 'Content-Length': size, 'Content-Type': 'video/mp4' } }, res => {
+      res.resume(); res.statusCode < 300 ? resolve() : reject(new Error('the upload was refused (' + res.statusCode + ')'))
+    })
+    req.setTimeout(10 * 60e3, () => req.destroy(new Error('the upload stalled')))
+    req.on('error', reject)
+    fs.createReadStream(file).on('error', reject).pipe(req)
+  })
+}
+// Every minute: the sessions waiting for the 4K of a camera kept here, one set at a time (an upload can take hours)
+let k4Busy = false
+const k4Fails = {}
+async function k4Work() {
+  if (k4Busy || !getToken) return
+  k4Busy = true
+  try {
+    k4Sweep()
+    const token = await getToken()
+    if (!token) return
+    let dirs = []; try { dirs = fs.readdirSync(k4Root()) } catch { return }
+    const venues = [...new Set(Object.values(links).map(l => l.venue))].filter(v => dirs.includes(safeName(v)))
+    for (const venue of venues) {
+      const api = (init = {}) => session.defaultSession.fetch(SITE + '/api/mac-4k', { ...init, signal: AbortSignal.timeout(20000),
+        headers: { Authorization: 'Bearer ' + token, 'X-LA-Venue': venue, 'Content-Type': 'application/json' } })
+      const r = await api()
+      if (!r.ok) continue
+      const { jobs = [] } = await r.json()
+      for (const job of jobs) {
+        if (Date.now() < job.to + 60e3) continue                                   // the set has only just ended
+        if (k4Done[job.id] && Date.now() - k4Done[job.id] < 12 * 3600e3) continue  // sent: the site is making it
+        const dir = k4DirOf(venue, job.slot)
+        if (!fs.existsSync(dir)) continue                                          // a camera on another Mac
+        const post = body => api({ method: 'POST', body: JSON.stringify({ ...body, id: job.id }) })
+        const none = async why => { await post({ action: 'none', why }); k4Done[job.id] = Date.now(); save(); log('4K of ' + job.id + ': ' + why + ', its 1080p carries on') }
+        const segs = k4Segments(dir).filter(sg => sg.end > job.from - 5e3 && sg.start < job.to + 5e3)
+        if (!segs.length) { await none('nothing kept in 4K for that time'); return }
+        const need = segs.reduce((n, sg) => { try { return n + fs.statSync(sg.file).size } catch { return n } }, 0)
+        if (freeBytes(dir) < need * 1.1 + 2e9) { log('4K of ' + job.id + ': not enough space to join it yet'); continue }
+        let file = null
+        try {
+          const cut = await k4Cut(dir, segs, job)
+          file = cut.file
+          const up = await post({ action: 'upload', start: cut.segs[0] ? cut.segs[0].start : job.from, segs: cut.segs.slice(0, 100) })
+          const d = await up.json().catch(() => ({}))
+          if (d.none) { k4Done[job.id] = Date.now(); save(); log('4K of ' + job.id + ': ' + (d.error || 'not wanted')); return }
+          if (!up.ok || !d.url) throw new Error(d.error || 'no upload link (' + up.status + ')')
+          log('4K of ' + job.id + ': uploading ' + Math.round(fs.statSync(file).size / 1e6) + ' MB')
+          await putFile(d.url, file)
+          k4Done[job.id] = Date.now(); delete k4Fails[job.id]; save()
+          log('4K of ' + job.id + ' uploaded')
+        } catch (e) {
+          k4Fails[job.id] = (k4Fails[job.id] || 0) + 1
+          log('4K of ' + job.id + ' failed (' + k4Fails[job.id] + '): ' + (e.message || e))
+          if (k4Fails[job.id] >= 5) await none('it failed 5 times').catch(() => {})
+        } finally { if (file) fs.rmSync(file, { force: true }) }
+        return
+      }
+    }
+  } catch (e) { log('4K: ' + (e.message || e)) } finally { k4Busy = false }
+}
+// Pieces older than 2 days, and what's left of an interrupted join, are deleted; so are old notes of sets sent
+let k4SweptAt = 0
+function k4Sweep() {
+  if (Date.now() - k4SweptAt < 3600e3) return
+  k4SweptAt = Date.now()
+  const walk = d => { try { return fs.readdirSync(d, { withFileTypes: true }) } catch { return [] } }
+  for (const v of walk(k4Root())) if (v.isDirectory()) for (const c of walk(path.join(k4Root(), v.name))) if (c.isDirectory()) {
+    const dir = path.join(k4Root(), v.name, c.name)
+    for (const f of walk(dir)) {
+      const p = path.join(dir, f.name)
+      try {
+        const age = Date.now() - fs.statSync(p).mtimeMs
+        if (f.isFile() && /\.ts$/.test(f.name) && age > K4_KEEP_MS) fs.rmSync(p, { force: true })
+        if (f.isDirectory() && f.name === '.work' && age > 24 * 3600e3 && !k4Busy) fs.rmSync(p, { recursive: true, force: true })
+      } catch {}
+    }
+  }
+  let changed = false
+  for (const [id, at] of Object.entries(k4Done)) if (Date.now() - at > 3 * 86400e3) { delete k4Done[id]; changed = true }
+  if (changed) save()
+}
+
 // ── Streaming ────────────────────────────────────────────────────────────────
 function argsFor(link, key, run) {
   const out = ['-rtmp_tcurl', `rtmps://${MUX_HOST}:443/app`, '-f', 'flv', ingest() + key]
@@ -235,7 +412,8 @@ function argsFor(link, key, run) {
       '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency',
       '-b:v', '300k', '-maxrate', '300k', '-bufsize', '600k', '-g', '20', '-keyint_min', '20', '-sc_threshold', '0', '-pix_fmt', 'yuv420p', ...audioOut, ...out]
   }
-  const [size, fps] = run.picked || VIDEO_MODES[run.mode] || VIDEO_MODES[VIDEO_MODES.length - 1]
+  const k4 = run.k4
+  const [size, fps] = k4 ? [k4.size, k4.fps] : run.picked || VIDEO_MODES[run.mode] || VIDEO_MODES[VIDEO_MODES.length - 1]
   const a = soundOf(link) ? indexOf('audio', soundOf(link)) : null
   // A picture over 1080p is scaled to fit 1920 on its long side before encoding
   const [w, h] = (size || '').split('x').map(Number)
@@ -244,24 +422,30 @@ function argsFor(link, key, run) {
   // a keyframe every 2 s, no B-frames
   const videoOut = ['-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'high',
     '-b:v', '4500k', '-maxrate', '4500k', '-bufsize', '9000k', '-r', '30', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-pix_fmt', 'yuv420p']
+  // What goes out: the stream (1080p), the preview frames and, kept in 4K, the 4K pieces here. One capture split
+  // three ways: the 4K by the Mac's hardware encoder, the stream by x264 at 1080p as without 4K
+  const outputs = (amap, tsoff) => k4
+    ? ['-filter_complex', '[0:v]split=3[k][s0][p0];[s0]scale=1920:-2[s];[p0]fps=12,scale=640:-2[p]',
+      '-map', '[s]', '-map', amap, ...videoOut, ...audioOut, ...tsoff, ...out,
+      '-map', '[k]', '-map', amap, '-c:v', k4.enc, '-b:v', K4_RATE[k4.enc], '-g', '60', '-realtime', '1', ...audioOut, ...tsoff,
+      '-f', 'segment', '-segment_time', '60', '-segment_format', 'mpegts', '-reset_timestamps', '1', '-strftime', '1', path.join(k4.dir, '%s.ts'),
+      '-map', '[p]', '-an', '-q:v', '7', '-f', 'mjpeg', 'pipe:3']
+    : ['-map', '0:v', '-map', amap, ...fit, ...videoOut, ...audioOut, ...tsoff, ...out, ...previewOut()]
   // The sound from the page: both inputs keep the Mac's clock (-copyts), the picture stamped as it arrives
   // and the sound's first sample at the moment ffmpeg starts, then moved back to zero on the way out
   if ((a != null || (tap && tap.follower)) && tap) return ['-hide_banner', '-nostats', '-loglevel', 'error', '-progress', 'pipe:1', '-y', '-copyts',
     ...Q, '-use_wallclock_as_timestamps', '1', '-f', 'avfoundation', ...(fps ? ['-framerate', fps] : []), ...(size ? ['-video_size', size] : []),
     '-i', indexOf('video', link.video) + ':none',
     '-itsoffset', String(tap.t0 / 1000), ...tapIn,
-    '-map', '0:v', '-map', '1:a', ...fit, ...videoOut, ...audioOut, '-output_ts_offset', String(-tap.t0 / 1000), ...out,
-    ...previewOut()]
+    ...outputs('1:a', ['-output_ts_offset', String(-tap.t0 / 1000)])]
   return ['-hide_banner', '-nostats', '-loglevel', 'error', '-progress', 'pipe:1', '-y',
     ...Q, '-f', 'avfoundation', ...(fps ? ['-framerate', fps] : []), ...(size ? ['-video_size', size] : []),
     // Picture and sound opened together, so they keep one clock and stay in sync (as two inputs each would
     // start at zero on its own). Mux drops a live stream with no sound, so "No sound" sends silence.
     '-i', indexOf('video', link.video) + ':' + (a == null ? 'none' : a),
     ...(a == null ? [...Q, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'] : []),
-    '-map', '0:v', '-map', a == null ? '1:a' : '0:a', ...fit,
-    ...videoOut, ...audioOut, ...out,
-    // What the camera sees, for Camera Control (two small frames a second)
-    ...previewOut()]
+    // (and what the camera sees, for Camera Control)
+    ...outputs(a == null ? '1:a' : '0:a', [])]
 }
 
 // ── Preview: the camera's picture in Camera Control, from the app's own capture ──
@@ -352,7 +536,7 @@ async function begin(id) {
   // Decks audio on the sound a camera on this Mac already sends (a DJI Mic paired to the camera comes in
   // as the camera's sound): opening the one input twice broke up the sound of both, so the camera keeps it
   if (link.kind === 'audio' && Object.entries(links).some(([o, l]) => o !== id && l.kind !== 'audio' && soundOf(l) === link.audio)) {
-    setState(id, 'error', link.audio + ' is already the sound of a camera on this Mac. Choose "Not from this Mac" here: the camera records it.')
+    setState(id, 'error', link.audio + ' is already the sound of a camera on this Mac. Set that camera\'s sound to No sound: the HQ audio only comes from the decks.')
     return later(id, RETRY_WAITING_MS)
   }
   const blocked = await allowed(link)
@@ -378,6 +562,22 @@ async function begin(id) {
   }
   if (!run.sound && run.tap && !run.tap.follower) { closeTap(run.tap); run.tap = null }
   if (!run.sound && !run.tap && link.kind !== 'audio') { const d = decksTap(); if (d) run.tap = followTap(d) }
+  // Keep in 4K: the camera's 4K mode and room on the Mac for it; without either the stream goes on at 1080p only.
+  // The folder is made either way, so after the set this Mac can tell the site it has no 4K (api/mac-4k.js)
+  run.k4 = null; run.k4why = ''
+  if (link.kind !== 'audio' && k4Want[id]) {
+    const dir = k4DirOf(link.venue, link.slotId)
+    try { fs.mkdirSync(dir, { recursive: true }) } catch {}
+    const mode = run.k4off ? null : await probe4k(link.video)
+    if (run.proc || !links[id]) return
+    if (run.k4off) run.k4why = run.k4off
+    else if (!mode) run.k4why = 'This camera doesn\'t send 4K to the Mac'
+    else if (freeBytes(dir) < K4_MIN_FREE) run.k4why = 'Not enough space on the Mac to keep 4K'
+    else {
+      run.k4 = { size: mode[0], fps: mode[1], enc: run.k4enc || 'hevc_videotoolbox', dir }
+    }
+    if (run.k4why && run.k4why !== run.k4logged) { run.k4logged = run.k4why; log(link.slotName + ' 4K: ' + run.k4why) }
+  }
   run.startedAt = Date.now(); run.sentAt = 0
   if (run.tap) run.tap.t0 = Date.now()
   const proc = spawn(FFMPEG, argsFor(link, key, run), { stdio: ['ignore', 'pipe', 'pipe', link.kind === 'audio' ? 'ignore' : 'pipe', run.tap ? 'pipe' : 'ignore'] })
@@ -433,6 +633,16 @@ async function begin(id) {
       const what = link.kind === 'audio' ? 'Microphone' : 'Camera'
       setState(id, 'error', 'No ' + (link.kind === 'audio' ? 'sound' : 'picture') + ' from ' + (link.kind === 'audio' ? link.audio : link.video) + '. In System Settings → Privacy & Security → ' + what + ', turn a™ off and on again, then reopen a™.')
       return later(id, 60e3)
+    }
+    // Keep in 4K didn't start on this Mac: H.265, then H.264, then the stream without 4K (always 1080p as before)
+    if (run.k4 && !wasSending && /videotoolbox|Error (while opening|initializing) (encoder|output stream)|Could not open encoder|segment/i.test(errText)) {
+      if (run.k4.enc === 'hevc_videotoolbox') { run.k4enc = 'h264_videotoolbox'; log(link.slotName + ' 4K: the H.265 encoder failed, trying H.264') }
+      else { run.k4off = 'The Mac couldn\'t encode the 4K'; log(link.slotName + ' 4K: ' + run.k4off) }
+      return later(id, 500)
+    }
+    if (run.k4 && /Supported modes|not supported by the device|Selected (video size|framerate)/i.test(errText)) {
+      run.k4off = 'This camera doesn\'t send 4K to the Mac'; k4Modes[link.video] = null; log(link.slotName + ' 4K: ' + run.k4off)
+      return later(id, 500)
     }
     // The camera said which modes it has: the largest picture up to 1080p (either way up), then up to 30 fps.
     // Larger (an Osmo Pocket 4 offers 1728x3072) was more than the Mac could encode live: frames and sound
@@ -518,6 +728,16 @@ async function checkSite() {
     if (d.admin) for (const v of d.venues || []) { if (v.error) continue; venues.add(v.slug); for (const c of v.cameras || []) ids.add(v.slug + '/' + c.id) }
     else if (d.venue) { venues.add(d.venue); for (const c of d.cameras || []) ids.add(d.venue + '/' + c.id) }
     else return
+    // Keep it in 4K, per camera (Camera Control): a change restarts that camera's stream with or without it
+    const want = new Set()
+    for (const v of d.admin ? (d.venues || []) : [{ slug: d.venue, cameras: d.cameras }]) for (const c of v.cameras || []) if (c.keep4k) want.add(v.slug + '/' + c.id)
+    for (const id of Object.keys(links)) {
+      const w = want.has(id)
+      if (w === !!k4Want[id]) continue
+      if (w) k4Want[id] = true; else delete k4Want[id]
+      const r = runs[id]
+      if (r) { r.k4off = null; r.k4enc = null; if (r.proc && links[id].kind !== 'audio') { log(links[id].slotName + (w ? ' kept in 4K from now' : ' no longer kept in 4K')); r.switching = true; end(r.proc) } }
+    }
     let removed = false
     for (const [id, l] of Object.entries(links)) {
       if (ids.has(id)) confirmed.add(id)
@@ -587,6 +807,7 @@ function init(onChange, tokenOf) {
     poll().catch(() => {}).then(() => { polling = false; lastPoll = Date.now() })
   }, 5000)
   setInterval(() => sendFrames().catch(() => {}), 1000)
+  setInterval(() => k4Work(), 60e3)
   // Camera Control on the web: every 30 s, every 4 s while someone has it open, and soon after any change
   setInterval(() => { if (Date.now() - lastReport > (reportFast ? 4000 : 30000)) report() }, 2000)
 }
@@ -640,7 +861,9 @@ function state(venue) {
   for (const [id, l] of Object.entries(links)) {
     if (venue && l.venue !== venue) continue
     const r = runs[id] || {}
-    out[l.slotId] = { video: l.video || '', audio: l.audio || '', sound: soundOf(l) || '', kind: l.kind, state: r.state || 'starting', detail: r.detail || (confirmed.has(id) ? '' : 'Checking Camera Control'), frame: !!l.frameCam }
+    out[l.slotId] = { video: l.video || '', audio: l.audio || '', sound: soundOf(l) || '', kind: l.kind, state: r.state || 'starting', detail: r.detail || (confirmed.has(id) ? '' : 'Checking Camera Control'), frame: !!l.frameCam,
+      // Keep in 4K: 'on' while the 4K is being kept, else why not
+      k4: !k4Want[id] ? '' : r.k4 ? 'on' : r.k4why || '' }
   }
   return { mac: macId, noauto, devices: { video: devices.video.map(d => d.name), audio: devices.audio.map(d => d.name) }, links: out }
 }

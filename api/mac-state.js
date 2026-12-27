@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     for (const [id, l] of Object.entries(r.links || {}).slice(0, 32)) {
       if (!l || typeof l !== 'object') continue;
       links[clean(id, 80)] = { kind: l.kind === 'audio' ? 'audio' : 'camera', video: clean(l.video, 120), audio: clean(l.audio, 120), sound: clean(l.sound, 120),
-        state: clean(l.state, 20), detail: clean(l.detail, 160) };
+        state: clean(l.state, 20), detail: clean(l.detail, 160), k4: clean(l.k4, 80) };   // k4: Keep in 4K, 'on' or why not
     }
     const entry = { name: clean(r.name, 60) || 'Mac', version: clean(r.version, 20), at: Date.now(),
       devices: { video: names(r.devices?.video), audio: names(r.devices?.audio) }, links };

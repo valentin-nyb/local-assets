@@ -4,6 +4,7 @@ import { getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { Resend } from 'resend';
 import { invoiceEmail, mailFrom, mailError, sendFromInbox } from './_emails.js';
 import { withLock } from './_each-client.js';
+import { redisClient } from './_redis.js';
 
 
 // Usage-based billing: each venue's real usage of the services it runs on (Mux video, Vercel Blob
@@ -369,6 +370,11 @@ export function isPro4K(planId, type) {
 }
 // What each plan gives, in plain words, for this kind of account. Artists add a camera separately on Pro and
 // get one camera on Live-Set; venues, labels and managements get the cameras the plan comes with.
+// How long sets are kept (Billing → Keep sets, api/_retention.js): on the plan cards only while it's on, so they
+// never say more than happens. Set by whoever builds the cards from the saved settings (api/plans.js, api/billing.js)
+let KEEP_WINDOW = null;
+export function useKeepWindow(s) { KEEP_WINDOW = s && s.mode === 'on' ? { angleDays: s.angleDays, setMonths: s.setMonths } : null; }
+const keptFor = () => KEEP_WINDOW ? `Your sets are kept for ${KEEP_WINDOW.setMonths} months, the separate camera angles for ${KEEP_WINDOW.angleDays} days after the edit` : '';
 function planFeatures(planId, type, t, included, name) {
   const artist = type === 'artist', venue = type === 'venue';
   const sets = !t ? '' : t.sets === 0
@@ -376,7 +382,8 @@ function planFeatures(planId, type, t, included, name) {
     : venue ? `Up to ${t.sets} events a month\nEach event on your calendar is recorded from start to finish`
     : t.recordedMinutes ? `Up to ${t.sets} sets a month\nUp to ${hours(t.recordedMinutes)} hours recorded from one camera. Above that, the extra is added to your monthly invoice`
     : `Up to ${t.sets} sets a month\nEach set is recorded in full and kept in your account`;
-  const space = `Room for about ${hours(included.storedMinutes || 0)} hours of sets\nYour full sets are kept safe. If you go over, the extra is added to your monthly invoice`;
+  const space = `Room for about ${hours(included.storedMinutes || 0)} hours of sets\n${KEEP_WINDOW ? keptFor() + '. ' : 'Your full sets are kept safe. '}If you go over, the extra is added to your monthly invoice`;
+  const keep = KEEP_WINDOW ? [`Kept for ${KEEP_WINDOW.setMonths} months\n${keptFor()}. Download anything you want to keep longer`] : [];
   const brand = 'Your Brand Kit\nYour logo, animations and fonts on the watermark and thumbnail of every clip';
   const clips = n => `${n} vertical clips from every set\nShort videos cut from your set, ready to post on Instagram, TikTok and YouTube Shorts`;
   const k4 = isPro4K(planId, type) ? ['Recorded and delivered in 4K\nYour sets and clips in full 4K resolution, sharp on any screen'] : [];
@@ -400,6 +407,7 @@ function planFeatures(planId, type, t, included, name) {
     clips(ARTIST_FREE_CLIPS),
     brand,
     ownCam,
+    ...keep,
   ];
   if (planId === 'dj-trial' || /venue\s*trial/i.test(String(name || ''))) return [
     who,
@@ -408,6 +416,7 @@ function planFeatures(planId, type, t, included, name) {
     clips(6),
     brand,
     ownCam,
+    ...keep,
   ];
   if (planId === 'starter-distribution') return [who, sets, access, clips(6), ...k4, brand, space, artist ? rentCam + '. We set it up for you' : rentCam, ...atm];
   // Pro: artists and venues add our PTZ camera for £149 a month; record labels get one included
@@ -689,6 +698,25 @@ export async function venueUsage(slug, auth, { start, end }, artist = null, labe
         }
       }
       if ((b.data || []).length < 100) break;
+    }
+    // Camera minutes from the ledger of what became sessions (api/_camera-recording.js): a calendar set is cut
+    // from its recording and a set kept in 4K replaces its own, so counting the recordings still there missed them.
+    // The larger of the two, so a month from before the ledger keeps what it counted
+    if (!only) {
+      const months = [];
+      for (let d = new Date(start); d.getTime() < end; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) months.push(d.toISOString().slice(0, 7));
+      const rc = redisClient();
+      try {
+        await rc.connect();
+        let video = 0, audio = 0;
+        for (const m of months) {
+          video += Number(await rc.hGet(`cam_minutes:${m}`, `${slug}|video`)) || 0;
+          audio += Number(await rc.hGet(`cam_minutes:${m}`, `${slug}|audio`)) || 0;
+        }
+        usage.liveVideoMinutes = Math.max(usage.liveVideoMinutes, Math.round(video * 100) / 100);
+        usage.liveMinutes = Math.max(usage.liveMinutes, Math.round((video + audio) * 100) / 100);
+      } catch (e) { console.error('[billing] camera minutes', slug, e.message); }
+      finally { await rc.quit().catch(() => {}); }
     }
     // Streaming: Mux delivery usage for the period (up to the last full hour)
     // Mux reports streaming up to 12 hours ago

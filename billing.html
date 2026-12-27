@@ -540,6 +540,21 @@
                         <span class="bl-msg" id="bl-admin-msg"></span>
                     </div>
                 </section>
+                <!-- Keep sets (admin, api/_retention.js): how long sets are kept, and what goes next -->
+                <section class="bl-section hidden bl-fold folded" id="bl-keep">
+                    <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.target!==this)return;if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Keep sets <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3><span class="bl-msg">How long each account's sets are kept, so its storage stops growing</span></div>
+                    <form id="bl-keep-form" class="bl-admin bl-rates">
+                        <label><b>Deleting</b><small>Off, a report only, or on</small><select name="mode" aria-label="Deleting"><option value="off">Off</option><option value="report">Report only</option><option value="on">On</option></select></label>
+                        <label><b>Camera angles</b><small>Days after the edit is made</small><input name="angleDays" inputmode="numeric"></label>
+                        <label><b>Sets</b><small>Months: the set or edit, clips, HQ audio</small><input name="setMonths" inputmode="numeric"></label>
+                    </form>
+                    <div class="bl-admin-actions">
+                        <button type="button" class="cam-btn primary" id="bl-keep-save">Save</button>
+                        <button type="button" class="cam-btn ghost" id="bl-keep-run">Make the report now</button>
+                        <span class="bl-msg" id="bl-keep-msg"></span>
+                    </div>
+                    <div id="bl-keep-out"></div>
+                </section>
                 <section class="bl-section hidden bl-fold folded" id="bl-cancel">
                     <div class="bl-section-head bl-fold-head" role="button" tabindex="0" aria-expanded="false" onclick="if(event.target.closest('button,select,a,input'))return;var s=this.parentNode;s.classList.toggle('folded');this.setAttribute('aria-expanded',!s.classList.contains('folded'))" onkeydown="if(event.target!==this)return;if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><h3>Cancel account <svg class="bl-fold-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h3></div>
                     <div class="bl-cancel-body">
@@ -973,7 +988,7 @@
                     : 'Your plan stays active until the end of the current billing month' + (endTxt ? ' (' + endTxt + ')' : '') + '. Your recordings, clips and Brand Kit stay downloadable until then.';
                 cbtn.textContent = 'Unsubscribe'; cbtn.classList.add('bl-danger'); cbtn.classList.remove('primary'); cbtn.dataset.mode = 'cancel';
             }
-            ['bl-admin', 'bl-send-box', 'bl-plans-box', 'bl-kit-box', 'bl-run-box', 'bl-metrics-box', 'bl-overview'].forEach(function(id) { document.getElementById(id).classList.toggle('hidden', !admin); });
+            ['bl-admin', 'bl-keep', 'bl-send-box', 'bl-plans-box', 'bl-kit-box', 'bl-run-box', 'bl-metrics-box', 'bl-overview'].forEach(function(id) { document.getElementById(id).classList.toggle('hidden', !admin); });
             // Admin: no invoice cards (they'd read as our own bill; All accounts has the totals), and the chart
             // shows every account added up or the one picked
             var cards = document.getElementById('bl-cards'); if (cards) cards.classList.toggle('hidden', !!admin);
@@ -1010,6 +1025,7 @@
             var f = document.getElementById('bl-rates');
             // (rates being changed and not saved yet stay as typed)
             if (!(window.laSaveBar && laSaveBar.isDirty())) loadRates();
+            loadKeep();
             // Venue to bill (admin), then the venue itself, its artists or its record labels
             _venue = d.venueSlug || _venue;
             document.getElementById('bl-venue').innerHTML = (d.venues || []).map(function(v) { return '<option value="' + esc(v.slug) + '"' + (v.slug === d.venueSlug ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join('');
@@ -1386,6 +1402,54 @@
             f.marginPct.value = Math.round((r.margin || 0) * 1000) / 10; f.marginPct.readOnly = !editable;
             f.classList.toggle('is-standard', !editable);
         }
+        // Keep sets (admin): the settings, the last report (what goes in the next 7 days) and who's kept forever
+        var _keep = null;
+        function keepDate(ms) { return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+        function paintKeep() {
+            var d = _keep; if (!d) return;
+            var f = document.getElementById('bl-keep-form');
+            if (!f.dataset.editing) { f.mode.value = d.settings.mode; f.angleDays.value = d.settings.angleDays; f.setMonths.value = d.settings.setMonths; }
+            var keep = d.keep || [], rep = d.report, out = document.getElementById('bl-keep-out');
+            var modeText = { off: 'Off: nothing is deleted.', report: 'Report only: worked out every day, nothing deleted or emailed.', on: 'On: each account is emailed 7 days before, then its sets go.' }[d.settings.mode];
+            var rows = (rep && rep.accounts || []).map(function(a) {
+                if (a.skipped) return '<tr><td>' + esc(a.name) + '</td><td colspan="3">' + esc(a.skipped) + '</td></tr>';
+                var next = (a.next || []).slice(0, 4).map(function(x) { return esc(x.artist + ' · ' + x.date + ' · ' + (x.angle ? x.camera + ' angle' : x.camera === 'MASTER' ? 'set' : x.camera.toLowerCase())) + ' <span class="bl-msg">' + keepDate(x.due) + '</span>'; }).join('<br>');
+                return '<tr><td>' + esc(a.name) + '<br><label class="bl-check"><input type="checkbox" data-keep-forever="' + esc(a.slug) + '"' + (keep.indexOf(a.slug) >= 0 ? ' checked' : '') + '> Keep forever</label></td>' +
+                    '<td class="num">' + (a.minutes || 0).toLocaleString('en-GB') + ' min<br><span class="bl-msg">' + (a.videos || 0) + ' videos</span></td>' +
+                    '<td class="num">' + (a.soon || 0) + '<br><span class="bl-msg">' + (a.soonMinutes || 0).toLocaleString('en-GB') + ' min</span></td>' +
+                    '<td>' + (next || '<span class="bl-msg">Nothing</span>') + (a.deleted ? '<br><span class="bl-msg">' + a.deleted + ' deleted</span>' : '') + '</td></tr>';
+            }).join('');
+            out.innerHTML = '<p class="bl-msg" style="padding:0 20px 12px">' + esc(modeText) + (rep ? ' Last report ' + esc(keepDate(rep.at)) + (rep.acted ? '' : ' (nothing deleted)') + '.' : ' No report yet: make one to see what would go.') + '</p>' +
+                (rows ? '<div style="overflow-x:auto"><table class="bl-table"><thead><tr><th>Account</th><th class="num">Kept now</th><th class="num">Going in 7 days</th><th>First to go</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '');
+        }
+        async function loadKeep() {
+            try { var r = await laFetch('/api/billing?retention=1'), d = await r.json(); if (!r.ok) throw new Error(d.error || r.status); _keep = d; paintKeep(); }
+            catch (e) { document.getElementById('bl-keep-msg').textContent = 'Couldn\u2019t load: ' + (e.message || e); }
+        }
+        async function keepPost(body) {
+            var r = await laFetch('/api/billing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
+            if (!r.ok) throw new Error(d.error || r.status);
+            return d;
+        }
+        document.getElementById('bl-keep-form').addEventListener('input', function() { this.dataset.editing = '1'; });
+        document.getElementById('bl-keep-save').addEventListener('click', async function() {
+            var f = document.getElementById('bl-keep-form'), msg = document.getElementById('bl-keep-msg');
+            if (f.mode.value === 'on' && !(_keep && _keep.settings.mode === 'on') && !(await laConfirm({ title: 'Turn deleting on?', message: 'Each account is emailed 7 days before its oldest sets go, then they\u2019re deleted for good. Accounts set to Keep forever are never touched.', confirmText: 'Turn on', danger: true }))) return;
+            msg.textContent = 'Saving\u2026';
+            try { var d = await keepPost({ action: 'setRetention', settings: { mode: f.mode.value, angleDays: f.angleDays.value, setMonths: f.setMonths.value } }); f.dataset.editing = ''; _keep.settings = d.settings; paintKeep(); msg.textContent = 'Saved'; }
+            catch (e) { msg.textContent = 'Not saved: ' + (e.message || e); }
+        });
+        document.getElementById('bl-keep-run').addEventListener('click', async function() {
+            var msg = document.getElementById('bl-keep-msg'), b = this; b.disabled = true; msg.textContent = 'Working it out for every account\u2026';
+            try { var d = await keepPost({ action: 'retentionReport' }); _keep.report = d.report; paintKeep(); msg.textContent = 'Report made: nothing deleted'; }
+            catch (e) { msg.textContent = 'No report: ' + (e.message || e); } finally { b.disabled = false; }
+        });
+        document.getElementById('bl-keep-out').addEventListener('change', async function(e) {
+            var c = e.target.closest('[data-keep-forever]'); if (!c) return;
+            var slug = c.getAttribute('data-keep-forever'), msg = document.getElementById('bl-keep-msg');
+            try { await keepPost({ action: 'setKeepForever', slug: slug, keep: c.checked }); _keep.keep = c.checked ? (_keep.keep || []).concat(slug) : (_keep.keep || []).filter(function(x) { return x !== slug; }); msg.textContent = c.checked ? 'Kept forever' : 'Kept for the usual time'; }
+            catch (er) { c.checked = !c.checked; msg.textContent = 'Not changed: ' + (er.message || er); }
+        });
         async function loadRates() {
             var sel = document.getElementById('bl-rates-acct'), acct = sel.value;
             try {

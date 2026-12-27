@@ -14,6 +14,7 @@ import { inSession, openSession, closeSession, managedKey } from './_cam-session
 import { readArt, eventKey, readLinks } from './next-event.js';
 import { playbackPolicy, muxUrlAuto } from './_signing.js';
 import { cameraSlotsFor } from './_billing.js';
+import { maxResolution } from './_video-quality.js';
 
 // The venue relay is online when it polled in the last 45 s
 async function relayStatus(redis, slug) {
@@ -236,7 +237,8 @@ export default async function handler(req, res) {
         return res.status(200).json({ venue: slug, cameras: [], calendar, relay: null, member: session.member });
       }
       const relay = await withRedis(r => relayStatus(r, slug)).catch(() => null);
-      return res.status(200).json({ venue: slug, cameras, calendar, relay });
+      // fourK: the account is kept in 4K (Accounts), so a camera on the venue's Mac can be kept in 4K there (api/_keep4k.js)
+      return res.status(200).json({ venue: slug, cameras, calendar, relay, fourK: (await maxResolution(slug)) === '2160p' });
     }
 
     if (req.method !== 'POST') return res.status(405).end();
@@ -266,6 +268,8 @@ export default async function handler(req, res) {
             cam.reconnectSet = true;
           }
           if (typeof body.followCalendar === 'boolean') cam.followCalendar = body.followCalendar;
+          // Keep in 4K: a camera on the venue's Mac keeps its 4K there and uploads it after each set (api/_keep4k.js)
+          if (typeof body.keep4k === 'boolean') cam.keep4k = cam.model === 'This Mac' && body.keep4k;
           if (typeof body.sleepBetween === 'boolean') cam.sleepBetween = kind === 'obsbot' && body.sleepBetween;
           // The main camera: its recording is each session's 4K long form (one at a time; the decks never)
           if (typeof body.main === 'boolean') { if (body.main && kind !== 'audio') cams.forEach(c => { c.main = c === cam; }); else cam.main = false; }
@@ -291,6 +295,7 @@ export default async function handler(req, res) {
           ...(kind === 'audio' && clean(body.forArtist, 60) ? { forArtist: clean(body.forArtist, 60).replace(/[<>]/g, '').toUpperCase() } : {}),
           autoClips: true,
           followCalendar: body.followCalendar !== false,
+          ...(model === 'This Mac' && body.keep4k === true ? { keep4k: true } : {}),
           sleepBetween: kind === 'obsbot' && body.sleepBetween === true,
           createdAt: Date.now(),
         };

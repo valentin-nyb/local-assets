@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import { freshVenues, registryWebhookSecrets, accountsOfWebhookSecret, artistOf, getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { assetsChanged, thumbsChangedNow } from './_asset-cache.js';
 import { notifyClips, notifyEdit } from './_links.js';
+import { waiting, upKey, release, sessionOf } from './_keep4k.js';
 
 // Signature check: every event must be signed by one of our Mux environments' webhook secrets
 // (<ACCOUNT>_MUX_WEBHOOK_SECRET for each account, and MUX_WEBHOOK_SECRET).
@@ -178,23 +179,60 @@ async function createThumbnails(auth, slug, artistName, playbackId, duration, cr
 
 // A camera recording that became a session as it is (one camera, not cut by the calendar), or the one camera
 // of a set meant for an auto edit that only one camera filmed: its vertical clips and thumbnails, once
-// (api/_camera-recording.js, api/camera-schedule.js). Its HQ audio is made there (or comes from the decks).
-export async function cameraPipeline(found, artist, date, withAudio = false) {
+// (api/_camera-recording.js, api/camera-schedule.js). Never its HQ audio: that only ever comes from the decks.
+export async function cameraPipeline(found, artist, date) {
     const a = found?.asset, pid = a?.playback_ids?.[0]?.id, duration = Number(a?.duration) || 0;
     if (!a || !pid || !artist || duration <= 10) return;
     const rc = redisClient(); await rc.connect();
     let first = false;
     let noClips = false;
-    try { first = !!(await rc.set(`pipe_ready:${a.id}`, '1', { NX: true, EX: 30 * 86400 })); noClips = !!(await rc.exists(`noclips:${a.id}`)); } finally { await rc.quit().catch(() => {}); }
+    let held = false;
+    try {
+        // Kept in 4K: this 1080p session's clips and thumbnails come from its 4K (api/_keep4k.js), or from it once
+        // it stops waiting (so pipe_ready isn't set yet)
+        held = await waiting(rc, a.id);
+        if (!held) { first = !!(await rc.set(`pipe_ready:${a.id}`, '1', { NX: true, EX: 30 * 86400 })); noClips = !!(await rc.exists(`noclips:${a.id}`)); }
+    } finally { await rc.quit().catch(() => {}); }
+    if (held) { console.log(`[Pipeline] camera session "${artist}" ${a.id}: waiting for its 4K`); return; }
     if (!first) return;
     console.log(`[Pipeline] camera session "${artist}" (${Math.round(duration)}s): ${noClips ? 'thumbs (clips off)' : 'clips + thumbs'}`);
     const results = await Promise.allSettled([
         noClips ? Promise.resolve(null) : createSocialClips(found.auth, found, a.id, artist, duration),
         createThumbnails(found.auth, found.slug, artist, pid, duration, a.created_at, date),
-        // No decks recording for the session: its HQ audio from this camera's sound
-        withAudio && (a.tracks || []).some(t => t.type === 'audio') ? createAudioAsset(found.auth, a.id, artist) : Promise.resolve(null),
     ]);
     for (const r of results) if (r.status === 'rejected') console.error('[Pipeline] camera session failed:', r.reason?.message);
+}
+
+// Kept in 4K: the 4K that a™ uploaded from the venue's Mac takes its 1080p session's place (api/_keep4k.js). Only
+// that one 1080p recording is deleted, and only when the 4K is the same session (artist, date, camera) and covers
+// it (90% of its length or more); otherwise the 1080p stays and the 4K goes. Either way the session carries on.
+async function replaceWith4k(rc, auth, slug, k4, oldId, segs = null) {
+    const asset = (id, init = {}) => fetch(`https://api.mux.com/video/v1/assets/${encodeURIComponent(id)}`, { ...init, headers: { Authorization: auth }, signal: AbortSignal.timeout(15000) });
+    const r = await asset(oldId);
+    if (!r.ok && r.status !== 404) throw new Error(`the 1080p session couldn't be read (${r.status})`);
+    const old = r.ok ? (await r.json()).data : null;
+    const tags = pt => { try { const o = JSON.parse(String(pt || '')) || {}; return [o.artist, o.date, o.camera || 'MASTER'].map(v => String(v || '').toUpperCase().trim()).join('|'); } catch { return ''; } };
+    const same = old && tags(old.passthrough) && tags(old.passthrough) === tags(k4.passthrough);
+    // How long the 4K spans by the clock: a reconnect's gap is left out of its picture, not out of the set
+    const last = segs && segs.length ? segs[segs.length - 1] : null;
+    const span = last ? (last.start + last.dur * 1000 - segs[0].start) / 1000 : Number(k4.duration);
+    const covers = old && span >= Number(old.duration) * 0.9 - 5;
+    let kept = k4;
+    if (!old) console.log('[keep4k] the 1080p session is gone already: the 4K is the session', k4.id);
+    else if (same && covers) {
+        await asset(oldId, { method: 'DELETE' });
+        console.log(`[keep4k] ${slug}: 4K ${k4.id} (${Math.round(k4.duration)}s) replaces the 1080p ${oldId} (${Math.round(old.duration)}s)`);
+    } else {
+        await asset(k4.id, { method: 'DELETE' });
+        kept = old;
+        console.log(`[keep4k] ${slug}: 4K ${k4.id} (${Math.round(k4.duration)}s) ${same ? 'too short' : 'not the same session'}: the 1080p ${oldId} (${Math.round(old.duration)}s) stays`);
+    }
+    // The 4K that stays: each part's real time, for the auto edit (api/multicam.js)
+    if (kept === k4 && segs && segs.length) await rc.set(`k4_clock:${k4.id}`, JSON.stringify(segs), { EX: 90 * 86400 });
+    await release(rc, slug, oldId);
+    // The session's clips and thumbnails (one camera) or its auto edit (several): api/camera-schedule.js
+    const s = sessionOf(kept.passthrough);
+    if (s) await notePending(rc, slug, s.artist, s.date);
 }
 
 // A camera's uncut recording, kept only until every set cut from it is ready (api/_camera-recording.js).
@@ -275,6 +313,23 @@ export default async function handler(req, res) {
         // A set cut from a camera's uncut recording: when the last one is ready, the uncut recording goes
         await dropUncut(auth, assetId, false).catch(e => console.error('[Webhook] uncut recording', e.message));
 
+        // Kept in 4K: an upload from the venue's Mac replaces its 1080p session; the session carries on from the
+        // auto edit's queue (api/camera-schedule.js), so none of the upload pipeline below runs for it
+        let isK4 = false;
+        if (data.upload_id && !data.live_stream_id) {
+            const rc = redisClient();
+            try {
+                await rc.connect();
+                let up = null; try { up = JSON.parse(await rc.get(upKey(data.upload_id)) || 'null'); } catch {}
+                if (up?.replaces && up.slug === found.slug) {
+                    isK4 = true;
+                    await replaceWith4k(rc, auth, found.slug, data, up.replaces, Array.isArray(up.segs) ? up.segs : null);
+                    await rc.del(upKey(data.upload_id));
+                }
+            } catch (e) { console.error('[keep4k]', assetId, e.message); }
+            finally { await rc.quit().catch(() => {}); }
+        }
+
         console.log(`[Webhook] asset.ready — id:${assetId} pt:"${passthrough}" dur:${duration}s`);
 
         // An angle filmed on an iPad or phone (Film here), or decks recorded there, uploaded after the set:
@@ -334,7 +389,7 @@ export default async function handler(req, res) {
         // session's. If it turns out to be the only camera, it gets its own (api/camera-schedule.js).
         let angle = false; try { const o = JSON.parse(String(data.passthrough || '')); const c = String(o?.camera || 'MASTER').toUpperCase(); angle = !!(o?.date && !['MASTER', 'EDIT'].includes(c)); } catch {}
         if (angle && !data.live_stream_id) console.log(`[Pipeline] "${artist}" ${assetId} is an angle of the session: clips come from its auto edit`);
-        if (!data.live_stream_id && !multiCam && !angle && artist && duration > 10 && playbackId) {
+        if (!data.live_stream_id && !multiCam && !angle && artist && duration > 10 && playbackId && !isK4) {
             console.log(`[Pipeline] MASTER "${artist}" (${Math.round(duration)}s) — generating audio + clips + thumbs...`);
 
             // Once per recording (Mux can send "ready" again), and only when the recording has sound
@@ -349,11 +404,21 @@ export default async function handler(req, res) {
             if (!firstReady) { console.log(`[Pipeline] "${artist}" ${assetId} already handled`); return res.status(200).send('OK'); }
             if (!hasSound) console.log(`[Audio] "${artist}" ${assetId} has no sound: no HQ audio made from it`);
             // "Make vertical clips automatically" off on the camera that filmed it (api/_camera-recording.js)
-            let noClips = false;
-            try { const rc = redisClient(); await rc.connect(); try { noClips = !!(await rc.exists(`noclips:${assetId}`)); } finally { await rc.quit().catch(() => {}); } } catch {}
+            let noClips = false, held = false, camSet = false;
+            try { const rc = redisClient(); await rc.connect(); try { noClips = !!(await rc.exists(`noclips:${assetId}`)); held = await waiting(rc, assetId); camSet = !!(await rc.exists(`nohq:${assetId}`)); } finally { await rc.quit().catch(() => {}); } } catch {}
+            // A set cut from a camera's recording: the HQ audio only ever comes from the decks, never a camera's sound
+            if (camSet && hasSound) console.log(`[Audio] "${artist}" ${assetId} is a camera's set: no HQ audio from its sound`);
             if (noClips) console.log(`[Social] "${artist}" ${assetId}: vertical clips are off for this camera`);
+            // Kept in 4K: nothing now; its clips and thumbnails come from its 4K, or from it if no 4K comes
+            // (api/_keep4k.js), so its pipe_ready mark is taken off again
+            if (held) {
+                console.log(`[Pipeline] "${artist}" ${assetId}: waiting for its 4K`);
+                const rc = redisClient(); await rc.connect();
+                try { await rc.del(`pipe_ready:${assetId}`); } finally { await rc.quit().catch(() => {}); }
+                return res.status(200).send('OK');
+            }
             const results = await Promise.allSettled([
-                hasSound ? createAudioAsset(auth, assetId, artist) : Promise.resolve(null),
+                hasSound && !camSet ? createAudioAsset(auth, assetId, artist) : Promise.resolve(null),
                 noClips ? Promise.resolve(null) : createSocialClips(auth, found, assetId, artist, duration),
                 createThumbnails(auth, found.slug, artist, playbackId, duration, data.created_at),
             ]);
@@ -367,6 +432,22 @@ export default async function handler(req, res) {
 
     // A set cut from a camera recording failed: its uncut recording is kept
     if (type === 'video.asset.errored' && !data?.live_stream_id && data?.id) await dropUncut(null, data.id, true).catch(e => console.error('[Webhook] uncut recording', e.message));
+    // Kept in 4K: a 4K upload from the venue's Mac that failed: its 1080p session carries on as it is (api/_keep4k.js)
+    if (type === 'video.asset.errored' && data?.upload_id && !data?.live_stream_id) {
+        const rc = redisClient();
+        try {
+            await rc.connect();
+            let up = null; try { up = JSON.parse(await rc.get(upKey(data.upload_id)) || 'null'); } catch {}
+            if (up?.replaces) {
+                const job = await release(rc, up.slug, up.replaces);
+                await rc.del(upKey(data.upload_id));
+                const s = sessionOf(job?.pt);
+                if (s) await notePending(rc, up.slug, s.artist, s.date);
+                console.log(`[keep4k] ${up.slug}: the 4K upload failed, the 1080p ${up.replaces} carries on`);
+            }
+        } catch (e) { console.error('[keep4k] failed upload', e.message); }
+        finally { await rc.quit().catch(() => {}); }
+    }
     // A clip, cut set or upload that failed: the team hears of it (once an hour per account, however many failed)
     if (type === 'video.asset.errored' && !data?.live_stream_id && data?.id && (process.env.UPSTASH_REDIS_URL || process.env.REDIS_URL)) {
         const slug = accountsOfWebhookSecret(signedWith)[0] || '';

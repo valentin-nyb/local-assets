@@ -2,7 +2,7 @@ import './_report.js';   // errors go to Rollbar
 import { redisClient } from './_redis.js';
 import { getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { calendarKey, fetchEvents, withEventArtists } from './_calendar.js';
-import { pendingKey, sweepUnsaved } from './_camera-recording.js';
+import { pendingKey, sweepUnsaved, notePending } from './_camera-recording.js';
 import { sessionSources, startMulticam } from './multicam.js';
 import { listAllAssets } from './_verticals.js';
 import { inSession, openSession, closeSession, isManaged, managedKey, splitKey, broadcastStart, splitBroadcast } from './_cam-sessions.js';
@@ -10,6 +10,7 @@ import { viscaFor, privateHost } from './_visca.js';
 import { cmdsKey, seenKey } from './camera-relay.js';
 import { fillWaiting } from './_mux-pool.js';
 import { cameraPipeline } from './mux-webhook.js';
+import { JOB_MS, jobsOf, release, waiting as waiting4k, sessionOf } from './_keep4k.js';
 import { checkStream, healthKey } from './_stream-health.js';
 import { eachClient, withLock } from './_each-client.js';
 import { alertTeam } from './_alerts.js';
@@ -149,6 +150,17 @@ async function camerasOf(redis, slug, auth, cams, now, changes) {
   // Sessions filmed by several cameras (calendar sets and Create a session): once every camera's recording is
   // saved (10 min after the last one came in, at the latest an hour after), queue the auto edit on the
   // venue's Mac. An angle that comes in after an edit that isn't confirmed yet makes it again with that angle.
+// Kept in 4K: a session whose 4K hasn't come within JOB_MS carries on with its 1080p (api/_keep4k.js)
+async function stale4k(redis, slug, now) {
+  for (const job of await jobsOf(redis, slug)) {
+    if (now - (job.created || 0) < JOB_MS) continue;
+    await release(redis, slug, job.id);
+    const s = sessionOf(job.pt);
+    if (s) await notePending(redis, slug, s.artist, s.date);
+    console.log(`[keep4k] ${slug}: no 4K for ${job.id} within ${Math.round(JOB_MS / 3600e3)} h, its 1080p carries on`);
+  }
+}
+
 async function editsOf(redis, slug, auth, now, changes) {
   const pending = await redis.hGetAll(pendingKey(slug));
   const due = Object.entries(pending || {}).map(([k, v]) => { try { return [k, JSON.parse(v)]; } catch { return null; } }).filter(x => x && now > x[1].end + 10 * 60e3);
@@ -160,6 +172,9 @@ async function editsOf(redis, slug, auth, now, changes) {
       const [artist, date] = key.split('|');
       const src = sessionSources(assets, artist, date);
       const waiting = assets.some(a => a.status === 'preparing' && String(a.passthrough || '').includes(`"artist":"${artist}"`));
+      // A camera kept in 4K on the venue's Mac: the session waits for its 4K (api/_keep4k.js), up to JOB_MS
+      let held = false; for (const c of src.cams) if (await waiting4k(redis, c.id)) { held = true; break; }
+      if (held && now < p.end + JOB_MS) continue;
       // The cameras of this session's room (sessions in two rooms at once don't wait for each other's cameras)
       if ((src.cams.length < (Number(p.cams) || expected) || waiting) && now < p.end + 60 * 60e3) continue;   // more recordings still on their way
       if (src.edit?.accepted) { await redis.hDel(pendingKey(slug), key); continue; }   // confirmed by the client: left as it is
@@ -172,7 +187,7 @@ async function editsOf(redis, slug, auth, now, changes) {
         // Only one camera filmed it: no auto edit, so that camera's own clips and thumbnails
         console.log('[multicam] only', src.cams.length, 'camera for', slug, key);
         const one = src.cams[0] && assets.find(a => a.id === src.cams[0].id);
-        if (one && one.status === 'ready') await cameraPipeline({ slug, auth, asset: one }, artist, date, !src.audio).catch(e => console.error('[camera-schedule] one camera clips', slug, key, e.message));
+        if (one && one.status === 'ready') await cameraPipeline({ slug, auth, asset: one }, artist, date).catch(e => console.error('[camera-schedule] one camera clips', slug, key, e.message));
         continue;
       }
       // Already made with every recording there is now: nothing new to add
@@ -223,6 +238,7 @@ export default async function handler(req, res) {
       if (!auth) return;
       const ran = await withLock(redis, `cam_sched_lock:${slug}`, 115, async () => {
         if (cams.length) await camerasOf(redis, slug, auth, cams, now, changes);
+        await stale4k(redis, slug, now).catch(e => console.error('[camera-schedule] 4K wait', slug, e.message));
         await editsOf(redis, slug, auth, now, changes);
       });
       if (!ran) busy.push(slug);

@@ -8,10 +8,11 @@ import { eachClient } from './_each-client.js';
 import { getWebSessionAuth, getVenuesConfig, readRegistryRaw, saveRegistryEntry, sealSecret, freshVenues, isAdminVenue } from './_venues.js';
 import { venueAuth } from './_verticals.js';
 import { createCheckout } from './_checkout.js';
+import { readRetention, cleanRetention, sweepRetention, RETENTION_KEY, KEEP_KEY, REPORT_KEY } from './_retention.js';
 import { storageLocked } from './_storage-check.js';
 import {
   readRates, readPlans, cleanPlans, readAssignments, assignKey, venueUsage, venueArtists, priceUsage,
-  monthRange, stripeClient, invoiceVenue, venueEntries, DEFAULT_RATES, applyDetails, usageByDay, planForType, commitEndFor, OFFERED, readKit, cleanKit, accountTypeOf, sendInvoiceEmail, billingEmailFor, readDiscount, muxCost, MUX_PRICES, parseMuxReport, accountRatesKey, readRunning, cleanRunning, stripeFeesThisMonth, venueCustomer, stripeLive, readTestAccounts, TEST_ACCOUNTS_KEY, TRIAL_FEES, SITE_PLANS, readPlansRaw } from './_billing.js';
+  monthRange, stripeClient, invoiceVenue, venueEntries, DEFAULT_RATES, applyDetails, usageByDay, planForType, commitEndFor, OFFERED, readKit, cleanKit, accountTypeOf, sendInvoiceEmail, billingEmailFor, readDiscount, muxCost, MUX_PRICES, parseMuxReport, accountRatesKey, readRunning, cleanRunning, stripeFeesThisMonth, venueCustomer, stripeLive, readTestAccounts, TEST_ACCOUNTS_KEY, TRIAL_FEES, SITE_PLANS, readPlansRaw, useKeepWindow } from './_billing.js';
 
 // Minutes Mux had encoded by kind, read off Mux's bill (Billing → Summary) before the webhook noted every video;
 // a month's encoding never counts as less than this
@@ -246,6 +247,8 @@ export default async function handler(req, res) {
     venueName = cfg[slug]?.name || slug;
   }
 
+  // The plan cards say how long sets are kept only while it's on (Billing → Keep sets)
+  if (req.method === 'GET') await withRedis(async r => useKeepWindow(await readRetention(r))).catch(() => {});
   try {
     // Admin: one invoice's PDF, passed through so the page can zip every invoice together
     if (req.method === 'GET' && req.query.invoicePdf) {
@@ -269,6 +272,16 @@ export default async function handler(req, res) {
         clients: billable.map(k => ({ slug: k, name: cfg[k]?.name || k, own: false })) }));
       // Which clients have their own rates (shown in the list)
       await withRedis(async redis => { for (const c of out.clients) c.own = !!(await redis.exists(accountRatesKey(c.slug))); });
+      return res.status(200).json(out);
+    }
+    // Admin: how long sets are kept (Billing → Keep sets, api/_retention.js): the settings, the last report, the
+    // accounts kept forever
+    if (req.method === 'GET' && req.query.retention) {
+      if (!isAdmin) return res.status(403).json({ error: 'Admin only' });
+      const out = await withRedis(async redis => ({ settings: await readRetention(redis),
+        report: JSON.parse(await redis.get(REPORT_KEY).catch(() => null) || 'null'),
+        keep: await redis.sMembers(KEEP_KEY).catch(() => []),
+        clients: billable.map(k => ({ slug: k, name: cfg[k]?.name || k })) }));
       return res.status(200).json(out);
     }
     // Admin: every account at once, this month so far: what its video and files cost us (all their Cloud
@@ -844,6 +857,25 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, mailed });
     }
 
+    // How long sets are kept (Billing → Keep sets): off, report only, or on; camera angles in days, sets in months
+    if (body.action === 'setRetention') {
+      const next = cleanRetention(body.settings);
+      await withRedis(redis => redis.set(RETENTION_KEY, JSON.stringify(next)));
+      console.log('[billing] keep sets', JSON.stringify(next), 'by', session.email);
+      return res.status(200).json({ settings: next });
+    }
+    // One account kept forever (the keep-forever add-on): nothing of it is ever deleted for its age
+    if (body.action === 'setKeepForever') {
+      const slug = String(body.slug || '');
+      if (!billable.includes(slug)) return res.status(404).json({ error: 'Unknown account' });
+      await withRedis(redis => body.keep ? redis.sAdd(KEEP_KEY, slug) : redis.sRem(KEEP_KEY, slug));
+      return res.status(200).json({ ok: true });
+    }
+    // The report now (what would go, and when), whatever the mode: nothing is deleted or emailed
+    if (body.action === 'retentionReport') {
+      const report = await withRedis(redis => sweepRetention(redis, { report: true }));
+      return res.status(200).json({ report });
+    }
     if (body.action === 'setRates') {
       const r = body.rates || {};
       const clean = {};

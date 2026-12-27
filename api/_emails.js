@@ -175,6 +175,30 @@ export async function sendFromInbox(resend, { to, subject, html, text }) {
 const rateWait = after => new Promise(ok => setTimeout(ok, Math.min(3000, (Number(after) || 0.6) * 1000) + Math.random() * 1000));
 const plainText = v => String(v).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&trade;/g, '™').replace(/&[a-z]+;|&#\d+;/g, ' ');
 
+// Sets leaving the account (api/_retention.js), sent 7 days before: each session with what goes (its separate
+// camera angles, or the whole set) and the day it goes, with the dashboard to download them first.
+// sessions: [{ artist, date, what: 'angles' | 'set', until }]
+export function keepEndingEmail({ name, sessions, angleDays, setMonths }) {
+  const day = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const first = Math.min(...sessions.map(x => x.until));
+  const list = sessions.slice(0, 40);
+  const line = x => `${x.artist} · ${x.date}: ${x.what === 'angles' ? 'the separate camera angles (the edit stays)' : 'the whole set, its clips and HQ audio'}, ${day(x.until)}`;
+  const lead = `Your sets are kept for ${setMonths} months, and the separate camera angles of a set for ${angleDays} days once its edit is made. These reach that time in the next 7 days. Download anything you want to keep before then.`;
+  const html = page({ title: 'Sets leaving your account', preheader: `${sessions.length} ${sessions.length === 1 ? 'set leaves' : 'sets leave'} your account from ${day(first)}.`, body: [
+    header('Your account'),
+    hero('Download what you want to keep', esc(name), esc(lead)),
+    infoCard(list.map(x => [esc(x.artist + ' · ' + x.date), esc((x.what === 'angles' ? 'Camera angles · ' : 'Whole set · ') + day(x.until))])),
+    sessions.length > list.length ? note(esc(`And ${sessions.length - list.length} more, all listed in your dashboard.`), '16px 0 0') : '',
+    buttons([[`${SITE}/dashboard`, 'Open your dashboard']]),
+    note(`To keep everything for longer, reply to this email or write to ${mailLink}.`, '32px 0 0'),
+  ].join('\n') });
+  const text = [`${sessions.length} ${sessions.length === 1 ? 'set leaves' : 'sets leave'} your account from ${day(first)}.`, '', lead, '',
+    ...list.map(line), ...(sessions.length > list.length ? [`And ${sessions.length - list.length} more.`] : []), '',
+    `Open your dashboard: ${SITE}/dashboard`, '', 'To keep everything for longer, reply to this email or write to info@local-assets.com.', '',
+    `© ${new Date().getUTCFullYear()} ${COMPANY}`].join('\n');
+  return { subject: 'Sets leaving your local / assets™ account', html, text };
+}
+
 // Welcome email after a sign-up. plan: { name, line } where line says what was paid and what's next.
 export function welcomeEmail({ name, email, type, plan, ready }) {
   const who = type === 'label' ? 'record label' : type === 'artist' ? 'artist' : 'venue';

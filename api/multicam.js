@@ -137,14 +137,19 @@ async function rankSources(r, slug, cams) {
   try { order = JSON.parse(await r.get(`cameras:${slug}`) || '[]').filter(c => c.kind !== 'audio'); } catch {}
   const name = c => String(c.name || '').toUpperCase().trim();
   const mainAt = Math.max(0, order.findIndex(c => c.main));
-  return cams.map(c => {
+  // A camera kept in 4K on the venue's Mac: each part's real time (a reconnect's gap isn't in its picture), saved
+  // when its 4K came in (api/mux-webhook.js), so the edit puts every part at its real moment
+  const clocks = await Promise.all(cams.map(c => r.get(`k4_clock:${c.id}`).catch(() => null)));
+  return cams.map((c, k) => {
     const i = c.camera === 'MASTER' ? mainAt : order.findIndex(o => name(o) === c.camera);
-    return { ...c, rank: i < 0 ? order.length : i };
+    let segs = null; try { segs = JSON.parse(clocks[k] || 'null'); } catch {}
+    const clock = Array.isArray(segs) && segs.length ? { segs, recStart: segs[0].start } : {};
+    return { ...c, ...clock, rank: i < 0 ? order.length : i };
   });
 }
 
-// Queues the edit for the venue's Mac. Without HQ audio from the console, the main camera's sound is
-// the edit's sound, and the Mac also uploads it on its own as the session's HQ AUDIO.
+// Queues the edit for the venue's Mac. Without HQ audio from the console, the main camera's sound is the edit's
+// sound; it's never saved as the session's HQ AUDIO (that only ever comes from the decks).
 export const NOT_ON_PLAN = 'Upgrade plan for auto-live edit.';
 export async function startMulticam(r, slug, auth, artist, date, src, { title = '', auto = false } = {}) {
   if (!await canMulticam(r, slug)) return { status: 403, error: NOT_ON_PLAN, notOnPlan: true };
@@ -165,7 +170,7 @@ export async function startMulticam(r, slug, auth, artist, date, src, { title = 
   const job = { id: crypto.randomBytes(8).toString('hex'), slug, artist, date, title: String(title).slice(0, 80), auto, status: 'queued', stage: 'Waiting for the venue\'s Mac',
     pct: 0, createdAt: Date.now(), updatedAt: Date.now(), sources: await rankSources(r, slug, src.cams), audio: src.audio,
     upload: await upload('EDIT', { max_resolution_tier: await maxResolution(slug), name: `${artist} — ${date} · Multi-camera edit`, static_renditions: [{ resolution: 'highest' }] }),
-    audioUpload: src.audio ? null : await upload('AUDIO', { name: `${artist} — ${date} · HQ audio`, static_renditions: [{ resolution: 'audio-only' }] }) };
+    audioUpload: null };
   await r.hSet(jobsKey(slug), job.id, JSON.stringify(job));
   await r.set(sessionKey(slug, artist, date), job.id);
   await r.rPush(queueKey(slug), job.id);

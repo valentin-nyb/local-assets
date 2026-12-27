@@ -1,4 +1,5 @@
-import { videoQuality } from './_video-quality.js';
+import { videoQuality, maxResolution } from './_video-quality.js';
+import { addJob } from './_keep4k.js';
 import { redisClient } from './_redis.js';
 import { getVenuesConfig, getMuxAuthForVenue } from './_venues.js';
 import { venueEvents } from './_calendar.js';
@@ -76,6 +77,8 @@ export function cameraLabel(cams, cam) {
   if (!b || RESERVED.includes(b)) return no;
   return vids.some(c => c !== cam && baseLabel(c) === b) ? b + ' - ' + no : b;
 }
+// Camera minutes that became sessions, by month (YYYY-MM): hash "slug|video" / "slug|audio" → minutes
+export const camMinutesKey = month => `cam_minutes:${month}`;
 export const fullWaitKey = id => `cam_full_wait:${id}`;   // set: the cut sets an uncut recording waits for
 export const fullOfKey = id => `cam_full_of:${id}`;       // a cut set → the uncut recording it came from
 export const pendingKey = slug =>`mc_pending:${slug}`;   // hash "ARTIST|DATE" → { end }: sets waiting for every camera's recording
@@ -213,16 +216,28 @@ export async function processCameraRecording(event) {
     const mainCam = recording.find(c => c.main) || recording[0];
     const camLabel = isAudio ? 'AUDIO' : mainCam?.streamId === streamId ? 'MASTER' : cameraLabel(cams, cam);
     const multi = !isAudio && recording.length >= 2;
+    // Keep in 4K (a camera on the venue's Mac, kept in 4K there while it streams 1080p): each session waits for
+    // the 4K the Mac uploads after the set, and is made from it (api/_keep4k.js). Only for accounts kept in 4K.
+    // Only when a Mac really kept this camera in 4K (its report in the last hour says so, api/mac-state.js): an older
+    // a™, or a camera that doesn't send 4K, never makes a session wait for a 4K that won't come
+    const macKept4k = async () => Object.values(await redis.hGetAll(`macs:${slug}`).catch(() => ({})) || {}).some(raw => {
+      try { const m = JSON.parse(raw); return Date.now() - Number(m.at) < 3600e3 && m.links?.[cam.id]?.k4 === 'on'; } catch { return false; }
+    });
+    const keep4k = !isAudio && cam.keep4k === true && (await maxResolution(slug)) === '2160p' && await macKept4k();
+    const want4k = (id, from, to, pt) => keep4k ? addJob(redis, slug, { id, slot: cam.id, from: Math.round(from), to: Math.round(to), pt }) : null;
 
     let sessions;
     if (!calSets.length && sets.length === 1) {
-      const named = await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tagOf(sets[0].artist, date, null, camLabel, false, filmedMs) }) });
+      const pt = tagOf(sets[0].artist, date, null, camLabel, false, filmedMs);
+      const named = await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: pt }) });
       started = true;   // named: from here a failure isn't tried again
       sessions = [{ assetId, artist: sets[0].artist }];
+      await want4k(assetId, filmedMs, filmedMs + duration * 1000, pt);
       if (cam.autoClips === false) await redis.set(`noclips:${assetId}`, '1', { EX: 30 * 86400 });
       // One camera: its vertical clips and thumbnails now (a live recording never goes through the upload
       // pipeline). Several cameras: they come from the auto edit (api/camera-schedule.js).
-      if (!isAudio && !multi && cam.autoClips !== false) {
+      // (Kept in 4K: they come from the 4K when it's in)
+      if (!isAudio && !multi && cam.autoClips !== false && !keep4k) {
         const { cameraPipeline } = await import('./mux-webhook.js');
         await cameraPipeline({ slug, auth, asset: { ...asset, ...(named || {}) } }, sets[0].artist, date).catch(e => console.error('[camera-rec] clips', assetId, e.message));
       }
@@ -230,20 +245,24 @@ export async function processCameraRecording(event) {
       // One clip per artist, cut from the full recording. The full recording stays as its own session.
       sessions = [];
       for (const s of sets) {
+        const pt = tagOf(s.artist, setDate(s), calSets.length ? s : null, camLabel, multi && calSets.length > 0, filmedMs + Math.floor(s.start) * 1000);
         const clip = await muxReq(auth, '/video/v1/assets', {
           method: 'POST',
           body: JSON.stringify({
             input: [{ url: `mux://assets/${assetId}`, start_time: Math.floor(s.start), end_time: Math.ceil(s.end) }],
             playback_policy: playbackPolicy(), video_quality: await videoQuality(slug),
-            passthrough: tagOf(s.artist, setDate(s), calSets.length ? s : null, camLabel, multi && calSets.length > 0, filmedMs + Math.floor(s.start) * 1000),
+            passthrough: pt,
             // The decks: a downloadable audio file; cameras: the full-quality MP4
             static_renditions: [{ resolution: isAudio ? 'audio-only' : 'highest' }],
           }),
         });
         sessions.push({ assetId: clip.id, artist: s.artist });
         started = true;   // a set was made: trying again would make it twice
+        await want4k(clip.id, filmedMs + Math.floor(s.start) * 1000, filmedMs + Math.ceil(s.end) * 1000, pt);
         // "Make vertical clips automatically" off for this camera: the set gets no clips (api/mux-webhook.js)
         if (cam.autoClips === false) await redis.set(`noclips:${clip.id}`, '1', { EX: 30 * 86400 });
+        // A camera's set: its sound is never the session's HQ audio (only the decks' is, api/mux-webhook.js)
+        if (!isAudio) await redis.set(`nohq:${clip.id}`, '1', { EX: 30 * 86400 });
       }
       await muxReq(auth, `/video/v1/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify({ passthrough: tag(camName + ' FULL RECORDING', date, null, isAudio ? 'AUDIO' : 'MASTER') }) });
       // The uncut recording isn't a session of its own: once every set cut from it is ready, it is deleted
@@ -256,17 +275,7 @@ export async function processCameraRecording(event) {
     }
     console.log(`[camera-rec] ${slug} ${camName}${calSets.length ? ' (calendar)' : ''}: ${sessions.map(s => s.artist).join(', ')}`);
 
-    // No Decks slot: the main camera's sound is the decks' (a mic or transmitter on the mixer, into the camera),
-    // so a single set's recording also gives its HQ AUDIO. Sets cut by the calendar get theirs when Mux has
-    // each one ready (api/mux-webhook.js).
-    if (!isAudio && camLabel === 'MASTER' && !calSets.length && sets.length === 1 && !peers.some(c => c.kind === 'audio' && c.streamId)
-        && (asset.tracks || []).some(t => t.type === 'audio')) {
-      await muxReq(auth, '/video/v1/assets', { method: 'POST', body: JSON.stringify({
-        input: [{ url: `mux://assets/${assetId}` }], playback_policy: playbackPolicy(), video_quality: 'basic',
-        passthrough: tag(sets[0].artist, date, null, 'AUDIO', false, filmedMs), static_renditions: [{ resolution: 'audio-only' }],
-      }) }).then(a => console.log(`[camera-rec] ${slug} HQ audio from ${camName}: ${a.id}`))
-        .catch(e => console.error('[camera-rec] HQ audio', assetId, e.message));
-    }
+    // The HQ audio only ever comes from the decks (a Decks audio slot), never a camera's sound
     // A single decks recording (no split): saved as audio only (the sets cut by the calendar are handled
     // when Mux has them ready, in api/mux-webhook.js)
     if (isAudio && !calSets.length && sets.length === 1) {
@@ -290,6 +299,15 @@ export async function processCameraRecording(event) {
       const fresh = JSON.parse(await redis.get(`cameras:${slug}`) || '[]');
       const me = fresh.find(c => c.streamId === streamId);
       if (me) { me.stageDate = ''; await redis.set(`cameras:${slug}`, JSON.stringify(fresh)); }
+    }
+
+    // Camera minutes for the account's usage (api/_billing.js venueUsage): what became sessions, counted now, as
+    // the recordings themselves are cut, replaced by their 4K or deleted later. Once per recording (camrec above).
+    const keptSec = !calSets.length && sets.length === 1 ? (inSess ?? duration) : sets.reduce((n, x) => n + Math.max(0, x.end - x.start), 0);
+    if (keptSec > 0) {
+      const mk = camMinutesKey(new Date(startMs).toISOString().slice(0, 7));
+      await redis.hIncrByFloat(mk, `${slug}|${isAudio ? 'audio' : 'video'}`, Math.round(keptSec / 60 * 1000) / 1000).catch(e => console.error('[camera-rec] minutes', e.message));
+      await redis.expire(mk, 400 * 86400).catch(() => {});
     }
 
     // Several cameras on the same calendar set: once every camera's recording is in, they become one
