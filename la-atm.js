@@ -1,4 +1,4 @@
-// a™: our audio interface for the decks (the mixer's booth out in, USB to an iPad, iPhone or Mac).
+// a™: our audio interface for the decks (the mixer's booth out in, USB to a hub, then an iPad, iPhone or Mac).
 // Free with the paid Venue and Label plans; more are £55 each. A spinning 3D a™ (CSS only, no library) with
 // what it is and does, used on the home page (under the plans), the Docs (The decks) and Camera Control (Buy).
 // window.laAtm.mount(el) draws it in place; window.laAtm.open() shows it in its own box.
@@ -8,7 +8,7 @@
     var PRICE = 55;
     var FACTS = [
         ['In', 'The mixer’s booth out, by RCA'],
-        ['Out', 'USB to an iPad, iPhone or Mac'],
+        ['Out', 'USB to HUB → iPad, iPhone or Mac'],
         ['Records', 'The decks as each session’s HQ audio, set by set'],
         ['Included', 'Free with the paid Venue and Label plans.'],
         ['More', '£' + PRICE + ' each']
@@ -16,7 +16,7 @@
     // Docs (data-la-atm="guide"): how it works and how to use it, no ordering
     var GUIDE = [
         ['In', 'The mixer’s booth out, by RCA (red to R, white to L)'],
-        ['Out', 'USB to an iPad, iPhone or Mac (on an iPad, through a USB hub)'],
+        ['Out', 'USB to HUB → iPad, iPhone or Mac'],
         ['Pick', 'USB Audio CODEC, in Calendar → Decks audio'],
         ['Level', 'Booth level peaking around −6 dB, never in the red'],
         ['Power', 'None needed: the USB powers it']
