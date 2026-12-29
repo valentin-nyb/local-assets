@@ -369,6 +369,8 @@
         .cam-howto ol { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:7px; font-size:13px; line-height:1.5; color:var(--la-sub); }
         .cam-howto b { color:var(--la-text); font-weight:600; }
         .cam-howto code { font-family:'JetBrains Mono',monospace; font-size:11px; padding:1px 5px; border-radius:4px; background:var(--la-chip); color:var(--la-text); }
+        .cam-howto-s { margin:12px 0 8px; font:600 10px/1.4 'JetBrains Mono', monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--la-dim); }
+        .cam-howto-t + .cam-howto-s { margin-top:4px; }
         .cam-howto-get { display:flex; align-items:center; gap:12px; margin-top:12px; font-size:12px; line-height:1.45; color:var(--la-dim); }
         .cam-howto-get .cam-btn { flex-shrink:0; }
         @media (max-width:520px) { .cam-howto-get { flex-direction:column; align-items:stretch; } }
@@ -2527,13 +2529,14 @@
             }, true);
         });
         // Which session (artist on stage and session name) a slot records: the sessions its other slots are on, or none
-        // What a slot is and which artist it's on: "Camera · MG-KIKI B2B SAHIL", "Decks audio · SAHIL's own"
+        // What a slot is and which artist it's on: "Camera · ARTIST ONE B2B ARTIST TWO", "Decks · ARTIST TWO only"
         function slotKind(c) {
             var a = String(c.artist || '').trim().toUpperCase();
             if (c.kind !== 'audio') return 'Camera' + (a ? ' \u00b7 ' + esc(a) : '');
             // Whose decks first: the session's name is long and the row cuts the end off
             if (c.forArtist) return 'Decks \u00b7 ' + esc(String(c.forArtist).toUpperCase()) + ' only';
-            return 'Decks' + (splitB2B(a).length > 1 ? ' \u00b7 both artists \u00b7 HQ audio' : a ? ' \u00b7 ' + esc(a) : '');
+            var nA = splitB2B(a).length;
+            return 'Decks' + (nA > 1 ? ' \u00b7 ' + (nA > 2 ? 'all ' + nA : 'both') + ' artists \u00b7 HQ audio' : a ? ' \u00b7 ' + esc(a) : '');
         }
         function macSessions() {
             var seen = {}, list = [];
@@ -3357,14 +3360,14 @@
                 '<div class="cam-kind" role="radiogroup" aria-label="Type"' + (deckForm && !c ? ' hidden' : '') + '>' +
                     '<label><input type="radio" name="kind" value="obsbot"' + (!deckForm && (!c || c.kind !== 'other') ? ' checked' : '') + '><span>PTZ NDI<small>Steer it from here</small></span></label>' +
                     '<label><input type="radio" name="kind" value="phone"' + (c && c.kind === 'other' && c.model === 'Phone' ? ' checked' : '') + '><span>Phone<small>iPhone or Android</small></span></label>' +
-                    '<label><input type="radio" name="kind" value="other"' + (c && c.kind === 'other' && c.model !== 'Phone' ? ' checked' : '') + '><span>Other camera<small>DJI, Sony, OBS</small></span></label>' +
+                    '<label><input type="radio" name="kind" value="other"' + (c && c.kind === 'other' && c.model !== 'Phone' ? ' checked' : '') + '><span>Other camera<small>DJI, GoPro, Sony, ATEM, OBS</small></span></label>' +
                     '<label' + (c ? '' : ' hidden') + '><input type="radio" name="kind" value="audio"' + (deckForm ? ' checked' : '') + '><span>Decks audio<small>The mixer\'s sound</small></span></label>' +
                     // This iPad, phone or computer's own camera (Film here): in a browser, not in the a™ app
                     '<label' + (c || inApp || !window.laCamRec ? ' hidden' : '') + '><input type="radio" name="kind" value="here"><span>This device<small>Its own camera</small></span></label>' +
                     // A camera plugged into this computer: USB, an HDMI capture card, a tethered camera, an iPhone (a™ for Mac)
                     '<label' + (c || !inApp ? ' hidden' : '') + '><input type="radio" name="kind" value="mac"><span>On this Mac<small>USB, HDMI, iPhone</small></span></label>' +
                 '</div>' +
-                '<label class="cam-other-only">Which camera<select name="model">' + ['DJI', 'Sony Alpha', 'OBS', 'Other camera with RTMP'].map(function(m) { return '<option' + (c && (c.model === m || m === 'DJI' && c.model === 'DJI Osmo') ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></label>' +
+                '<label class="cam-other-only">Which camera<select name="model">' + [['Small cameras', [['DJI', 'DJI (Osmo Pocket, Osmo Action)'], ['GoPro', 'GoPro'], ['Insta360', 'Insta360']]], ['Mirrorless and cinema', [['Sony Alpha', 'Sony (Alpha, FX)'], ['Canon', 'Canon (EOS R, Cinema EOS)'], ['Panasonic Lumix', 'Panasonic Lumix'], ['Nikon Z', 'Nikon Z'], ['Blackmagic camera', 'Blackmagic camera']]], ['Streaming boxes and switchers', [['ATEM Mini', 'Blackmagic ATEM Mini'], ['YoloBox', 'YoloBox'], ['Teradek', 'Teradek, LiveU or another encoder']]], ['PTZ cameras with RTMP', [['PTZ camera with RTMP', 'PTZOptics, OBSBOT Tail Air and others']]], ['Software on a computer', [['OBS', 'OBS'], ['vMix', 'vMix'], ['Ecamm Live', 'Ecamm Live']]], ['Anything else', [['Other camera with RTMP', 'Other camera with RTMP']]]].map(function(g) { return '<optgroup label="' + g[0] + '">' + g[1].map(function(m) { return '<option value="' + m[0] + '"' + (c && (c.model === m[0] || m[0] === 'DJI' && c.model === 'DJI Osmo') ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></label>' +
                 '<label>Name<input name="name" maxlength="40" required placeholder="Main floor" value="' + esc(c && c.name) + '"></label>' +
                 // Adding: which session it films. One already on stage (with the cameras and decks filming it), or a new one
                 (c ? '' : sessionPickHtml()) +
@@ -3390,6 +3393,15 @@
                 (inApp && !c ? '<label class="cam-audio-only">Mixer on this Mac<select name="macMixer"></select><small>Plug the mixer in by USB, or into the a™ audio interface, and choose it here. a™ sends it by itself during every set. No OBS needed.</small></label>' : '') +
                 '<div class="cam-audio-only cam-howto">' +
                     '<p class="cam-howto-t">How to connect your decks</p>' +
+                    // Our a™ audio interface first (la-atm.js opens its box over this one), then the other ways
+                    '<p class="cam-howto-s">With our a™ audio interface: the easiest</p>' +
+                    '<ol>' +
+                    '<li>Plug the mixer\'s <b>Booth Out</b> into the a™ by RCA: red to R, white to L.</li>' +
+                    '<li>Plug the a™ by <b>USB to HUB → iPad, iPhone or Mac</b>. No power needed: the USB powers it.</li>' +
+                    '<li>Choose <b>USB Audio CODEC</b> as the decks\' sound. Keep the booth level peaking around −6 dB, never in the red.</li>' +
+                    '</ol>' +
+                    '<div class="cam-howto-get"><button type="button" class="cam-btn ghost" data-la-atm-open>a™</button><span>Free with the paid Venue and Label plans. More are £55 each.</span></div>' +
+                    '<p class="cam-howto-s">Without the a™</p>' +
                     '<ol>' +
                     '<li><b>Take the sound from the mixer.</b> Use its <b>Rec Out</b> or <b>Booth Out</b>, or its USB port (most Pioneer, Allen &amp; Heath and Rane mixers work as a USB sound card).</li>' +
                     '<li><b>Plug it into something that streams:</b> a computer with OBS (free), Pioneer DJM-REC, or a streaming box like an ATEM Mini Pro.</li>' +
@@ -3538,19 +3550,19 @@
                 // Sent by OBS on a computer: straight to its URL, key and ready profile (no phone QR code, no camera guides)
                 var obs = c.kind === 'other' && c.model === 'OBS';
                 var audio = c.kind === 'audio', other = (c.kind === 'other' && !obs) || audio, full = d.rtmpsUrl.replace(/\/$/, '') + '/' + d.streamKey;
-                // Larix imports a ready-made connection from this link (scan the QR code, or tap it on the phone)
-                var larix = 'larix://set/v1?conn[][url]=' + encodeURIComponent(full) + '&conn[][name]=' + encodeURIComponent('local / assets™ · ' + c.name) + '&conn[][overwrite]=on';
+                // A phone films from Camera Control itself (Film on its card, la-camrec.js): the code opens Camera Control on it
+                var phoneUrl = location.origin + '/camera';
                 var onPhone = /iPhone|iPad|Android/i.test(navigator.userAgent);
                 var guide = function(key, title, steps) { return '<details class="cam-guide"><summary>' + title + '</summary><ol>' + steps.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ol></details>'; };
                 // First thing in the dialog, named as the apps name them: two boxes (Stream URL + Stream key: OBS,
-                // DJM-REC, most apps) or one address (Larix, DJI Mimo). The URL with the key on the end in an app's
+                // DJM-REC, most apps) or one address (DJI Mimo). The URL with the key on the end in an app's
                 // URL box doubled the key and the stream was refused.
                 var keyBox = '<div class="cam-keys">' +
                     '<p class="cam-qr-title">Your stream URL and key</p>' +
                     '<p class="cam-keys-h"><b>Two boxes</b> · OBS, DJM-REC and most apps</p>' +
                     row('Stream URL (or Server)', d.rtmpsUrl) +
                     row('Stream key', d.streamKey, true) +
-                    '<p class="cam-keys-h" style="margin-top:14px"><b>One box</b> · Larix, DJI Mimo (the address already ends with the key)</p>' +
+                    '<p class="cam-keys-h" style="margin-top:14px"><b>One box</b> · DJI Mimo and other one-address apps (the address already ends with the key)</p>' +
                     row('Full address', full, true) +
                     '</div>';
                 // One of the cameras people bring (not a PTZ camera, not the decks): the camera first, and inside each one
@@ -3574,8 +3586,8 @@
                                 '<div class="cam-qr cam-qr-mimo"><div id="cam-qr-mimo" class="cam-qr-code"></div><div><p class="cam-qr-title">Or stream from DJI Mimo on a phone</p>' +
                                 '<ol class="cam-qr-steps"><li>Scan this code with the phone\'s camera and tap the link.</li><li>Tap <b>Copy the address</b>.</li><li>In DJI Mimo: <b>Live</b> → <b>RTMP</b>, paste it and go live.</li></ol></div></div>')) +
                         how('Sony Alpha', viaMac('the camera', 'Plug the camera into the Mac by USB (it works as a webcam), or by HDMI with a capture adapter.').concat(['<b>Newer models</b> can also stream on their own through Sony\'s Creators\' App: paste the <b>full address</b> there instead.']), macBtn + fullRow) +
-                        how('A phone', ['Install <b>Larix Broadcaster</b> (free, iPhone and Android).', onPhone ? 'Tap <b>Open in Larix</b> below.' : 'Point the phone\'s camera at the code below and tap the link.', 'For the shortest delay: Settings → Video → <b>Keyframe frequency 1 s</b>.', 'Turn the phone sideways and press record.'],
-                            '<div class="cam-qr"><div id="cam-qr-code" class="cam-qr-code"></div>' + (onPhone ? '<a class="cam-btn primary" href="' + esc(larix) + '">Larix</a>' : '<p class="cam-dialog-note" style="margin:0">Scan it with the phone\'s camera.</p>') + '</div>' + fullRow) +
+                        how('A phone', ['Open <b>Camera Control</b> on the phone and sign in' + (onPhone ? '.' : ': scan the code below with its camera.'), 'On <b>' + esc(c.name) + '</b>, press <b>Film</b> and allow the camera. The phone films with its own camera: nothing to install.', 'Turn the phone sideways, plugged in to charge, with the screen on. It films each set with the calendar.', 'Other screens with Camera Control open see its picture live. The full-quality video goes up when the set ends: keep the page open until it says it\'s done.'],
+                            (onPhone ? '<p class="cam-dialog-note" style="margin:0">Close this window and press <b>Film</b> on this camera.</p>' : '<div class="cam-qr"><div id="cam-qr-code" class="cam-qr-code"></div><p class="cam-dialog-note" style="margin:0">Scan it with the phone\'s camera to open Camera Control.</p></div>')) +
                         how('Any other camera', ['Look for <b>RTMP</b>, <b>custom stream</b> or <b>live streaming</b> in its settings or app.', 'Paste the <b>full address</b>, or the <b>Server</b> and <b>Stream key</b> if it has two boxes.', 'No RTMP? Plug it into the venue Mac and let the <b>a™</b> app stream it, as for the Sony Alpha.'],
                             fullRow + row('Server', d.rtmpsUrl) + row('Server (if RTMPS isn\'t supported)', d.rtmpUrl) + row('Stream key', d.streamKey, true) + (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '')) +
                         '</div><p class="cam-dialog-note">Pan, tilt, zoom and AI tracking from Camera Control are for OBSBOT cameras; everything else works the same.</p>' +
@@ -3596,13 +3608,14 @@
                     row('Stream URL if RTMPS isn\'t supported', d.rtmpUrl) +
                     (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '') + '</details>' +
                     (audio ? '<div class="cam-guides">' +
+                        guide('atm', 'Our a™ audio interface (the easiest)', ['Plug the mixer\'s <b>Booth Out</b> into the a™ by RCA: red to R, white to L.', 'Plug the a™ by <b>USB to HUB → iPad, iPhone or Mac</b>. No power needed.', 'On the Mac, in the a™ app, choose <b>USB Audio CODEC</b> as the mixer: a™ sends it by itself during every set. On an iPad or iPhone, add the decks there with <b>Decks plugged into this device</b>: it records them itself.', 'Keep the booth level peaking around −6 dB, never in the red.']) +
                         guide('DJM', 'Pioneer DJM-REC (iPhone or iPad)', ['Connect the mixer\'s <b>USB port on the back</b> to the phone or iPad with a data cable, until DJM-REC stops saying NO MIXER.', 'In DJM-REC: <b>Live</b> → settings. Paste the <b>Stream URL</b> and the <b>Stream key</b> from the top of this window into their own boxes (the URL ends with <b>/app</b>, without the key).', 'Sound format 48 kHz, then go live before the first set.']) +
                         guide('Mac', 'The venue Mac with OBS (free)', ['Connect the mixer to the Mac by USB (most Pioneer, Allen &amp; Heath and Rane mixers are a USB sound card) or through the a™ audio interface.', 'In <b>OBS</b>: add an <b>Audio Input Capture</b> with the mixer\'s master, Settings → Audio → 48 kHz, Output → Audio bitrate <b>320</b>.', 'Settings → Stream → Custom: paste the <b>Server</b> and <b>Stream key</b>, then Start streaming.']) +
                         guide('Box', 'A streaming box (ATEM Mini Pro, YoloBox)', ['Connect the mixer\'s Rec Out to the box\'s audio input.', 'Set its streaming to <b>custom RTMP</b> with the <b>Full address</b>.', 'Start streaming before the first set.']) +
                       '</div><p class="cam-dialog-note">Each set\'s sound is saved as the session\'s HQ AUDIO: vertical clips, the multi-camera edit and SoundCloud use it.</p>' : other ? '<div class="cam-guides">' +
                         guide('DJI', 'DJI (Osmo Pocket 3, Pocket 4, Osmo Action and more)', ['Open the DJI Mimo app with the camera connected.', 'Choose <b>Live</b>, then <b>RTMP</b> (custom).', 'Paste the <b>full address</b> above. Pick the best quality your Wi-Fi allows.', 'Start the live stream before the first set.', 'Pocket 4: if Camera Control shows it live but the picture stays black, plug it into the Mac instead (the Pocket 4 can stream in a newer format our live service may not read yet).']) +
                         guide('Sony', 'Sony Alpha', ['<b>With a laptop:</b> connect the camera by USB (it works as a webcam) or by HDMI with a capture adapter.', 'Open <b>OBS</b> (free): Settings → Stream → Service <b>Custom</b>. Paste the <b>Server</b> and the <b>Stream key</b>.', 'Add the camera as a video source and press <b>Start streaming</b>.', '<b>Newer models</b> can stream on their own through Sony\'s Creators\' App, if your model has it: use the full address.']) +
-                        guide('Phone', 'A phone', ['Install <b>Larix Broadcaster</b> (free, iPhone and Android).', 'Settings → Connections → New connection: paste the <b>full address</b>.', 'For the shortest delay: Settings → Video → <b>Keyframe frequency 1 s</b>.', 'Turn the phone sideways and press the record button to go live.']) +
+                        guide('Phone', 'A phone', ['Open <b>Camera Control</b> on the phone and sign in.', 'On this camera, press <b>Film</b> and allow the camera. The phone films with its own camera: nothing to install.', 'Turn the phone sideways, plugged in to charge, with the screen on. It films each set with the calendar.']) +
                         guide('Other', 'Any other camera', ['Look for <b>RTMP</b>, <b>custom stream</b> or <b>live streaming</b> in its settings or app.', 'Paste the <b>Server</b> and <b>Stream key</b>, or the <b>full address</b> if it asks for one address.', 'No RTMP? Stream it through a laptop with OBS, like the Sony Alpha.']) +
                       '</div><p class="cam-dialog-note">Pan, tilt, zoom and AI tracking from Camera Control are for OBSBOT cameras; everything else works the same.</p>' : '') +
                     '<p class="cam-dialog-note"> Keep the stream key private. Anyone with it can send video to this camera slot.</p>';
@@ -3610,7 +3623,7 @@
                 var mimoBox = document.getElementById('cam-qr-mimo');
                 if (mimoBox) loadQr().then(function(qrcode) { var q = qrcode(0, 'L'); q.addData(location.origin + '/mimo#a=' + encodeURIComponent(full)); q.make(); mimoBox.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }).catch(function() { mimoBox.textContent = 'QR code unavailable'; });
                 var qrBox = document.getElementById('cam-qr-code');
-                if (qrBox) loadQr().then(function(qrcode) { var q = qrcode(0, 'L'); q.addData(larix); q.make(); qrBox.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }).catch(function() { qrBox.textContent = 'QR code unavailable'; });
+                if (qrBox) loadQr().then(function(qrcode) { var q = qrcode(0, 'L'); q.addData(phoneUrl); q.make(); qrBox.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }).catch(function() { qrBox.textContent = 'QR code unavailable'; });
                 document.querySelectorAll('[data-copy]').forEach(function(b) {
                     b.addEventListener('click', function() {
                         laCopy(b.dataset.copy, b).then(function(ok) {
@@ -3650,15 +3663,17 @@
         function pickNewHtml(k) {
             return '<label data-pick-new="' + k + '" hidden>New ' + (k === 'label' ? 'record label' : k) + '<input data-new="' + k + '" maxlength="60" placeholder="' + PICK[k].ph + '" autocomplete="off"></label>';
         }
-        // ── B2B: "+ B2B artist" adds another artist to the set. The session is saved as "A B2B B" and each
-        // artist with access sees it as theirs (memberSees in api/_venues.js splits on B2B) ──
-        var B2B_RE = /\s+b2b\s+/i;
+        // ── B2B: "+ B2B artist" adds another artist to the set. The session is saved as "A B2B B", and with more
+        // artists by their number: "A B3B B B3B C", "… B4B …". Each artist with access sees it as theirs
+        // (memberSees in api/_venues.js splits on B2B, B3B…) ──
+        var B2B_RE = /\s+b\d+b\s+/i;
+        function b2bWord(n) { return ' B' + Math.max(2, n) + 'B '; }
         // A B2B session's decks: both artists' (the session's HQ audio), or one artist's own (saved in the session too)
         function deckForOptions(artist, cur) {
             var parts = splitB2B(artist).map(function(x) { return x.toUpperCase(); });
             if (parts.length < 2) return '';
             cur = String(cur || '').toUpperCase();
-            return '<option value=""' + (cur ? '' : ' selected') + '>Both · ' + esc(parts.join(' B2B ')) + '</option>' +
+            return '<option value=""' + (cur ? '' : ' selected') + '>' + (parts.length > 2 ? 'All' : 'Both') + ' · ' + esc(parts.join(b2bWord(parts.length))) + '</option>' +
                 parts.map(function(p) { return '<option value="' + esc(p) + '"' + (p === cur ? ' selected' : '') + '>' + esc(p) + ' only</option>'; }).join('');
         }
         function deckForHtml(c) {
@@ -3697,7 +3712,9 @@
                 list.querySelectorAll('.b2b-row').forEach(function(r) { if (r.querySelector('select') === except) return; var x = rowVal(r); if (x) t[x.toUpperCase()] = 1; });
                 return t;
             }
-            function refresh() { list.querySelectorAll('.b2b-row select').forEach(function(s3) { if (s3.value !== '__new') opts(s3, s3.value); }); refreshMain(); }
+            function refresh() { list.querySelectorAll('.b2b-row select').forEach(function(s3) { if (s3.value !== '__new') opts(s3, s3.value); }); refreshMain(); addLabel(); }
+            // The next artist makes it B2B, then B3B, B4B…
+            function addLabel() { wrap.querySelector('.b2b-add').textContent = '+' + b2bWord(list.querySelectorAll('.b2b-row').length + 2) + 'artist'; }
             // The artist picker above doesn't offer anyone already in a B2B row either (after a swap, it could)
             function refreshMain() {
                 var s0 = form.querySelector('[data-sel="artist"]'); if (!s0) return;
@@ -3756,7 +3773,7 @@
             }
             loadBrandInfo().then(function(info) { names = info.artist || []; refresh(); setTimeout(refreshMain); });   // after the picker above is rebuilt with the same list
         }
-        // The artist field and the B2B ones as one name: "A B2B B B2B C" (each once)
+        // The artist field and the B2B ones as one name: "A B2B B", "A B3B B B3B C" (each once)
         function artistWithB2B(form) {
             var all = [form.artist.value.trim()];
             form.querySelectorAll('.b2b-row').forEach(function(row) {
@@ -3764,7 +3781,8 @@
                 all.push(sel.value === '__new' ? inp.value.trim() : sel.value.trim());
             });
             var seen = {};
-            return all.filter(function(n) { var k = n.toUpperCase(); if (!n || seen[k]) return false; seen[k] = 1; return true; }).join(' B2B ');
+            var names = all.filter(function(n) { var k = n.toUpperCase(); if (!n || seen[k]) return false; seen[k] = 1; return true; });
+            return names.join(b2bWord(names.length));
         }
         var _brandInfo = null;
         function loadBrandInfo() {

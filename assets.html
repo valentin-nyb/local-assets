@@ -597,7 +597,7 @@
             const rows = raw.map(r => {
                 const a = r.a, o = r.o, pid = a.playback_ids?.[0]?.id, account = String(a._venueName || mine).toUpperCase();   // a linked venue's recording: that venue's name
                 const file = ((a.static_renditions && a.static_renditions.files) || []).find(f => f.status === 'ready');
-                const what = r.cam === 'AUDIO' ? 'DECKS' + (o.part ? ' · ' + o.part + ' ONLY' : asset._artist.includes(' B2B ') ? ' · BOTH (HQ AUDIO)' : ' · HQ AUDIO') : 'CAMERA · ' + (r.cam === 'MASTER' ? 'MAIN' : r.cam);
+                const what = r.cam === 'AUDIO' ? 'DECKS' + (o.part ? ' · ' + o.part + ' ONLY' : /\sB\d+B\s/i.test(asset._artist) ? ' · BOTH (HQ AUDIO)' : ' · HQ AUDIO') : 'CAMERA · ' + (r.cam === 'MASTER' ? 'MAIN' : r.cam);
                 const when = o.start ? hhmm(o.start) + (o.end ? '–' + hhmm(o.end) : '') + ' UTC' : '';
                 const meta = [account, saved.venue && clean(saved.venue) !== clean(account) ? saved.venue : '', asset._artist, saved.title, saved.date || asset._date, when, dur(a.duration)].filter(Boolean).map(x => esc(String(x).toUpperCase())).join(' // ');
                 // ACCOUNT_VENUE_ARTIST_DATE_SESSION_RAW_CAM-BOOTH_2200 (the extension comes with the file)

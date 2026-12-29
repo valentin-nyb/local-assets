@@ -495,8 +495,8 @@ export function labelUploads(member, artist) {
   return !!member && Array.isArray(member.artists) && !!artist && memberSees(member, artist);
 }
 // Whether someone with access sees this artist's sets
-// A B2B set ("A B2B B", from Camera Control or the calendar) is each of its artists' set
-export const b2bArtists = artist => { const all = String(artist || '').split(/\s+b2b\s+/i).map(s => s.trim()).filter(Boolean); return all.length > 1 ? [artist, ...all] : [artist]; };
+// A B2B set ("A B2B B", "A B3B B B3B C", from Camera Control or the calendar) is each of its artists' set
+export const b2bArtists = artist => { const all = String(artist || '').split(/\s+b\d+b\s+/i).map(s => s.trim()).filter(Boolean); return all.length > 1 ? [artist, ...all] : [artist]; };
 export function memberSees(member, artist) {
   if (!member) return true;
   const who = b2bArtists(artist);

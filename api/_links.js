@@ -72,7 +72,7 @@ export async function notifyClips(redis, slug, cfg, artist, date) {
   const emailsOf = async o => { try { return JSON.parse(await redis.hGet(`artist_access:${slug}`, o) || '[]'); } catch { return []; } };
   const name = String(artist).toUpperCase();
   // A B2B set ("A B2B B"): each of its artists (and their labels) hears of it, once per person
-  const parts = String(artist).split(/\s+b2b\s+/i).map(x => x.trim()).filter(Boolean);
+  const parts = String(artist).split(/\s+b\d+b\s+/i).map(x => x.trim()).filter(Boolean);
   const told = new Set();
   for (const n of parts.length > 1 ? [artist, ...parts] : [artist]) {
     const owner = folderOf(n), label = await redis.hGet(`brand_artist_label:${slug}`, owner);

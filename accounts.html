@@ -254,14 +254,14 @@
                     </div></details>
                 <!-- Keep sets (moved from Billing; api/_retention.js through /api/billing): how long sets are kept, and what goes next -->
                 <details class="ac-on-recent" id="ks" style="margin-top:22px"><summary>Keep sets <span id="ks-mode"></span></summary>
-                    <p class="vp-intro">How long each account's sets are kept, so its storage stops growing. <b>Camera angles</b> go a number of days after the session's edit is made; <b>sets</b> (the set or edit, clips, HQ audio) go after a number of months. Each account is emailed 7 days before.</p>
+                    <p class="vp-intro">Deletes old videos on their own, so storage stops growing. <b>Every client gets an email a week before</b> anything of theirs is deleted. Once the edit of a set is made, its <b>separate camera angles</b> aren't needed any more, so they go first. <b>Everything else</b> (the edit, clips, HQ audio) is kept for months.</p>
                     <div class="vp-block">
                         <form class="rv-form ks-form" id="ks-form" autocomplete="off">
-                            <label>Deleting: off, a report only, or on<select name="mode"><option value="off">Off</option><option value="report">Report only</option><option value="on">On</option></select></label>
-                            <label>Camera angles: days after the edit<input name="angleDays" inputmode="numeric"></label>
-                            <label>Sets: months<input name="setMonths" inputmode="numeric"></label>
+                            <label>Automatic deleting<select name="mode"><option value="off">Off: nothing is deleted</option><option value="report">Test: show what would go, delete nothing</option><option value="on">On: email, then delete a week later</option></select></label>
+                            <label>Delete camera angles after (days, once the edit is made)<input name="angleDays" inputmode="numeric"></label>
+                            <label>Delete everything else after (months)<input name="setMonths" inputmode="numeric"></label>
                         </form>
-                        <div class="vp-row"><button type="button" class="cam-btn primary" id="ks-save">Save</button><button type="button" class="cam-btn ghost" id="ks-run">Make the report now</button><span class="vp-msg" id="ks-msg"></span></div>
+                        <div class="vp-row"><button type="button" class="cam-btn primary" id="ks-save">Save</button><button type="button" class="cam-btn ghost" id="ks-run">Preview what would go</button><span class="vp-msg" id="ks-msg"></span></div>
                     </div>
                     <div class="vp-block" id="ks-out"><la-spin topic="accounts"></la-spin></div></details>
                 <!-- The emails clients get, as examples -->
@@ -380,41 +380,41 @@
             function day(ms) { return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
             function paint() {
                 var d = data; if (!d) return;
-                document.getElementById('ks-mode').textContent = '· ' + { off: 'off', report: 'report only', on: 'on' }[d.settings.mode];
+                document.getElementById('ks-mode').textContent = '· ' + { off: 'off', report: 'testing', on: 'on' }[d.settings.mode];
                 if (!form.dataset.editing) { form.mode.value = d.settings.mode; form.angleDays.value = d.settings.angleDays; form.setMonths.value = d.settings.setMonths; }
                 var keep = d.keep || [], rep = d.report;
-                var modeText = { off: 'Off: nothing is deleted.', report: 'Report only: worked out every day, nothing deleted or emailed.', on: 'On: each account is emailed 7 days before, then its sets go.' }[d.settings.mode];
+                var modeText = { off: 'Automatic deleting is off: nothing is deleted.', report: 'Testing: every day it works out what would go. Nothing is deleted and no one is emailed.', on: 'On: clients are emailed a week before, then those videos are deleted.' }[d.settings.mode];
                 var rows = (rep && rep.accounts || []).map(function(a) {
                     if (a.skipped) return '<tr><td>' + esc(a.name) + '</td><td colspan="3" class="vp-msg">' + esc(a.skipped) + '</td></tr>';
-                    var next = (a.next || []).slice(0, 4).map(function(x) { return esc(x.artist + ' · ' + x.date + ' · ' + (x.angle ? x.camera + ' angle' : x.camera === 'MASTER' ? 'set' : x.camera.toLowerCase())) + ' <span class="vp-msg">' + day(x.due) + '</span>'; }).join('<br>');
-                    return '<tr><td>' + esc(a.name) + '<br><label class="ks-check"><input type="checkbox" data-keep-forever="' + esc(a.slug) + '"' + (keep.indexOf(a.slug) >= 0 ? ' checked' : '') + '> Keep forever</label></td>' +
+                    var next = (a.next || []).slice(0, 4).map(function(x) { return esc(x.artist + ' · ' + x.date + ' · ' + (x.angle ? x.camera + ' angle' : x.camera === 'MASTER' ? 'set' : x.camera.toLowerCase())) + ' <span class="vp-msg">on ' + day(x.due) + '</span>'; }).join('<br>');
+                    return '<tr><td>' + esc(a.name) + '<br><label class="ks-check"><input type="checkbox" data-keep-forever="' + esc(a.slug) + '"' + (keep.indexOf(a.slug) >= 0 ? ' checked' : '') + '> Never delete</label></td>' +
                         '<td class="num">' + (a.minutes || 0).toLocaleString('en-GB') + ' min<br><span class="vp-msg">' + (a.videos || 0) + ' videos</span></td>' +
-                        '<td class="num">' + (a.soon || 0) + '<br><span class="vp-msg">' + (a.soonMinutes || 0).toLocaleString('en-GB') + ' min</span></td>' +
-                        '<td>' + (next || '<span class="vp-msg">Nothing</span>') + (a.deleted ? '<br><span class="vp-msg">' + a.deleted + ' deleted</span>' : '') + '</td></tr>';
+                        '<td class="num">' + (a.soon || 0) + ' videos<br><span class="vp-msg">' + (a.soonMinutes || 0).toLocaleString('en-GB') + ' min</span></td>' +
+                        '<td>' + (next || '<span class="vp-msg">Nothing this week</span>') + (a.deleted ? '<br><span class="vp-msg">' + a.deleted + ' deleted today</span>' : '') + '</td></tr>';
                 }).join('');
-                out.innerHTML = '<p class="vp-msg" style="margin:0' + (rows ? ' 0 12px' : '') + '">' + esc(modeText) + (rep ? ' Last report ' + esc(day(rep.at)) + (rep.acted ? '' : ' (nothing deleted)') + '.' : ' No report yet: make one to see what would go.') + '</p>' +
-                    (rows ? '<div style="overflow-x:auto"><table class="ks-table"><thead><tr><th>Account</th><th class="num">Kept now</th><th class="num">Going in 7 days</th><th>First to go</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '');
+                out.innerHTML = '<p class="vp-msg" style="margin:0' + (rows ? ' 0 12px' : '') + '">' + esc(modeText) + (rep ? ' Last checked ' + esc(day(rep.at)) + (rep.acted ? '.' : ': nothing was deleted.') : ' Press <b>Preview what would go</b> to see, account by account, what would be deleted. It deletes nothing.') + '</p>' +
+                    (rows ? '<div style="overflow-x:auto"><table class="ks-table"><thead><tr><th>Client</th><th class="num">Stored</th><th class="num">Would go this week</th><th>Next to go</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '');
             }
             laFetch('/api/billing?retention=1').then(function(r) { return r.json().then(function(d) { if (!r.ok) throw new Error(d.error || r.status); data = d; paint(); }); })
                 .catch(function(e) { out.innerHTML = '<p class="vp-msg" style="margin:0">Couldn’t load: ' + esc(e.message || e) + '</p>'; });
             form.addEventListener('input', function() { form.dataset.editing = '1'; });
             document.getElementById('ks-save').addEventListener('click', async function() {
                 if (!data) return;
-                if (form.mode.value === 'on' && data.settings.mode !== 'on' && !(await laConfirm({ title: 'Turn deleting on?', message: 'Each account is emailed 7 days before its oldest sets go, then they’re deleted for good. Accounts set to Keep forever are never touched.', confirmText: 'Turn on', danger: true }))) return;
+                if (form.mode.value === 'on' && data.settings.mode !== 'on' && !(await laConfirm({ title: 'Start deleting old videos?', message: 'Clients get an email, and a week later those videos are deleted. Deleted videos can’t be brought back. Clients ticked Never delete are left alone. Press Preview what would go first if you haven’t.', confirmText: 'Start deleting', danger: true }))) return;
                 msg.textContent = 'Saving…';
                 try { var d = await kpost({ action: 'setRetention', settings: { mode: form.mode.value, angleDays: form.angleDays.value, setMonths: form.setMonths.value } }); form.dataset.editing = ''; data.settings = d.settings; paint(); msg.textContent = 'Saved'; }
                 catch (e) { msg.textContent = 'Not saved: ' + (e.message || e); }
             });
             document.getElementById('ks-run').addEventListener('click', async function() {
                 if (!data) return;
-                var b = this; b.disabled = true; msg.textContent = 'Working it out for every account…';
-                try { var d = await kpost({ action: 'retentionReport' }); data.report = d.report; paint(); msg.textContent = 'Report made: nothing deleted'; }
-                catch (e) { msg.textContent = 'No report: ' + (e.message || e); } finally { b.disabled = false; }
+                var b = this; b.disabled = true; msg.textContent = 'Checking every client…';
+                try { var d = await kpost({ action: 'retentionReport' }); data.report = d.report; paint(); msg.textContent = 'Preview ready: nothing was deleted'; }
+                catch (e) { msg.textContent = 'Couldn’t preview: ' + (e.message || e); } finally { b.disabled = false; }
             });
             out.addEventListener('change', async function(e) {
                 var c = e.target.closest('[data-keep-forever]'); if (!c) return;
                 var slug = c.getAttribute('data-keep-forever');
-                try { await kpost({ action: 'setKeepForever', slug: slug, keep: c.checked }); data.keep = c.checked ? (data.keep || []).concat(slug) : (data.keep || []).filter(function(x) { return x !== slug; }); msg.textContent = c.checked ? 'Kept forever' : 'Kept for the usual time'; }
+                try { await kpost({ action: 'setKeepForever', slug: slug, keep: c.checked }); data.keep = c.checked ? (data.keep || []).concat(slug) : (data.keep || []).filter(function(x) { return x !== slug; }); msg.textContent = c.checked ? 'Never deleted' : 'Deleted on the usual schedule'; }
                 catch (er) { c.checked = !c.checked; msg.textContent = 'Not changed: ' + (er.message || er); }
             });
         })();

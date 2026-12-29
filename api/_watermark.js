@@ -71,7 +71,7 @@ export function newestWatermark(own, account) {
 
 // The logo and text to stamp on an artist's clips, or null when watermarks are off or there is nothing to stamp.
 // The set's name, then each B2B artist in it
-const b2bNames = a => { const p = String(a || '').split(/\s+b2b\s+/i).map(x => x.trim()).filter(Boolean); return p.length > 1 ? [a, ...p] : [a]; };
+const b2bNames = a => { const p = String(a || '').split(/\s+b\d+b\s+/i).map(x => x.trim()).filter(Boolean); return p.length > 1 ? [a, ...p] : [a]; };
 export async function resolveWatermark(redis, slug, artist, date = null) {
   // The account's watermark: an artist it invited uses the venue's or label's, as set by them
   const w = await readWatermark(redis, slug);
