@@ -395,23 +395,9 @@
         .cam-howto .cam-deal-how ol, .cam-deal-how ol { margin:8px 0 0; padding-left:18px; list-style:decimal; display:flex; flex-direction:column; gap:6px; font-size:12.5px; line-height:1.5; color:var(--la-sub); }
         .cam-deal-how b { color:var(--la-text); font-weight:600; }
         @media (max-width:420px) { .cam-deal-buy { flex-direction:column; align-items:stretch; } .cam-btn.cam-deal-go { justify-content:center; } }
-        /* The a™ itself, small and in 3D like the one in its box (la-atm.js): top plate, RCA sockets in front, USB on the side */
-        .cam-deal-unit { --w:84px; --h:20px; --d:56px; position:relative; flex-shrink:0; width:96px; height:72px; display:flex; align-items:center; justify-content:center; perspective:600px; }
-        .cam-deal-unit::after { content:''; position:absolute; left:50%; bottom:4px; width:84px; height:14px; margin-left:-42px; border-radius:50%; background:radial-gradient(closest-side, rgba(0,0,0,.55), transparent); filter:blur(3px); }
-        .cam-du-box { position:relative; z-index:1; width:var(--w); height:var(--h); transform-style:preserve-3d; transform:rotateX(-32deg) rotateY(-32deg); }
-        .cam-du-f { position:absolute; box-sizing:border-box; display:flex; align-items:center; justify-content:center; backface-visibility:hidden; background:linear-gradient(180deg,#f06512 0 47%,#9a3304 47% 53%,#e2560a 53%); }
-        .cam-du-front, .cam-du-back { width:var(--w); height:var(--h); gap:7px; }
-        .cam-du-front { transform:translateZ(calc(var(--d) / 2)); }
-        .cam-du-back { transform:rotateY(180deg) translateZ(calc(var(--d) / 2)); }
-        .cam-du-left, .cam-du-right { width:var(--d); height:var(--h); left:calc((var(--w) - var(--d)) / 2); background:linear-gradient(180deg,#d9560b 0 47%,#7e2802 47% 53%,#c44a07 53%); }
-        .cam-du-left { transform:rotateY(-90deg) translateZ(calc(var(--w) / 2)); }
-        .cam-du-right { transform:rotateY(90deg) translateZ(calc(var(--w) / 2)); }
-        .cam-du-top, .cam-du-bottom { width:var(--w); height:var(--d); top:calc((var(--h) - var(--d)) / 2); border-radius:5px; }
-        .cam-du-top { transform:rotateX(90deg) translateZ(calc(var(--h) / 2)); background:radial-gradient(ellipse at 30% 25%,#ff8a3a,#f2600c 70%); }
-        .cam-du-bottom { transform:rotateX(-90deg) translateZ(calc(var(--h) / 2)); background:#b94506; }
-        .cam-du-rca { width:9px; height:9px; border-radius:50%; background:radial-gradient(circle,#1a1a1a 0 16%,var(--c) 18% 40%,#f3e6b4 44%,#c9ae62 60%,#7d6630 74%,#e9d9a0 86%); }
-        .cam-du-rca.w { --c:#f4f4f5; } .cam-du-rca.r { --c:#dc2626; }
-        .cam-du-usb { width:7px; height:7px; border-radius:50%; background:#151515; box-shadow:inset 0 0 0 2px #2a2a2a; }
+        /* The a™ itself: the render (img/atm-render.webp, from the product shot), transparent so it sits on the card */
+        .cam-deal-unit { flex-shrink:0; width:128px; height:auto; display:block; }
+        @media (max-width:420px) { .cam-deal-unit { width:104px; } }
         .cam-a-logo { display:inline-block; width:15px; height:17px; vertical-align:-2px; background:currentColor; -webkit-mask:url(/logos/a-white-large.png) center/contain no-repeat; mask:url(/logos/a-white-large.png) center/contain no-repeat; }
         .cam-a-tm { display:inline-block; margin-left:1px; font:700 8px/1 Helvetica, Arial, sans-serif; vertical-align:8px; }
         .cam-howto-get { display:flex; align-items:center; gap:12px; margin-top:12px; font-size:12px; line-height:1.45; color:var(--la-dim); }
@@ -855,10 +841,7 @@
 // The a™ audio interface as the deal for the decks: shown first in "How to connect your decks" and Stream setup.
 // The button opens its box (la-atm.js, [data-la-atm-open]), where it's ordered. Only known facts, no made-up specs.
 window.camAtmDeal = function(steps) {
-    var unit = '<span class="cam-deal-unit" aria-hidden="true"><span class="cam-du-box">' +
-        '<span class="cam-du-f cam-du-front"><span class="cam-du-rca w"></span><span class="cam-du-rca r"></span><span class="cam-du-rca w"></span><span class="cam-du-rca r"></span></span>' +
-        '<span class="cam-du-f cam-du-back"></span><span class="cam-du-f cam-du-left"></span><span class="cam-du-f cam-du-right"><span class="cam-du-usb"></span></span>' +
-        '<span class="cam-du-f cam-du-top"></span><span class="cam-du-f cam-du-bottom"></span></span></span>';
+    var unit = '<img class="cam-deal-unit" src="/img/atm-render.webp" width="128" height="50" alt="The a™ audio interface">';
     return '<div class="cam-deal">' +
         '<span class="cam-deal-badge">Recommended · the easiest</span>' +
         '<div class="cam-deal-head">' + unit + '<div><p class="cam-deal-name">a™ audio interface</p><p class="cam-deal-tag">Plug the decks in: every set streams and saves itself.</p></div></div>' +
