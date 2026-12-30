@@ -428,6 +428,9 @@
         .cam-qr-title { margin:0 0 8px; font-size:15px; font-weight:600; color:var(--la-text); }
         .cam-qr-steps { margin:0 0 10px; padding-left:18px; font-size:13px; line-height:1.55; color:var(--la-sub); }
         .cam-qr-steps b { color:var(--la-text); }
+        /* A phone: good to know, under its two steps */
+        .cam-phone-notes { margin:0 0 16px; padding:14px 16px 14px 32px; border:1px solid var(--la-line); border-radius:12px; display:flex; flex-direction:column; gap:6px; font-size:13px; line-height:1.5; color:var(--la-sub); }
+        .cam-phone-notes b { color:var(--la-text); }
         @media (max-width:640px) { .cam-qr { grid-template-columns:minmax(0,1fr); } .cam-qr-code { display:none; } }
         .cam-guides { margin-top:14px; border:1px solid var(--la-line); border-radius:10px; overflow:hidden; }
         .cam-guides .cam-guide { border:0 !important; border-radius:0 !important; margin:0 !important; padding:0 !important; background:none !important; box-shadow:none !important; }
@@ -3590,7 +3593,6 @@ window.camAtmDeal = function(steps) {
                 var obs = c.kind === 'other' && c.model === 'OBS';
                 var audio = c.kind === 'audio', other = (c.kind === 'other' && !obs) || audio, full = d.rtmpsUrl.replace(/\/$/, '') + '/' + d.streamKey;
                 // A phone films from Camera Control itself (Film on its card, la-camrec.js): the code opens Camera Control on it
-                var phoneUrl = location.origin + '/camera';
                 var onPhone = /iPhone|iPad|Android/i.test(navigator.userAgent);
                 var guide = function(key, title, steps) { return '<details class="cam-guide"><summary>' + title + '</summary><ol>' + steps.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ol></details>'; };
                 // First thing in the dialog, named as the apps name them: two boxes (Stream URL + Stream key: OBS,
@@ -3625,8 +3627,8 @@ window.camAtmDeal = function(steps) {
                                 '<div class="cam-qr cam-qr-mimo"><div id="cam-qr-mimo" class="cam-qr-code"></div><div><p class="cam-qr-title">Or stream from DJI Mimo on a phone</p>' +
                                 '<ol class="cam-qr-steps"><li>Scan this code with the phone\'s camera and tap the link.</li><li>Tap <b>Copy the address</b>.</li><li>In DJI Mimo: <b>Live</b> → <b>RTMP</b>, paste it and go live.</li></ol></div></div>')) +
                         how('Sony Alpha', viaMac('the camera', 'Plug the camera into the Mac by USB (it works as a webcam), or by HDMI with a capture adapter.').concat(['<b>Newer models</b> can also stream on their own through Sony\'s Creators\' App: paste the <b>full address</b> there instead.']), macBtn + fullRow) +
-                        how('A phone', ['On the phone, open <b>Camera Control</b>' + (onPhone ? '' : ' (scan the code below)') + ' and press <b>Add camera</b>.', 'Press <b>Record</b> here and choose which of the phone\'s cameras to film with.'],
-                            (onPhone ? '<p class="cam-dialog-note" style="margin:0">Close this window, press <b>Record</b> and choose which of the phone\'s cameras to film with.</p>' : '<div class="cam-qr"><div id="cam-qr-code" class="cam-qr-code"></div><p class="cam-dialog-note" style="margin:0">Scan it with the phone\'s camera to open Camera Control.</p></div>')) +
+                        how('A phone', ['On the phone, log in, open <b>Camera Control</b> and press <b>Add camera</b>.', 'Press <b>Record</b> here and choose which of the phone\'s cameras to film with.'],
+                            '<ul class="cam-phone-notes"><li>Turn the phone sideways, plugged in to charge, with the screen on.</li><li>It films each set with the calendar, or when you press <b>Record</b>.</li><li>Other screens with Camera Control open see its picture live.</li><li>The full-quality video goes up when the set ends: keep the page open on the phone until it says it\u2019s done.</li></ul>') +
                         how('Any other camera', ['Look for <b>RTMP</b>, <b>custom stream</b> or <b>live streaming</b> in its settings or app.', 'Paste the <b>full address</b>, or the <b>Server</b> and <b>Stream key</b> if it has two boxes.', 'No RTMP? Plug it into the venue Mac and let the <b>a™</b> app stream it, as for the Sony Alpha.'],
                             fullRow + row('Server', d.rtmpsUrl) + row('Server (if RTMPS isn\'t supported)', d.rtmpUrl) + row('Stream key', d.streamKey, true) + (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '')) +
                         '</div><p class="cam-dialog-note">Pan, tilt, zoom and AI tracking from Camera Control are for OBSBOT cameras; everything else works the same.</p>' +
@@ -3662,8 +3664,6 @@ window.camAtmDeal = function(steps) {
                 document.querySelectorAll('#cam-obs-dl, [data-obs-dl]').forEach(function(obsBtn) { obsBtn.addEventListener('click', function() { downloadObsProfile(c, d, obsBtn); }); });
                 var mimoBox = document.getElementById('cam-qr-mimo');
                 if (mimoBox) loadQr().then(function(qrcode) { var q = qrcode(0, 'L'); q.addData(location.origin + '/mimo#a=' + encodeURIComponent(full)); q.make(); mimoBox.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }).catch(function() { mimoBox.textContent = 'QR code unavailable'; });
-                var qrBox = document.getElementById('cam-qr-code');
-                if (qrBox) loadQr().then(function(qrcode) { var q = qrcode(0, 'L'); q.addData(phoneUrl); q.make(); qrBox.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }).catch(function() { qrBox.textContent = 'QR code unavailable'; });
                 document.querySelectorAll('[data-copy]').forEach(function(b) {
                     b.addEventListener('click', function() {
                         laCopy(b.dataset.copy, b).then(function(ok) {
