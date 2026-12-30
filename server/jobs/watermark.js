@@ -36,7 +36,14 @@ async function prepareLogo(watermark, dir) {
 
 // Draws the text with the uploaded font file (TTF, OTF or WOFF) as SVG paths, then rasterises it.
 // An optional subtitle (text.sub) sits under the title in its own font, smaller, lined up on the same side.
-const SUB_SCALE = 0.6, SUB_GAP = 0.2;
+const SUB_SCALE = 0.6, SUB_GAP = 0.2, LIST_GAP = 0.12;
+// A B2B / B3B… title as a list, one artist a line (as api/_watermark-render.js): "A B3B B B3B C" → ["A B3B", "B B3B", "C"]
+function b2bLines(v) {
+  const m = /\s+(B\d+B)\s+/i.exec(String(v || ''));
+  if (!m) return null;
+  const n = String(v).split(/\s+B\d+B\s+/i);
+  return n.map((x, i) => (i < n.length - 1 ? x + ' ' + m[1] : x));
+}
 async function prepareText(text, size, dir, maxWidth = TEXT_MAX_WIDTH, align = 'l') {
   const lines = [{ font: opentype.parse(new Uint8Array(await download(text.font)).buffer), value: text.value, k: 1 }];
   if (text.sub?.value && text.sub.font) {
@@ -44,16 +51,27 @@ async function prepareText(text, size, dir, maxWidth = TEXT_MAX_WIDTH, align = '
     catch (e) { console.error(`  Watermark subtitle skipped: ${e.message}`); }
   }
   let px = TEXT_PX[size] || TEXT_PX.m;
+  // A B2B / B3B… too wide for one line becomes a list, one artist a line
+  const b0 = lines[0].font.getPath(lines[0].value, 0, 0, px).getBoundingBox();
+  const list = b0.x2 - b0.x1 > maxWidth ? b2bLines(text.value) : null;
+  if (list) lines.splice(0, 1, ...list.map(v => ({ ...lines[0], value: v })));
+  const nT = list ? list.length : 1;
   const measure = () => lines.map(l => l.font.getPath(l.value, 0, 0, px * l.k).getBoundingBox());
   let bbs = measure(), width = Math.max(...bbs.map(b => b.x2 - b.x1));
   if (width > maxWidth) { px = px * maxWidth / width; bbs = measure(); width = Math.max(...bbs.map(b => b.x2 - b.x1)); }
   if (!(bbs[0].x2 > bbs[0].x1)) throw new Error('Text has no visible characters in this font');
   const pad = 12, gap = px * SUB_GAP;
+  const asc = Math.max(...bbs.slice(0, nT).map(b => -b.y1)), desc = Math.max(...bbs.slice(0, nT).map(b => b.y2));
   let y = pad, paths = '';
   lines.forEach((l, i) => {
     const b = bbs[i], lw = b.x2 - b.x1;
     if (!(lw > 0)) return;
     const x = (align === 'r' ? pad + width - lw : pad) - b.x1;
+    if (i < nT) {
+      paths += `<path d="${l.font.getPath(l.value, x, y + asc, px * l.k).toPathData(2)}"/>`;
+      y += asc + desc + (i < nT - 1 ? px * LIST_GAP : gap);
+      return;
+    }
     paths += `<path d="${l.font.getPath(l.value, x, y - b.y1, px * l.k).toPathData(2)}"/>`;
     y += (b.y2 - b.y1) + gap;
   });

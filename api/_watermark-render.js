@@ -58,7 +58,14 @@ async function logoLayer(wm, s = 1) {
 
 // The title, and the subtitle under it in its own font (smaller), as one block lined up on the side
 // of its corner. Each line shrinks on its own when wider than maxWidth.
-export const SUB_SCALE = 0.6, SUB_GAP = 0.2;
+export const SUB_SCALE = 0.6, SUB_GAP = 0.2, LIST_GAP = 0.12;
+// A B2B / B3B… title as a list, one artist a line: "A B3B B B3B C" → ["A B3B", "B B3B", "C"]; null when it isn't one
+export function b2bLines(v) {
+  const m = /\s+(B\d+B)\s+/i.exec(String(v || ''));
+  if (!m) return null;
+  const n = String(v).split(/\s+B\d+B\s+/i);
+  return n.map((x, i) => (i < n.length - 1 ? x + ' ' + m[1] : x));
+}
 async function textLayer(text, size, maxWidth, s = 1, align = 'l', L = null) {
   const lines = [{ font: opentype.parse(new Uint8Array(await download(text.font)).buffer), value: text.value, k: 1 }];
   if (text.sub?.value && text.sub.font) {
@@ -69,18 +76,31 @@ async function textLayer(text, size, maxWidth, s = 1, align = 'l', L = null) {
   const base = textPx(size, L) * s;
   lines.forEach(l => { l.px = base * l.k; });
   const bbOf = l => l.font.getPath(l.value, 0, 0, l.px).getBoundingBox();
-  const fit = l => { const b = bbOf(l), w = b.x2 - b.x1; if (w > maxWidth) l.px = l.px * maxWidth / w; };
-  fit(lines[0]);
-  if (lines[1]) { lines[1].px = Math.min(lines[1].px, lines[0].px * 0.8); fit(lines[1]); }
-  const px = lines[0].px;
+  const wOf = l => { const b = bbOf(l); return b.x2 - b.x1; };
+  const fit = l => { const w = wOf(l); if (w > maxWidth) l.px = l.px * maxWidth / w; };
+  // A B2B / B3B… too wide for one line becomes a list, one artist a line, so it keeps its size
+  const list = wOf(lines[0]) > maxWidth ? b2bLines(text.value) : null;
+  if (list) lines.splice(0, 1, ...list.map(v => ({ ...lines[0], value: v })));
+  const nT = list ? list.length : 1, title = lines.slice(0, nT);
+  const widest = Math.max(...title.map(wOf));
+  if (widest > maxWidth) title.forEach(l => { l.px = l.px * maxWidth / widest; });
+  if (lines[nT]) { lines[nT].px = Math.min(lines[nT].px, title[0].px * 0.8); fit(lines[nT]); }
+  const px = title[0].px;
   const bbs = lines.map(bbOf), width = Math.max(...bbs.map(b => b.x2 - b.x1));
   if (!(bbs[0].x2 > bbs[0].x1)) throw new Error('Text has no visible characters in this font');
   const pad = Math.round(12 * s), gap = px * SUB_GAP;
+  // The title's lines share one step, so a list reads evenly (one line: the same as its own box)
+  const asc = Math.max(...bbs.slice(0, nT).map(b => -b.y1)), desc = Math.max(...bbs.slice(0, nT).map(b => b.y2));
   let y = pad, paths = '';
   lines.forEach((l, i) => {
     const b = bbs[i], lw = b.x2 - b.x1;
     if (!(lw > 0)) return;
     const x = (align === 'r' ? pad + width - lw : align === 'c' ? pad + (width - lw) / 2 : pad) - b.x1;
+    if (i < nT) {
+      paths += `<path d="${l.font.getPath(l.value, x, y + asc, l.px).toPathData(2)}"/>`;
+      y += asc + desc + (i < nT - 1 ? px * LIST_GAP : gap);
+      return;
+    }
     paths += `<path d="${l.font.getPath(l.value, x, y - b.y1, l.px).toPathData(2)}"/>`;
     y += (b.y2 - b.y1) + gap;
   });
