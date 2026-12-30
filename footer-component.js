@@ -16,6 +16,16 @@
       background:linear-gradient(90deg, #39FF14 0 50%, #fafafa 50% 100%); background-size:200% 100%; background-position:100% 0;
       transition:background-position .16s cubic-bezier(.2, 0, 0, 1); }
     #la-footer .lf-logo:hover span, #la-footer .lf-logo:focus-visible span { background-position:0 0; }
+    /* The logo types itself in, letter by letter, as the dashboard's "Loading sets…" (typeLogo below) */
+    #la-footer .lf-logo { position:relative; }
+    #la-footer .lf-logo.lf-typing > span:first-child { clip-path:inset(0 calc(100% - var(--lf-x, 0%)) 0 0); }
+    #la-footer .lf-k, #la-footer .lf-g { position:absolute; top:50%; left:var(--lf-x, 0%); pointer-events:none; }
+    #la-footer .lf-k { width:7px; height:19px; margin:-9.5px 0 0 4px; background:#39FF14; animation:lf-blink 1s steps(1) infinite; }
+    #la-footer .lf-g { margin:-7px 0 0 16px; font:400 13px/1 'JetBrains Mono', ui-monospace, monospace; color:#39FF14; }
+    #la-footer .lf-logo:not(.lf-typing) .lf-g { display:none; }
+    html:not(.dark) #la-footer .lf-k { background:#FF7A00; }
+    html:not(.dark) #la-footer .lf-g { color:#FF7A00; }
+    @keyframes lf-blink { 50% { opacity:0; } }
     #la-footer .lf-tag { margin:16px 0 0; max-width:300px; font-size:14px; line-height:1.55; color:#a1a1aa; }
     #la-footer .lf-btn { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 18px; margin-top:22px;
       border-radius:999px; border:1px solid rgba(250,250,250,.3); color:#fafafa; font-size:14px; font-weight:500; text-decoration:none;
@@ -116,6 +126,38 @@
     }).catch(function() {});
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function() { inject(); version(); });
-  else { inject(); version(); }
+  // The logo types itself in, letter by letter, each time the footer comes into view: a blinking block and the
+  // dashboard's spinner (⠋⠙⠹…) lead it, as "Loading sets…" on the last session banner. EDGES: where each letter of
+  // logos/White@2x.png ends (l o c a l / a s s e t s ™), as a share of its width, measured from the image.
+  var EDGES = [37, 167, 283.5, 398.5, 468.5, 591.5, 724.5, 838.5, 951.5, 1074, 1156.5, 1293.5, 1328].map(function(x) { return x / 1328 * 100; });
+  var FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+  function typeLogo() {
+    var logo = document.querySelector('#la-footer .lf-logo');
+    if (!logo || !('IntersectionObserver' in window)) return;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    logo.insertAdjacentHTML('beforeend', '<i class="lf-k" aria-hidden="true"></i><i class="lf-g" aria-hidden="true">' + FRAMES[0] + '</i>');
+    var k = logo.querySelector('.lf-k'), g = logo.querySelector('.lf-g'), timers = [];
+    var stop = function() { timers.forEach(clearInterval); timers.forEach(clearTimeout); timers = []; };
+    var play = function() {
+      stop();
+      var n = 0, f = 0;
+      logo.classList.add('lf-typing'); logo.style.setProperty('--lf-x', '0%'); k.style.display = '';
+      timers.push(setInterval(function() { f = (f + 1) % FRAMES.length; g.textContent = FRAMES[f]; }, 80));
+      timers.push(setInterval(function() {
+        if (n < EDGES.length) { logo.style.setProperty('--lf-x', EDGES[n++] + '%'); return; }
+        // All in: the spinner goes, the block blinks a little, then only the logo is left
+        stop(); logo.classList.remove('lf-typing');
+        timers.push(setTimeout(function() { k.style.display = 'none'; }, 2000));
+      }, 110));
+    };
+    // Hidden until it types in; out of view it goes back to empty, so it never shows whole first
+    var reset = function() { stop(); k.style.display = 'none'; logo.classList.add('lf-typing'); logo.style.setProperty('--lf-x', '0%'); };
+    reset();
+    new IntersectionObserver(function(es) {
+      es.forEach(function(e) { if (e.isIntersecting) play(); else reset(); });
+    }, { threshold: 0.6 }).observe(logo);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function() { inject(); version(); typeLogo(); });
+  else { inject(); version(); typeLogo(); }
 })();
