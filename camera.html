@@ -46,7 +46,7 @@
     <script type="module" async src="https://cdn.jsdelivr.net/npm/@videojs/html@10.1.0/media/mux-audio/+esm"></script>
     <script src="nav-component.js?v=128"></script>
     <script src="la-deckrec.js?v=17"></script>
-    <script src="la-camrec.js?v=9"></script>
+    <script src="la-camrec.js?v=10"></script>
     <style>
         .nav-link { font-family: 'JetBrains Mono', monospace !important; font-size: 12px !important; border-left: 2px solid transparent; }
         .nav-link.active { color: var(--la-accent) !important; background: color-mix(in srgb, var(--la-accent) 5%, transparent); border-left: 2px solid var(--la-accent); }
@@ -3447,7 +3447,7 @@ window.camAtmDeal = function(steps) {
                     '<ol>' +
                     '<li><b>Take the sound from the mixer.</b> Use its <b>Rec Out</b> or <b>Booth Out</b>, or its USB port (most Pioneer, Allen &amp; Heath and Rane mixers work as a USB sound card).</li>' +
                     '<li><b>Plug it into something that streams:</b> a computer with OBS (free), Pioneer DJM-REC, or a streaming box like an ATEM Mini Pro.</li>' +
-                    '<li><b>Send it here.</b> After you add it, Stream setup gives the address and a QR code to scan with the phone.</li>' +
+                    '<li><b>Send it here.</b> After you add it, Stream setup gives the address and key to paste in.</li>' +
                     '</ol>' +
                     '<div class="cam-howto-get"><button type="button" class="cam-btn ghost" onclick="obsKeys(this)">OBS</button><span>For a Mac or PC at the decks: the Server and Stream key to paste into OBS (Settings → Stream → Custom).</span></div>' +
                     '<p class="cam-howto-n">Each set\'s sound is saved as the session\'s HQ AUDIO, cut at the calendar times. Clips, the multi-camera edit and SoundCloud use it.</p>' +
@@ -3592,7 +3592,7 @@ window.camAtmDeal = function(steps) {
                 // Sent by OBS on a computer: straight to its URL, key and ready profile (no phone QR code, no camera guides)
                 var obs = c.kind === 'other' && c.model === 'OBS';
                 var audio = c.kind === 'audio', other = (c.kind === 'other' && !obs) || audio, full = d.rtmpsUrl.replace(/\/$/, '') + '/' + d.streamKey;
-                // A phone films from Camera Control itself (Film on its card, la-camrec.js): the code opens Camera Control on it
+                // A phone films from Camera Control itself (Film on its card, la-camrec.js): log in on it, Add camera, then Film
                 var onPhone = /iPhone|iPad|Android/i.test(navigator.userAgent);
                 var guide = function(key, title, steps) { return '<details class="cam-guide"><summary>' + title + '</summary><ol>' + steps.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ol></details>'; };
                 // First thing in the dialog, named as the apps name them: two boxes (Stream URL + Stream key: OBS,
@@ -3627,8 +3627,8 @@ window.camAtmDeal = function(steps) {
                                 '<div class="cam-qr cam-qr-mimo"><div id="cam-qr-mimo" class="cam-qr-code"></div><div><p class="cam-qr-title">Or stream from DJI Mimo on a phone</p>' +
                                 '<ol class="cam-qr-steps"><li>Scan this code with the phone\'s camera and tap the link.</li><li>Tap <b>Copy the address</b>.</li><li>In DJI Mimo: <b>Live</b> → <b>RTMP</b>, paste it and go live.</li></ol></div></div>')) +
                         how('Sony Alpha', viaMac('the camera', 'Plug the camera into the Mac by USB (it works as a webcam), or by HDMI with a capture adapter.').concat(['<b>Newer models</b> can also stream on their own through Sony\'s Creators\' App: paste the <b>full address</b> there instead.']), macBtn + fullRow) +
-                        how('A phone', ['On the phone, log in, open <b>Camera Control</b> and press <b>Add camera</b>.', 'Press <b>Record</b> here and choose which of the phone\'s cameras to film with.'],
-                            '<ul class="cam-phone-notes"><li>Turn the phone sideways, plugged in to charge, with the screen on.</li><li>It films each set with the calendar, or when you press <b>Record</b>.</li><li>Other screens with Camera Control open see its picture live.</li><li>The full-quality video goes up when the set ends: keep the page open on the phone until it says it\u2019s done.</li></ul>') +
+                        how('A phone', ['On the phone, log in, open <b>Camera Control</b> and press <b>Add camera</b>.', 'Press <b>Film</b> here and choose which of the phone\'s cameras to film with.'],
+                            '<ul class="cam-phone-notes"><li>Turn the phone sideways, plugged in to charge, with the screen on.</li><li>It films every session and calendar set, like the venue\u2019s other cameras.</li><li>Other screens with Camera Control open see its picture live.</li><li>The full-quality video goes up when the set ends: keep the page open on the phone until it says it\u2019s done.</li></ul>') +
                         how('Any other camera', ['Look for <b>RTMP</b>, <b>custom stream</b> or <b>live streaming</b> in its settings or app.', 'Paste the <b>full address</b>, or the <b>Server</b> and <b>Stream key</b> if it has two boxes.', 'No RTMP? Plug it into the venue Mac and let the <b>a™</b> app stream it, as for the Sony Alpha.'],
                             fullRow + row('Server', d.rtmpsUrl) + row('Server (if RTMPS isn\'t supported)', d.rtmpUrl) + row('Stream key', d.streamKey, true) + (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '')) +
                         '</div><p class="cam-dialog-note">Pan, tilt, zoom and AI tracking from Camera Control are for OBSBOT cameras; everything else works the same.</p>' +
@@ -3653,7 +3653,7 @@ window.camAtmDeal = function(steps) {
                       '</div><p class="cam-dialog-note">Each set\'s sound is saved as the session\'s HQ AUDIO: vertical clips, the multi-camera edit and SoundCloud use it.</p>' : other ? '<div class="cam-guides">' +
                         guide('DJI', 'DJI (Osmo Pocket 3, Pocket 4, Osmo Action and more)', ['Open the DJI Mimo app with the camera connected.', 'Choose <b>Live</b>, then <b>RTMP</b> (custom).', 'Paste the <b>full address</b> above. Pick the best quality your Wi-Fi allows.', 'Start the live stream before the first set.', 'Pocket 4: if Camera Control shows it live but the picture stays black, plug it into the Mac instead (the Pocket 4 can stream in a newer format our live service may not read yet).']) +
                         guide('Sony', 'Sony Alpha', ['<b>With a laptop:</b> connect the camera by USB (it works as a webcam) or by HDMI with a capture adapter.', 'Open <b>OBS</b> (free): Settings → Stream → Service <b>Custom</b>. Paste the <b>Server</b> and the <b>Stream key</b>.', 'Add the camera as a video source and press <b>Start streaming</b>.', '<b>Newer models</b> can stream on their own through Sony\'s Creators\' App, if your model has it: use the full address.']) +
-                        guide('Phone', 'A phone', ['On the phone, open <b>Camera Control</b> and press <b>Add camera</b>.', 'Press <b>Record</b> here and choose which of the phone\'s cameras to film with.']) +
+                        guide('Phone', 'A phone', ['On the phone, open <b>Camera Control</b> and press <b>Add camera</b>.', 'Press <b>Film</b> here and choose which of the phone\'s cameras to film with.']) +
                         guide('Other', 'Any other camera', ['Look for <b>RTMP</b>, <b>custom stream</b> or <b>live streaming</b> in its settings or app.', 'Paste the <b>Server</b> and <b>Stream key</b>, or the <b>full address</b> if it asks for one address.', 'No RTMP? Stream it through a laptop with OBS, like the Sony Alpha.']) +
                       '</div><p class="cam-dialog-note">Pan, tilt, zoom and AI tracking from Camera Control are for OBSBOT cameras; everything else works the same.</p>' : '') +
                     // The address and key are at the top (keyBox); only the alternatives, last

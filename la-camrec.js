@@ -418,7 +418,7 @@
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { openCamDialog('Camera on this ' + deviceName(), '<p class="cam-dialog-text">This browser can’t use a camera.</p>'); return; }
         var L = savedLink(), linkedHere = L && st.slot && L.slotId === st.slot.id;
         openCamDialog('Camera on this ' + deviceName(), '<div id="cr-body">' +
-            '<p class="cam-dialog-text">Choose this ' + deviceName() + '’s camera for <b>' + esc((st.slot && st.slot.name) || 'this camera') + '</b>. It’s saved: whenever Cameras is open here, it’s live and films every session and calendar set, like the venue’s other cameras.</p>' +
+            '<p class="cam-dialog-text">Choose this ' + deviceName() + '’s camera for <b>' + esc((st.slot && st.slot.name) || 'this camera') + '</b>. It’s saved: whenever Camera Control is open here, it’s live and films every session and calendar set, like the venue’s other cameras.</p>' +
             '<video class="cr-preview" autoplay muted playsinline></video>' +
             '<label class="cr-field"><span>Camera</span><select data-cr-in><option value="">Looking for cameras…</option></select></label>' +
             '<label class="cr-field"><span>Quality</span><select data-cr-q><option value="4k"' + (st.quality === '4k' ? ' selected' : '') + '>4K</option><option value="1080"' + (st.quality === '1080' ? ' selected' : '') + '>1080p (less space on the ' + deviceName() + ')</option></select></label>' +
@@ -426,7 +426,7 @@
             '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button type="button" class="cam-btn primary" data-cr="save">Save</button>' + (linkedHere ? '<button type="button" class="cam-btn" data-cr="unlink">Unlink</button>' : '') + '</div>' +
             '<p class="cr-note" data-cr-msg></p>' +
             '<div class="cr-list" data-cr-list></div>' +
-            '<p class="cr-note">Keep Cameras open on this ' + deviceName() + ', on charge: it films only while the page is showing (the screen stays on by itself). Each set goes up by itself when it ends.</p></div>');
+            '<p class="cr-note">Keep Camera Control open on this ' + deviceName() + ', on charge: it films only while the page is showing (the screen stays on by itself). Each set goes up by itself when it ends.</p></div>');
         var body = document.getElementById('cr-body'), sel = body.querySelector('[data-cr-in]'), qsel = body.querySelector('[data-cr-q]');
         var showSize = function() { var n = body.querySelector('[data-cr-size]'); if (n) n.textContent = st.stream && st.size ? 'Picture: ' + st.size + (st.quality === '4k' && !/^3840/.test(st.size) ? ' (the most this camera gives here)' : '') : ''; };
         var fill = function() {

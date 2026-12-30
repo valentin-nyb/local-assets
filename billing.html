@@ -206,6 +206,8 @@
         .bl-plan-price span { font-size:12px; font-weight:400; color:var(--la-dim); margin-left:6px; letter-spacing:0; }
         .bl-plan-feats { list-style:none; margin:16px 0 20px; padding:0; display:flex; flex-direction:column; gap:9px; font-size:12.5px; line-height:1.4; color:var(--la-text-2, #d4d4d8); flex:1; }
         .bl-plan-feats li { position:relative; padding-left:18px; }
+        /* Pay as you go: the nudge to upgrade, at the foot of the card (level with the next plan's Upgrade) */
+        .bl-payg-up { margin:0; padding:14px 16px; border-radius:12px; border:1px solid color-mix(in srgb, var(--la-accent) 35%, var(--la-line)); background:color-mix(in srgb, var(--la-accent) 8%, transparent); font-size:13px; line-height:1.45; color:var(--la-text); }
         /* A feature's second line (an add-on): under it, in the accent colour */
         .bl-plan-feats .bl-feat-add { display:block; margin-top:3px; color:var(--la-accent); font-weight:500; }
         .bl-plan-feats .bl-feat-sub { color:var(--la-dim); font-weight:400; }
@@ -886,8 +888,12 @@
                     '</div>';
                 };
                 // No plan: pay as you go, beside the plan to start with
+                // Laid out like the plan cards: £0, what you pay for, then the nudge level with the next plan's Upgrade
                 var none = '<div class="bl-plan current"><span class="bl-plan-badge">Your plan</span><p class="bl-plan-cat">Plan</p><p class="bl-plan-name">Pay as you go</p>' +
-                    '<p class="bl-msg" style="margin-top:12px">No monthly fee. What you use in the month is charged to your card on the 1st of the next one. Upgrade to have your sets, clips and storage included.</p></div>';
+                    '<p class="bl-plan-price">£0<span>/ month</span></p>' +
+                    '<ul class="bl-plan-feats"><li>No monthly fee<span class="bl-feat-add bl-feat-sub">What you use in the month is charged to your card on the 1st of the next one</span></li>' +
+                    '<li>Pay only for what you use<span class="bl-feat-add bl-feat-sub">Video storage, streaming and file storage, on an itemised invoice each month</span></li></ul>' +
+                    '<p class="bl-payg-up">Upgrade to have your sets, clips and storage included.</p></div>';
                 var cards = [curPlan ? card(curPlan, 'current') : none].concat(nextPlan ? [card(nextPlan, 'next')] : []);
                 document.getElementById('bl-offer').classList.toggle('solo', cards.length === 1);
                 document.getElementById('bl-offer').innerHTML = cards.join('');
