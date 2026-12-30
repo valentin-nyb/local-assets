@@ -2280,10 +2280,10 @@
                 html += '<div onclick="toggleArtistFolder(\'' + artistId + '\')" class="p-5 flex items-center justify-between hover:bg-white/[0.02] transition-colors cursor-pointer group">';
                 html += '<div class="flex items-center gap-4">';
                 var initials = function(n) { return escHtml(String(n).replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).map(function(w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase()); };
-                var b2bParts = String(artist.name).split(/\s+b2b\s+/i).map(function(x) { return x.trim(); }).filter(Boolean);
+                var b2bParts = String(artist.name).split(/\s+b\d+b\s+/i).map(function(x) { return x.trim(); }).filter(Boolean);
                 if (b2bParts.length > 1) {
                     // B2B: each artist's own picture, the second over the first's corner
-                    html += '<div class="b2b-pics" title="' + escHtml(b2bParts.join(' B2B ')) + '">' + b2bParts.slice(0, 2).map(function(n, i) {
+                    html += '<div class="b2b-pics" title="' + escHtml(b2bParts.join(' B' + Math.max(2, b2bParts.length) + 'B ')) + '">' + b2bParts.slice(0, 2).map(function(n, i) {
                         return '<div class="b2b-pic b2b-pic-' + i + ' bg-[#050505] border border-border flex items-center justify-center overflow-hidden" data-artist-photo="artist-' + brandSlug(n) + '"><span class="text-[9px] font-bold text-zinc-400">' + initials(n) + '</span></div>';
                     }).join('') + '</div>';
                 } else {

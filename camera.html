@@ -371,6 +371,37 @@
         .cam-howto code { font-family:'JetBrains Mono',monospace; font-size:11px; padding:1px 5px; border-radius:4px; background:var(--la-chip); color:var(--la-text); }
         .cam-howto-s { margin:12px 0 8px; font:600 10px/1.4 'JetBrains Mono', monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--la-dim); }
         .cam-howto-t + .cam-howto-s { margin-top:4px; }
+        .cam-easiest { color:var(--la-accent); }
+        /* The a™ audio interface, offered first for the decks: a product card, not a step (camAtmDeal) */
+        .cam-deal { position:relative; margin:0 0 16px; padding:18px; border-radius:14px; border:1px solid color-mix(in srgb, var(--la-accent) 55%, transparent); background:radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--la-accent) 14%, transparent), transparent 60%); box-shadow:0 0 0 4px color-mix(in srgb, var(--la-accent) 7%, transparent); }
+        .cam-howto .cam-deal { margin:4px 0 18px; }
+        .cam-deal-badge { display:inline-flex; align-items:center; gap:6px; margin-bottom:12px; padding:4px 9px; border-radius:999px; background:var(--la-accent); color:var(--la-accent-ink, #000); font:700 10px/1.2 'JetBrains Mono', monospace; letter-spacing:.12em; text-transform:uppercase; }
+        .cam-deal-head { display:flex; align-items:center; gap:14px; }
+        .cam-deal-unit { position:relative; flex-shrink:0; width:76px; height:46px; border-radius:10px; background:linear-gradient(180deg,#f06512 0 46%,#9a3304 46% 54%,#e2560a 54%); box-shadow:0 6px 16px rgba(240,101,18,.28), inset 0 1px 0 rgba(255,255,255,.35); }
+        .cam-deal-unit::before, .cam-deal-unit::after { content:''; position:absolute; top:50%; width:11px; height:11px; margin-top:-5.5px; border-radius:50%; background:radial-gradient(circle,#1a1a1a 0 18%,var(--c) 22% 48%,#e9d9a0 56% 74%,#7d6630 86%); }
+        .cam-deal-unit::before { --c:#d22; left:9px; }
+        .cam-deal-unit::after { --c:#eee; left:24px; }
+        .cam-deal-unit i { position:absolute; right:10px; top:50%; width:18px; height:20px; margin-top:-10px; background:rgba(110,30,0,.55); -webkit-mask:url(/logos/a-white-large.png) center/contain no-repeat; mask:url(/logos/a-white-large.png) center/contain no-repeat; }
+        .cam-deal-name { margin:0; font-size:17px; font-weight:700; letter-spacing:-.01em; color:var(--la-text); }
+        .cam-deal-tag { margin:3px 0 0; font-size:13px; line-height:1.45; color:var(--la-sub); }
+        .cam-deal-pts { margin:14px 0 0; padding:0; list-style:none; display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; }
+        .cam-deal-pts li { display:flex; gap:8px; font-size:12.5px; line-height:1.4; color:var(--la-text); }
+        .cam-deal-pts li::before { content:'✓'; flex-shrink:0; color:var(--la-accent); font-weight:700; }
+        .cam-deal-buy { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:16px; padding-top:14px; border-top:1px solid var(--la-line); }
+        .cam-deal-price { display:flex; flex-direction:column; gap:3px; }
+        .cam-deal-free { font-size:22px; font-weight:800; letter-spacing:-.02em; line-height:1; color:var(--la-accent); }
+        .cam-deal-price small { font-size:12px; line-height:1.4; color:var(--la-sub); }
+        .cam-deal-go { height:42px; padding:0 18px; font-size:13px; flex-shrink:0; }
+        .cam-deal-how { margin-top:12px; font-size:12px; color:var(--la-sub); }
+        .cam-deal-how summary { cursor:pointer; color:var(--la-dim); font-weight:600; list-style:none; }
+        .cam-deal-how summary::-webkit-details-marker { display:none; }
+        .cam-deal-how summary::after { content:' +'; }
+        .cam-deal-how[open] summary::after { content:' −'; }
+        .cam-deal-how ol { margin:8px 0 0; padding-left:18px; display:flex; flex-direction:column; gap:6px; font-size:12.5px; line-height:1.5; }
+        .cam-deal-how b { color:var(--la-text); font-weight:600; }
+        @media (max-width:520px) { .cam-deal-pts { grid-template-columns:1fr; } .cam-deal-buy { flex-direction:column; align-items:stretch; } .cam-deal-go { justify-content:center; } }
+        .cam-a-logo { display:inline-block; width:15px; height:17px; vertical-align:-2px; background:currentColor; -webkit-mask:url(/logos/a-white-large.png) center/contain no-repeat; mask:url(/logos/a-white-large.png) center/contain no-repeat; }
+        .cam-a-tm { display:inline-block; margin-left:1px; font:700 8px/1 Helvetica, Arial, sans-serif; vertical-align:8px; }
         .cam-howto-get { display:flex; align-items:center; gap:12px; margin-top:12px; font-size:12px; line-height:1.45; color:var(--la-dim); }
         .cam-howto-get .cam-btn { flex-shrink:0; }
         @media (max-width:520px) { .cam-howto-get { flex-direction:column; align-items:stretch; } }
@@ -808,6 +839,21 @@
         mux-player::part(time display) { --media-control-hover-background: transparent; }
         mux-player::part(time display):hover { color: var(--la-accent, #39FF14); }
 </style>
+<script>
+// The a™ audio interface as the deal for the decks: shown first in "How to connect your decks" and Stream setup.
+// The button opens its box (la-atm.js, [data-la-atm-open]), where it's ordered. Only known facts, no made-up specs.
+window.camAtmDeal = function(steps) {
+    return '<div class="cam-deal">' +
+        '<span class="cam-deal-badge">★ Recommended · the easiest</span>' +
+        '<div class="cam-deal-head"><span class="cam-deal-unit" aria-hidden="true"><i></i></span>' +
+        '<div><p class="cam-deal-name">a™ audio interface</p><p class="cam-deal-tag">Plug the decks in and every set streams and saves itself. Nothing to set up.</p></div></div>' +
+        '<ul class="cam-deal-pts"><li>The mixer\'s Booth Out in, by RCA</li><li>USB to HUB → iPad, iPhone or Mac</li><li>No power needed: the USB powers it</li><li>Each set saved as the session\'s HQ audio</li></ul>' +
+        '<div class="cam-deal-buy"><div class="cam-deal-price"><span class="cam-deal-free">Free</span><small>with the paid Venue and Label plans · more are £55 each</small></div>' +
+        '<button type="button" class="cam-btn primary cam-deal-go" data-la-atm-open>Get the a™ →</button></div>' +
+        '<details class="cam-deal-how"><summary>How to plug it in</summary><ol>' + steps.map(function(x) { return '<li>' + x + '</li>'; }).join('') + '</ol></details>' +
+    '</div>';
+};
+</script>
 </head>
 <body class="font-sans antialiased bg-background text-foreground overflow-hidden h-screen w-screen flex selection:bg-primary selection:text-black">
 <script>
@@ -3394,13 +3440,7 @@
                 '<div class="cam-audio-only cam-howto">' +
                     '<p class="cam-howto-t">How to connect your decks</p>' +
                     // Our a™ audio interface first (la-atm.js opens its box over this one), then the other ways
-                    '<p class="cam-howto-s">With our a™ audio interface: the easiest</p>' +
-                    '<ol>' +
-                    '<li>Plug the mixer\'s <b>Booth Out</b> into the a™ by RCA: red to R, white to L.</li>' +
-                    '<li>Plug the a™ by <b>USB to HUB → iPad, iPhone or Mac</b>. No power needed: the USB powers it.</li>' +
-                    '<li>Choose <b>USB Audio CODEC</b> as the decks\' sound. Keep the booth level peaking around −6 dB, never in the red.</li>' +
-                    '</ol>' +
-                    '<div class="cam-howto-get"><button type="button" class="cam-btn ghost" data-la-atm-open>a™</button><span>Free with the paid Venue and Label plans. More are £55 each.</span></div>' +
+                    window.camAtmDeal(['Plug the mixer\'s <b>Booth Out</b> into the a™ by RCA: red to R, white to L.', 'Plug the a™ by <b>USB to HUB → iPad, iPhone or Mac</b>.', 'Choose <b>USB Audio CODEC</b> as the decks\' sound. Keep the booth level peaking around −6 dB, never in the red.']) +
                     '<p class="cam-howto-s">Without the a™</p>' +
                     '<ol>' +
                     '<li><b>Take the sound from the mixer.</b> Use its <b>Rec Out</b> or <b>Booth Out</b>, or its USB port (most Pioneer, Allen &amp; Heath and Rane mixers work as a USB sound card).</li>' +
@@ -3596,19 +3636,16 @@
                 // The decks: no phone QR code (a phone is no way to send them), straight to the mixer's options
                 document.getElementById('cam-dialog-body').innerHTML = keyBox +
                     '<p class="cam-dialog-text">' + (obs ?'In OBS: Settings → Stream → Service <b>Custom</b>, paste the Stream URL and key above, then press <b>Start Streaming</b> before the first set. Or import the ready profile below. Use a different camera from any linked in a™ on the same Mac: one camera can\'t feed two apps.' : audio ? 'Send the decks\' sound to these addresses. Then it records with the calendar and saves each set\'s sound for the DJ and the clips.' : other ? 'Send the camera\'s video to these addresses. Then it records with the calendar, saves each set for the DJ and makes the clips, like any camera.' : 'Paste these into the camera\'s RTMP live-streaming settings, or into OBS (Settings → Stream → Custom) on the venue computer that receives this camera over NDI.') + '</p>' +
-                    // OBS (the venue Mac): a ready-made profile to import, with the address, key and settings
-                    '<div class="cam-obs"><p class="cam-qr-title">' + (c.kind === 'audio' ? 'Stream the decks from a computer' : 'Stream from a computer (OBS)') + '</p>' +
+                    // The decks: the a™ audio interface first, always (the easiest); then a computer, then the other devices
+                    (c.kind === 'audio' ? window.camAtmDeal(['Plug the mixer\'s <b>Booth Out</b> into the a™ by RCA: red to R, white to L.', 'Plug the a™ by <b>USB to HUB → iPad, iPhone or Mac</b>.', 'On the Mac, in the a™ app, choose <b>USB Audio CODEC</b> as the mixer. On an iPad or iPhone, add the decks there with <b>Decks plugged into this device</b>.', 'Keep the booth level peaking around −6 dB, never in the red.']) : '') +
+                    // OBS (the venue Mac): a ready-made profile to import, with the address, key and settings. Not for the decks: the a™ comes first and OBS is in the list below
+                    (c.kind === 'audio' ? '' : '<div class="cam-obs"><p class="cam-qr-title">' + (c.kind === 'audio' ? 'Or stream the decks from a computer' : 'Stream from a computer (OBS)') + '</p>' +
                         '<ol class="cam-obs-steps">' +
                         '<li><span>Install OBS, free, Mac and Windows.</span><a class="cam-btn ghost" href="https://obsproject.com/download" target="_blank" rel="noopener">OBS</a></li>' +
                         '<li><span>Download our ready profile: address, key and settings included.</span><button type="button" class="cam-btn ghost" id="cam-obs-dl">Download</button></li>' +
                         '<li><span>Unzip it. In OBS: <b>Profile → Import</b>, pick the folder, choose it in the <b>Profile</b> menu, add ' + (c.kind === 'audio' ? 'an <b>Audio Input Capture</b> with the mixer' : 'your camera as a <b>Video Capture Device</b>') + ' and press <b>Start Streaming</b>.</span></li>' +
-                        '</ol></div>' +
-                    // The address and key are at the top (keyBox); only the alternatives here
-                    '<details class="cam-guide"><summary>Other addresses (older devices)</summary>' +
-                    row('Stream URL if RTMPS isn\'t supported', d.rtmpUrl) +
-                    (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '') + '</details>' +
+                        '</ol></div>') +
                     (audio ? '<div class="cam-guides">' +
-                        guide('atm', 'Our a™ audio interface (the easiest)', ['Plug the mixer\'s <b>Booth Out</b> into the a™ by RCA: red to R, white to L.', 'Plug the a™ by <b>USB to HUB → iPad, iPhone or Mac</b>. No power needed.', 'On the Mac, in the a™ app, choose <b>USB Audio CODEC</b> as the mixer: a™ sends it by itself during every set. On an iPad or iPhone, add the decks there with <b>Decks plugged into this device</b>: it records them itself.', 'Keep the booth level peaking around −6 dB, never in the red.']) +
                         guide('DJM', 'Pioneer DJM-REC (iPhone or iPad)', ['Connect the mixer\'s <b>USB port on the back</b> to the phone or iPad with a data cable, until DJM-REC stops saying NO MIXER.', 'In DJM-REC: <b>Live</b> → settings. Paste the <b>Stream URL</b> and the <b>Stream key</b> from the top of this window into their own boxes (the URL ends with <b>/app</b>, without the key).', 'Sound format 48 kHz, then go live before the first set.']) +
                         guide('Mac', 'The venue Mac with OBS (free)', ['Connect the mixer to the Mac by USB (most Pioneer, Allen &amp; Heath and Rane mixers are a USB sound card) or through the a™ audio interface.', 'In <b>OBS</b>: add an <b>Audio Input Capture</b> with the mixer\'s master, Settings → Audio → 48 kHz, Output → Audio bitrate <b>320</b>.', 'Settings → Stream → Custom: paste the <b>Server</b> and <b>Stream key</b>, then Start streaming.']) +
                         guide('Box', 'A streaming box (ATEM Mini Pro, YoloBox)', ['Connect the mixer\'s Rec Out to the box\'s audio input.', 'Set its streaming to <b>custom RTMP</b> with the <b>Full address</b>.', 'Start streaming before the first set.']) +
@@ -3618,6 +3655,10 @@
                         guide('Phone', 'A phone', ['Open <b>Camera Control</b> on the phone and sign in.', 'On this camera, press <b>Film</b> and allow the camera. The phone films with its own camera: nothing to install.', 'Turn the phone sideways, plugged in to charge, with the screen on. It films each set with the calendar.']) +
                         guide('Other', 'Any other camera', ['Look for <b>RTMP</b>, <b>custom stream</b> or <b>live streaming</b> in its settings or app.', 'Paste the <b>Server</b> and <b>Stream key</b>, or the <b>full address</b> if it asks for one address.', 'No RTMP? Stream it through a laptop with OBS, like the Sony Alpha.']) +
                       '</div><p class="cam-dialog-note">Pan, tilt, zoom and AI tracking from Camera Control are for OBSBOT cameras; everything else works the same.</p>' : '') +
+                    // The address and key are at the top (keyBox); only the alternatives, last
+                    '<details class="cam-guide"><summary>Other addresses (older devices)</summary>' +
+                    row('Stream URL if RTMPS isn\'t supported', d.rtmpUrl) +
+                    (d.srtUrl ? row('SRT (alternative)', d.srtUrl, true) : '') + '</details>' +
                     '<p class="cam-dialog-note"> Keep the stream key private. Anyone with it can send video to this camera slot.</p>';
                 document.querySelectorAll('#cam-obs-dl, [data-obs-dl]').forEach(function(obsBtn) { obsBtn.addEventListener('click', function() { downloadObsProfile(c, d, obsBtn); }); });
                 var mimoBox = document.getElementById('cam-qr-mimo');

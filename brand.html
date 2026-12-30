@@ -476,12 +476,12 @@
             .bk-toolbar .cam-actions .cam-btn { flex:1 1 auto; justify-content:center; padding:0 10px; }
             .bk-toolbar .cam-actions .cam-btn.primary { flex-basis:100%; order:-1; }
         }
-            /* Watermark title: "+ B2B artist" (as in Camera Control) and the × that takes it away */
+            /* Watermark title, as in Camera Control: the first artist, then each B2B/B3B… artist with swap and ×, then "+ B3B artist" */
         .bk-b2b-add { all:unset; cursor:pointer; flex-basis:100%; font-size:13px; font-weight:500; color:var(--la-accent); }
         @media (hover:hover) { .bk-b2b-add:hover { text-decoration:underline; text-underline-offset:3px; } }
-        .bk-b2b { flex-basis:100%; display:grid; grid-template-columns:minmax(0, max-content) 36px; justify-content:start; align-items:center; gap:6px 10px; }   /* the buttons right beside the pickers */
+        .bk-b2b { flex-basis:100%; display:grid; grid-template-columns:minmax(0, max-content) 36px 36px; justify-content:start; align-items:center; gap:8px; }
         .bk-b2b select { min-width:0; max-width:100%; }
-        .bk-b2b-tag { font-size:13px; font-weight:500; color:var(--la-accent); padding-left:2px; }   /* the page's own font, like "+ B2B artist" */
+        .bk-b2b .bk-b2b-add { grid-column:1 / -1; margin-top:2px; }
         .bk-b2b-btn { all:unset; cursor:pointer; width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid var(--la-line); color:var(--la-text); box-sizing:border-box; }
         @media (hover:hover) { .bk-b2b-btn:hover { background:color-mix(in srgb, var(--la-text) 6%, transparent); } }
         .bk-b2b-x { color:var(--la-bad); font-size:18px; }
@@ -696,23 +696,29 @@
                 (_member ? '' : '<option value="custom"' + (cur === 'custom' ? ' selected' : '') + '>Custom text…</option>') + '</select>';
             // "+ B2B artist" under the title (as in Camera Control): the title becomes "A B2B B"
             if (!b2b) return sel + (wmAllArtists().length > 1 ? '<button type="button" class="bk-b2b-add" data-wm="textpick" data-v="b2b">+ B2B artist</button>' : '');
-            // Artist A and artist B: the title reads "A B2B B", the subtitle that B2B session's name
+            // The first artist, then each B2B/B3B… artist with swap (with the one above) and ×: "A B3B B B3B C"
             var ks = t.pick.split('+'), all = wmAllArtists();
             var pick = function(i) {
-                var fixed = _member && ks[i] === _member.owner;   // an artist with access: themselves, either side
-                return '<select data-wm="b2b' + i + '" aria-label="' + (i ? 'Artist B' : 'Artist A') + '"' + (fixed ? ' disabled' : '') + '>' + all.filter(function(o) { return !fixed || o.key === _member.owner; }).map(function(o) {
-                    return '<option value="' + esc(o.key) + '"' + (ks[i] === o.key ? ' selected' : '') + (ks[1 - i] === o.key ? ' disabled' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select>';
+                var fixed = _member && ks[i] === _member.owner;   // an artist with access: themselves, in any place
+                return '<select data-wm="b2bpick" data-i="' + i + '" aria-label="Artist ' + (i + 1) + '"' + (fixed ? ' disabled' : '') + '>' + all.filter(function(o) { return !fixed || o.key === _member.owner; }).map(function(o) {
+                    var other = ks.some(function(k, j) { return j !== i && k === o.key; });
+                    return '<option value="' + esc(o.key) + '"' + (ks[i] === o.key ? ' selected' : '') + (other ? ' disabled' : '') + '>' + esc(o.name) + '</option>'; }).join('') + '</select>';
             };
-            // A over B, lined up, with the swap (which name comes first) and × beside them in one column
-            return '<div class="bk-b2b">' + pick(0) +
-                '<button type="button" class="bk-b2b-btn" data-wm="b2bswap" data-v="1" aria-label="Swap the order" title="Swap the order"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4"/><path d="M17 20V4M21 16l-4 4-4-4"/></svg></button>' +
-                '<span class="bk-b2b-tag">B2B</span><span></span>' + pick(1) +
-                '<button type="button" class="bk-b2b-btn bk-b2b-x" data-wm="textpick" data-v="auto" aria-label="Remove the B2B artist" title="Remove the B2B artist">×</button></div>';
+            var swapIc = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4"/><path d="M17 20V4M21 16l-4 4-4-4"/></svg>';
+            var rows = pick(0) + '<span></span><span></span>';
+            for (var i = 1; i < ks.length; i++) {
+                var mine = _member && ks[i] === _member.owner;   // an artist with access can't take themselves off
+                rows += pick(i) +
+                    '<button type="button" class="bk-b2b-btn" data-wm="b2bswap" data-v="' + i + '" aria-label="Swap with the artist above" title="Swap with the artist above">' + swapIc + '</button>' +
+                    (mine ? '<span></span>' : '<button type="button" class="bk-b2b-btn bk-b2b-x" data-wm="b2bx" data-v="' + i + '" aria-label="Remove this artist" title="Remove this artist">×</button>');
+            }
+            var more = all.some(function(o) { return ks.indexOf(o.key) < 0; }) && ks.length < 8;
+            return '<div class="bk-b2b">' + rows + (more ? '<button type="button" class="bk-b2b-add" data-wm="b2badd">+ B' + (ks.length + 1) + 'B artist</button>' : '') + '</div>';
         }
-        // B2B watermark title: two Brand Kit artists, saved as pick "artist-a+artist-b" and value "A B2B B"
+        // B2B watermark title: two or more Brand Kit artists, saved as pick "artist-a+artist-b(+…)" and value "A B2B B", "A B3B B B3B C"
         function wmAllArtists() { return _owners.filter(function(o) { return o.key.indexOf('artist-') === 0; }); }
         function wmIsB2B() { return !!(_wm.text && _wm.text.source !== 'artist' && _wm.text.pick && _wm.text.pick.indexOf('+') > 0); }
-        function wmB2BValue(keys) { return keys.map(function(k) { return ((_owners.filter(function(o) { return o.key === k; })[0] || {}).name || '').toUpperCase(); }).filter(Boolean).join(' B2B '); }
+        function wmB2BValue(keys) { return keys.map(function(k) { return ((_owners.filter(function(o) { return o.key === k; })[0] || {}).name || '').toUpperCase(); }).filter(Boolean).reduce(function(a, n, i, l) { return a + (i ? ' B' + Math.max(2, l.length) + 'B ' : '') + n; }, ''); }
         // The subtitle: each clip's session name, one named session (only that artist's when one is chosen), or any text
         function wmSubSelect() {
             var t = _wm.text, s = t.sub, cur = s.source === 'session' ? 'auto' : s.pick ? 'ses:' + s.pick : 'custom';
@@ -946,13 +952,16 @@
                         renderWatermark(); saveWatermark(); return;
                     }
                     if (key === 'b2bswap') {
-                        var sw = _wm.text, sk = sw.pick.split('+').reverse();
+                        var sw = _wm.text, sk = sw.pick.split('+'), si = +v, sx = sk[si]; sk[si] = sk[si - 1]; sk[si - 1] = sx;
                         sw.pick = sk.join('+'); sw.value = wmB2BValue(sk);
                         if (sw.sub && sw.sub.pick && String(sw.sub.pick.split('|')[0]).toUpperCase() !== sw.value) { delete sw.sub.pick; sw.sub.source = 'session'; }
                         renderWatermark(); saveWatermark(); return;
                     }
-                    if (key === 'b2b0' || key === 'b2b1') {
-                        var tt = _wm.text, ks = tt.pick.split('+'); ks[key === 'b2b0' ? 0 : 1] = v;
+                    if (key === 'b2bpick' || key === 'b2badd' || key === 'b2bx') {
+                        var tt = _wm.text, ks = tt.pick.split('+');
+                        if (key === 'b2bpick') ks[+el.dataset.i] = v;
+                        else if (key === 'b2bx') ks.splice(+v, 1);
+                        else { var nx = wmAllArtists().filter(function(o) { return ks.indexOf(o.key) < 0; })[0]; if (!nx) return; ks.push(nx.key); }
                         tt.pick = ks.join('+'); tt.value = wmB2BValue(ks);
                         if (tt.sub && tt.sub.pick && String(tt.sub.pick.split('|')[0]).toUpperCase() !== tt.value) { delete tt.sub.pick; tt.sub.source = 'session'; }
                         renderWatermark(); saveWatermark(); return;
@@ -1325,8 +1334,8 @@
             var f = _files.filter(function(x) { return x.url === url; })[0];
             if (!f) return;
             var ownerArtist = f.owner.indexOf('artist-') === 0 ? f.owner : null;
-            // The artist's sets, B2B ones too ("A B2B B" is a set of A's and of B's): its watermark then names both
-            var list = ownerArtist ? _sessions.filter(function(x) { return [x.artist].concat(String(x.artist).split(/\s+b2b\s+/i)).some(function(n) { return 'artist-' + slugify(n.trim()) === ownerArtist; }); }) : _sessions;
+            // The artist's sets, B2B and B3B… ones too ("A B2B B" is a set of A's and of B's): its watermark then names both
+            var list = ownerArtist ? _sessions.filter(function(x) { return [x.artist].concat(String(x.artist).split(/\s+b\d+b\s+/i)).some(function(n) { return 'artist-' + slugify(n.trim()) === ownerArtist; }); }) : _sessions;
             if (!list.length) list = _sessions;
             var opts = list.map(function(x, i) { return '<option value="' + i + '">' + esc(x.artist + ' · ' + fmtSessionDate(x.date)) + '</option>'; }).join('');
             openCamDialog(_member ? 'Your watermark on this photo' : 'Set as thumbnail',
